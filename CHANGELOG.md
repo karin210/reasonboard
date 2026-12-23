@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.4 (2026-12-23)
 
 - **Why, if you like:** the decision bar has an optional text box for your reason, to the left of your choice.
 - **Decision records (ADRs):** once you choose, the agent documents the decision in your project, following its conventions, or as a
