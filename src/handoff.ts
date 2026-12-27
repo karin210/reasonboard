@@ -5,6 +5,7 @@ import {
   closeFromChat,
   createPending,
   getById,
+  pendingCriteria,
   pendingDives,
   pendingItems,
   pendingOptions,
@@ -120,7 +121,7 @@ async function missingFromProject(d: PendingDecision, delivered: NonNullable<Con
 
 /** What the agent received and has not delivered yet, as a reminder: it goes before any more waiting. */
 function stillOpen(d: PendingDecision): QuestionResult | null {
-  const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d), newItems: pendingItems(d) };
+  const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d), newItems: pendingItems(d), newCriteria: pendingCriteria(d) };
   return Object.values(open).some((list) => list.length) ? { status: 'question', ...open, reminder: true } : null;
 }
 
@@ -161,6 +162,7 @@ export async function continueDecision(
       ...open.suggestions.map((x) => `suggested questions for ${x.requestId}`),
       ...open.newOptions.map((x) => `option to weigh ${x.requestId}`),
       ...open.newItems.map((x) => `item to add ${x.requestId}`),
+      ...open.newCriteria.map((x) => `criterion to add ${x.requestId}`),
     ];
     return {
       ok: false,

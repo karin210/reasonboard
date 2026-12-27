@@ -125,7 +125,7 @@ end of the overview. It gets a **New** tag and fades in; the rest of the page st
   The agent isn't interrupted: it hears what you removed with the next thing you ask it, and when you decide.
 
 You can add up to 6 to a block and ask for up to 20 in all. It doesn't use up your questions. Only the block you
-used changes: the other blocks, the weighted fit and the recommendation stay as they were. If what you added makes you doubt the recommendation, ask in the
+used changes: the other blocks, the comparison and the recommendation stay as they were. If what you added makes you doubt the recommendation, ask in the
 [discussion](discussion.md).
 
 ### Before you start
@@ -138,11 +138,23 @@ after the recommendation, so you read it before comparing. The agent marks those
 
 A matrix of criteria × options:
 
-- Each criterion shows its importance (●●●○○).
+- Each criterion shows its importance (●●●○○), which you can [change](#change-the-comparison).
 - Each cell shows a 1–5 score with the agent's one-line note.
 - The best score in each row has a ring, and the bottom row shows the weighted fit.
 
 It only appears when the agent sent criteria and scores.
+
+### Change the comparison
+
+- **Weights:** click the dots of a criterion to set how much it matters to you, from 1 to 5 (the arrow keys work too), then press **Recalculate**. Until you do,
+  the old totals are dimmed. **Back to the agent's weights** undoes all your changes. The weights change the totals, never the 1–5 scores: those say how good an
+  option is at something, not how much it matters.
+- **Remove** a criterion with **×**: the totals update at once, and its name waits under the table to be put back.
+- **Add** one with **+ Add a criterion**: the agent scores every option by it, with a weight you can change, or says why it can't.
+
+Changing weights and removing criteria is instant and doesn't involve the agent. It hears about it with the next thing you ask it, and the decision record uses
+your weights and criteria. Only the comparison changes, along with the same **weighted fit** where it's repeated: on the option cards and the
+deep dives. The agent's recommendation stays as it was. A comparison holds up to 12 criteria.
 
 ## Diagram
 

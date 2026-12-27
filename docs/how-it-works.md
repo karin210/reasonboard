@@ -134,6 +134,7 @@ While a decision is open, the agent is in one of three states:
 | `ui/panel.js` | The discussion panel, the same on every page; keeps your place across pages and tabs |
 | `ui/picker.js` | The panel's context picker: point at the page like the browser inspector, and a line saying where and what lands in the message |
 | `ui/items.js` | Metrics and risks: what the developer adds and removes, put together with the agent's data |
+| `ui/matrix.js` | The comparison: the table, the weights and the totals |
 | `ui/export.js` | Copy or download any section (or block) as a PNG image |
 | `ui/zoom.js` | The size of every diagram: a minimum text size, zoom and pan |
 | `ui/blocks.js` | One renderer per block kind, shared by the decision page's overview and the deep dives |

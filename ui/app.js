@@ -1,6 +1,7 @@
 // reasonBoard decision view.
-import { $, h, s, api, pageUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, weightDots, scoreChip, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
+import { $, h, s, api, pageUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
 import { tr, serverText } from './i18n.js';
+import { renderMatrix } from './matrix.js';
 import { drawBlock, focusedForm, itemsPending, setupItems, updateItems } from './items.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
@@ -125,6 +126,11 @@ function applySnapshot(data) {
   if (first) renderIntro();
   const typing = focusedForm();
   if (requestChanged) renderDecision();
+  if (renderMatrix(data)) {
+    renderFits(); // the same number on the cards: it must not say something else there
+    applySelection();
+    enableExport($('main'));
+  }
   updateItems(data, typing);
   const answered = state.optionRequests.filter((x) => (x.optionId || x.reason) && wasAsked.has(x.requestId));
   if (answered.length) state.optionError = null; // it may have been about one of these ("already being weighed")
@@ -151,7 +157,6 @@ function renderDecision() {
   renderRecommendation();
   renderOptions();
   renderOverview();
-  renderMatrix();
   renderTopologyTabs();
   bar.setOptions(state.req.options); // the first time, it brings back a choice made earlier (or in another tab)
   if (bar.selected !== state.selected) select(bar.selected);
@@ -201,7 +206,6 @@ function renderOptions() {
   state.optionsAsked = null; // the placeholders go with the old cards
   $('options').replaceChildren(
     ...options.map((o) => {
-      const fitPct = fit(o, state.req.criteria);
       const cardId = `opt-${o.id}`;
       return h(
         'article',
@@ -226,15 +230,13 @@ function renderOptions() {
           badge(tr('badge.risk'), o.risk, LEVEL.risk),
           badge(tr('badge.reversibility'), o.reversibility, LEVEL.reversibility)
         ),
-        fitPct == null
-          ? null
-          : h(
-              'p',
-              { class: 'fit', title: tr('card.fit.tip') },
-              h('label', { for: `${cardId}-fit` }, tr('card.fit')),
-              h('meter', { id: `${cardId}-fit`, class: 'fit-meter', min: '0', max: '100', value: String(fitPct) }, `${fitPct}%`),
-              h('span', { class: 'fit-val', 'aria-hidden': 'true' }, `${fitPct}%`)
-            ),
+        h(
+          'p',
+          { class: 'fit', title: tr('card.fit.tip'), 'data-fit': o.id },
+          h('label', { for: `${cardId}-fit` }, tr('card.fit')),
+          h('meter', { id: `${cardId}-fit`, class: 'fit-meter', min: '0', max: '100' }),
+          h('span', { class: 'fit-val', 'aria-hidden': 'true' })
+        ),
         h('div', { class: 'pc' }, prosCons(o)),
         h(
           'footer',
@@ -257,6 +259,17 @@ function renderOptions() {
     })
   );
   renderDiveStatus();
+  renderFits();
+}
+
+function renderFits() {
+  for (const el of document.querySelectorAll('[data-fit]')) {
+    const pct = fit(optionById(el.dataset.fit), state.req.criteria);
+    el.hidden = pct == null;
+    if (pct == null) continue;
+    el.querySelector('meter').value = pct;
+    for (const x of el.querySelectorAll('meter, .fit-val')) x.textContent = `${pct}%`;
+  }
 }
 
 // ---------- another option ----------
@@ -393,59 +406,6 @@ function revisionTag(o) {
     );
   }
   return null;
-}
-
-// ---------- comparison matrix ----------
-
-function renderMatrix() {
-  const { criteria, options } = state.req;
-  const block = $('matrix-block');
-  if (!criteria.length || !options.some((o) => o.scores.length)) return void (block.hidden = true);
-
-  const head = h(
-    'thead',
-    {},
-    h('tr', {}, h('th', { scope: 'col' }, tr('matrix.criterion')), h('th', { scope: 'col' }, tr('matrix.weight')), options.map((o) => h('th', { scope: 'col', 'data-col': o.id }, o.name)))
-  );
-  const body = h(
-    'tbody',
-    {},
-    criteria.map((c) => {
-      const scores = options.map((o) => o.scores.find((x) => x.criterionId === c.id));
-      const best = Math.max(...scores.map((x) => x?.score ?? 0));
-      return h(
-        'tr',
-        {},
-        h('th', { scope: 'row' }, c.name, c.description ? h('span', { class: 'crit-desc' }, c.description) : null),
-        h('td', {}, weightDots(c.weight)),
-        options.map((o, i) => {
-          const sc = scores[i];
-          if (!sc) return h('td', { 'data-col': o.id }, h('span', { class: 'na' }, '–'));
-          return h(
-            'td',
-            { 'data-col': o.id, class: sc.score === best && best > 0 ? 'best' : null },
-            scoreChip(sc.score),
-            sc.note ? h('span', { class: 'note' }, sc.note) : null
-          );
-        })
-      );
-    })
-  );
-  const fits = options.map((o) => fit(o, state.req.criteria));
-  const bestFit = Math.max(...fits.map((f) => f ?? -1));
-  const foot = h(
-    'tfoot',
-    {},
-    h(
-      'tr',
-      {},
-      h('th', { scope: 'row' }, tr('card.fit')),
-      h('td', {}),
-      options.map((o, i) => h('td', { 'data-col': o.id, class: fits[i] === bestFit ? 'best' : null }, fits[i] == null ? '–' : `${fits[i]}%`))
-    )
-  );
-  $('matrix').replaceChildren(h('caption', { class: 'visually-hidden' }, tr('matrix.caption')), head, body, foot);
-  block.hidden = false;
 }
 
 // ---------- overview ----------

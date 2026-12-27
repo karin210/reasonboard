@@ -112,6 +112,8 @@ with text nodes only.
 What is typed under a metrics or risks block (≤ 120 characters) reaches the agent the same way, inside `<developer-item>` tags. The entry
 it sends back is validated like any other block data. The names of removed entries go to the agent too: it wrote them, or named them from what the developer typed.
 
+A criterion typed under the comparison goes inside `<developer-criterion>` tags, and its scores are validated too. Weights are whole numbers from 1 to 5, for criteria that exist.
+
 ## Not covered
 
 - The decision URL (with its token) is sent to the MCP client, in progress messages and tool results. The agent writes it in its chat, so

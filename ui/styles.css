@@ -199,6 +199,7 @@ body.closed :is(.option-form, .option-note, .card-asked) { display: none; }
 .lv-bad { color: var(--bad); background: var(--bad-soft); }
 
 .fit { margin: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.fit[hidden] { display: none; }
 .fit-meter { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: 999px; background: var(--line); overflow: hidden; }
 .fit-meter::-webkit-meter-bar { height: 6px; border: 0; border-radius: 999px; background: var(--line); }
 .fit-meter::-webkit-meter-optimum-value,
@@ -225,6 +226,21 @@ body.closed :is(.option-form, .option-note, .card-asked) { display: none; }
 .matrix th[scope="row"] { font-weight: 600; min-width: 170px; }
 .matrix .crit-desc { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
 .weight { font-size: 11px; letter-spacing: 1px; color: var(--frame); white-space: nowrap; }
+/* the importance dots, to click: radio buttons in a row (ui/matrix.js) */
+.weight-pick { display: inline-flex; margin: -3px 0 -3px -4px; color: var(--frame); border-radius: var(--radius-s); }
+.weight-pick input { appearance: none; display: grid; place-items: center; width: 18px; height: 26px; margin: 0; cursor: pointer; }
+.weight-pick input::before { content: ""; width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 50%; transition: transform 0.12s; }
+.weight-pick input.on::before { background: currentColor; }
+.weight-pick input:hover::before { transform: scale(1.3); }
+.weight-pick input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 4px; }
+.weight-pick.is-draft { color: var(--accent); background: var(--accent-soft); }
+@media (hover: none) { .weight-pick input { width: 26px; height: 32px; } }
+.matrix.is-stale tfoot td { opacity: 0.4; }
+.recalc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; margin-top: 10px; }
+.recalc-row .hint { flex: 1 1 260px; margin: 0; }
+.recalc-row .recalc { padding: 7px 16px; font-size: 14px; }
+body.closed .recalc-row { display: none; }
+body.closed .weight-pick { pointer-events: none; }
 .matrix .col-sel { background: var(--accent-soft); }
 .score { display: inline-grid; place-items: center; min-width: 28px; height: 24px; padding: 0 6px; border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .s1 { background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--muted); }
@@ -945,8 +961,9 @@ html.picking, html.picking *:not(.panel, .panel *, .disc-dock, .disc-dock *, .ba
 .item-x:hover { color: var(--bad); background: var(--bad-soft); opacity: 1; }
 :is(.item-x, .item-cancel, .item-back, .items-add):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* sticky: on a phone the table scrolls sideways, and the button must not be out of sight */
-.metrics .item-cell { position: sticky; right: 0; width: 40px; padding: 0 6px 0 0; text-align: right; background: var(--panel); }
-.metrics thead .item-cell { background: var(--soft); }
+:is(.metrics, .matrix) .item-cell { position: sticky; right: 0; width: 40px; padding: 0 6px 0 0; text-align: right; background: var(--panel); }
+:is(.metrics, .matrix) thead .item-cell { background: var(--soft); }
+.matrix tbody .item-cell { padding-top: 6px; }
 @media (max-width: 760px) {
   .metrics :is(th, td):not(.item-cell) { padding: 10px 6px 10px 10px; }
   .metrics .item-cell { width: 30px; padding: 0; }

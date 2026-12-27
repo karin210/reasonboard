@@ -1,8 +1,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { BLOCKS, MAX_DIVE_BLOCKS, MAX_DIVE_SECTIONS, parseBlockData, validateDive, type BlockKind, type DeepDive, type DeepDiveInput } from './blocks.js';
 import { DEFAULT_ROOT } from './files.js';
-import { blockAt, follow, labelOf, labelsIn, parseItems, placeOf, sameText, type Place, type Sections } from './items.js';
-import { DecisionRequest, expandTopology, MAX_OPTIONS, type BlockItemAction, type BlockTarget, type ContinueDecision, type DeveloperMessage, type MessagePage, type MessageReference, type WithdrawMessage } from './schema.js';
+import { blockAt, follow, labelOf, labelsIn, parseCriterion, parseItems, placeOf, sameText, type Place, type Sections } from './items.js';
+import { DecisionRequest, expandTopology, MAX_CRITERIA, MAX_OPTIONS, type BlockItemAction, type BlockTarget, type ContinueDecision, type CriteriaAction, type DeveloperMessage, type MessagePage, type MessageReference, type WithdrawMessage } from './schema.js';
 
 // In-memory store of open decisions and their discussion threads.
 //
@@ -22,6 +22,7 @@ export const MAX_QUESTIONS = 12; // guardrail: developer messages per decision
 export const MAX_TOPICS = 8; // guardrail: topics (panel tabs) per decision
 export const MAX_SUGGESTION_REQUESTS = 20; // guardrail: context picks the agent writes questions for
 export const MAX_ITEM_REQUESTS = 20; // guardrail: metrics and risks the developer asks to add, in all blocks
+export const MAX_CRITERION_REQUESTS = 12; // guardrail: criteria the developer asks to add
 export const MAX_ADDED_PER_BLOCK = 6; // more than this and the block no longer reads at a glance
 export const MAX_OPTION_REQUESTS = 12; // guardrail: options the developer asks to weigh, the ones turned down included
 
@@ -70,7 +71,11 @@ export interface ItemAsk {
   tabs: string[] | null; // the block has a tab per option: these
   has: string[]; // what the block lists already
 }
-export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; removedItems?: string[]; reminder: boolean };
+export interface CriterionAsk {
+  requestId: string;
+  text: string; // as the developer typed it
+}
+export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; removedItems?: string[]; weights?: string[]; reminder: boolean };
 export type WaitResult = Outcome | QuestionResult | Released;
 
 export interface Message {
@@ -123,6 +128,14 @@ export interface ItemRequest {
   reason?: string; // or why there is none
   withdrawn?: boolean; // the developer cancelled it after the agent received it
 }
+export interface CriterionRequest {
+  id: string; // "c1", "c2"...
+  text: string;
+  delivered: boolean; // has the agent received it?
+  criterionId?: string; // the criterion the agent scored for it
+  reason?: string; // or why there is none
+  withdrawn?: boolean; // the developer cancelled it after the agent received it
+}
 export interface Revision {
   at: number;
   round: number;
@@ -150,6 +163,11 @@ export interface PendingDecision {
   optionRequests: OptionRequest[];
   itemRequests: ItemRequest[];
   itemSeq: number;
+  criterionRequests: CriterionRequest[];
+  criterionSeq: number;
+  removedCriteria: string[]; // ids: they stay in the request, with their scores, so they can be put back
+  agentWeights: Record<string, number>; // as the agent gave them: `request` has the developer's
+  weightsTold: string; // what the agent was last told about the weights
   removedItems: { at: Place; label: string }[]; // taken off a block by the developer (they can put them back)
   removedTold: string; // what the agent was last told about those
   catalogSent?: boolean; // the block catalog went out with an earlier deep-dive request
@@ -195,6 +213,11 @@ export function createPending(request: DecisionRequest, ttlMs = IDLE_TTL_MS, pro
     optionRequests: [],
     itemRequests: [],
     itemSeq: 0,
+    criterionRequests: [],
+    criterionSeq: 0,
+    removedCriteria: [],
+    agentWeights: Object.fromEntries(request.criteria.map((c) => [c.id, c.weight])),
+    weightsTold: '[]',
     removedItems: [],
     removedTold: '[]',
     rounds: 0,
@@ -490,8 +513,70 @@ export function pendingItems(d: PendingDecision): ItemAsk[] {
   return d.itemRequests.filter((x) => x.delivered && itemOpen(x)).map((x) => itemAsk(d, x));
 }
 
-/** What the developer took off the blocks: a sign of what does not weigh on this choice for them. */
-export const removedLabels = (d: PendingDecision): string[] => [...new Set(d.removedItems.map((x) => x.label))];
+/** What the developer took off the page: a sign of what does not weigh on this choice for them. */
+export const removedLabels = (d: PendingDecision): string[] => [
+  ...new Set([...d.removedItems.map((x) => x.label), ...d.request.criteria.filter((c) => d.removedCriteria.includes(c.id)).map((c) => c.name)]),
+];
+
+// ---------- the comparison ----------
+
+const criterionOpen = (x: CriterionRequest) => !x.criterionId && !x.reason && !x.withdrawn;
+
+/** The criteria the developer compares by: without the ones they took off, and with their weights. */
+export const activeCriteria = (d: PendingDecision) => d.request.criteria.filter((c) => !d.removedCriteria.includes(c.id));
+
+/** The weights the developer changed, for the agent and the record. */
+export const weightChanges = (d: PendingDecision): string[] =>
+  activeCriteria(d).flatMap((c) => (d.agentWeights[c.id] === c.weight ? [] : [`${c.name}: ${d.agentWeights[c.id]} -> ${c.weight}`]));
+
+/** The developer adds a criterion (the agent scores it), cancels that, takes one off, puts it back, or sets the weights. */
+export function changeCriteria(d: PendingDecision, a: CriteriaAction): { requestId?: string; restored?: boolean } | { error: string; status: number } {
+  if (d.outcome) return { error: 'decision already closed', status: 409 };
+  const { criteria } = d.request;
+  const known = (id: string) => criteria.some((c) => c.id === id);
+  if (a.action === 'cancel') {
+    const r = d.criterionRequests.find((x) => x.id === a.requestId);
+    if (!r || !criterionOpen(r)) return { error: 'nothing left to cancel', status: 409 };
+    if (r.delivered) r.withdrawn = true;
+    else d.criterionRequests = d.criterionRequests.filter((x) => x !== r);
+    touch(d);
+    return {};
+  }
+  if (a.action === 'weights') {
+    if (!Object.keys(a.weights).every(known)) return { error: 'unknown criterion', status: 409 };
+    d.request = { ...d.request, criteria: criteria.map((c) => ({ ...c, weight: a.weights[c.id] ?? c.weight })) };
+    touch(d);
+    return {};
+  }
+  if (a.action === 'remove' || a.action === 'restore') {
+    if (!known(a.id)) return { error: 'unknown criterion', status: 409 };
+    d.removedCriteria = d.removedCriteria.filter((id) => id !== a.id);
+    if (a.action === 'remove') d.removedCriteria.push(a.id);
+    touch(d);
+    return {};
+  }
+  const same = criteria.find((c) => sameText(c.name, a.text));
+  if (same && d.removedCriteria.includes(same.id)) {
+    d.removedCriteria = d.removedCriteria.filter((id) => id !== same.id);
+    touch(d);
+    return { restored: true };
+  }
+  if (same) return { error: 'already a criterion', status: 409 };
+  const open = d.criterionRequests.filter(criterionOpen);
+  if (open.some((x) => sameText(x.text, a.text))) return { error: 'already asked for', status: 409 };
+  if (criteria.length + open.length >= MAX_CRITERIA) return { error: `criterion limit reached (${MAX_CRITERIA})`, status: 429 };
+  if (d.criterionRequests.length >= MAX_CRITERION_REQUESTS) return { error: `criterion request limit reached (${MAX_CRITERION_REQUESTS})`, status: 429 };
+  const r: CriterionRequest = { id: `c${++d.criterionSeq}`, text: a.text, delivered: false };
+  d.criterionRequests.push(r);
+  touch(d);
+  wake(d);
+  return { requestId: r.id };
+}
+
+/** Criteria the agent received but has not scored yet. */
+export function pendingCriteria(d: PendingDecision): CriterionAsk[] {
+  return d.criterionRequests.filter((x) => x.delivered && criterionOpen(x)).map((x) => ({ requestId: x.id, text: x.text }));
+}
 
 /** Suggestion requests the agent received but has not answered yet. */
 export function pendingSuggestions(d: PendingDecision): SuggestionAsk[] {
@@ -528,17 +613,23 @@ function deliverQueued(d: PendingDecision): QuestionResult | null {
   const freshOptions = d.optionRequests.filter((x) => !x.delivered);
   freshOptions.forEach((x) => (x.delivered = true));
   const newOptions = freshOptions.map((x) => ({ requestId: x.id, name: x.name }));
-  if (!questions.length && !dives.length && !suggestions.length && !newOptions.length && !d.itemRequests.some((x) => !x.delivered)) return null;
+  if (!questions.length && !dives.length && !suggestions.length && !newOptions.length && ![...d.itemRequests, ...d.criterionRequests].some((x) => !x.delivered)) return null;
+  const freshCriteria = d.criterionRequests.filter((x) => !x.delivered);
+  freshCriteria.forEach((x) => (x.delivered = true));
+  const newCriteria = freshCriteria.map((x) => ({ requestId: x.id, text: x.text }));
   const freshItems = d.itemRequests.filter((x) => !x.delivered);
   freshItems.forEach((x) => (x.delivered = true));
   const newItems = freshItems.map((x) => itemAsk(d, x));
-  // Taking something off is no reason to call the agent: it hears of it along with the next thing it is asked.
+  // Taking something off, or weighing it differently, is no reason to call the agent: it hears of it along with the next thing it is asked.
   const removedItems = removedLabels(d);
   const news = JSON.stringify(removedItems) !== d.removedTold;
   d.removedTold = JSON.stringify(removedItems);
+  const weights = weightChanges(d);
+  const weightNews = JSON.stringify(weights) !== d.weightsTold;
+  d.weightsTold = JSON.stringify(weights);
   d.rounds++;
   touch(d);
-  return { status: 'question', questions, dives, suggestions, newOptions, newItems, ...(news ? { removedItems } : {}), reminder: false };
+  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, ...(news ? { removedItems } : {}), ...(weightNews ? { weights } : {}), reminder: false };
 }
 
 /** Questions the agent received but has not answered yet (cancelled ones excluded). */
@@ -729,6 +820,12 @@ export function applyAgentReply(
       if (ids.has(o.id)) return { ok: false, error: `addOptions: "${o.id}" already exists (use updateOptions to change it)` };
     // A patch replaces only the fields it carries.
     const byId = new Map(revise.updateOptions.map((o) => [o.id, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))]));
+    // It may not know of the criteria the developer added, or forget them: their scores stay unless it sends new ones.
+    const own = new Set(d.criterionRequests.map((x) => x.criterionId));
+    for (const o of d.request.options) {
+      const patch = byId.get(o.id) as { scores?: typeof o.scores } | undefined;
+      if (patch?.scores) patch.scores = [...patch.scores, ...o.scores.filter((s) => own.has(s.criterionId) && !patch.scores!.some((p) => p.criterionId === s.criterionId))];
+    }
     const merged = {
       ...d.request,
       options: [...d.request.options.map((o) => (byId.has(o.id) ? { ...o, ...byId.get(o.id) } : o)), ...revise.addOptions],
@@ -800,7 +897,22 @@ export function applyAgentReply(
   const sectionsAfter = (page: MessagePage): Sections =>
     (page.kind === 'decision' ? (next ?? d.request).overview : newSections.get(page.optionId)) ?? pageSections(d, page);
   const itemsIn: { r: ItemRequest; items?: Record<string, unknown>; reason?: string }[] = [];
+  const criteriaIn: { r: CriterionRequest; criterion?: Extract<ReturnType<typeof parseCriterion>, { criterion: unknown }>['criterion']; reason?: string }[] = [];
   for (const x of d.outcome ? [] : blockItems) {
+    if (x.requestId.startsWith('c')) {
+      const r = d.criterionRequests.find((y) => y.id === x.requestId);
+      if (!r) return { ok: false, error: `blockItems: unknown requestId "${x.requestId}"` };
+      if (r.withdrawn) warnings.push(`The developer cancelled ${x.requestId}, so it was not added. Do not bring it up.`);
+      if (!criterionOpen(r)) continue;
+      if (x.reason) {
+        criteriaIn.push({ r, reason: x.reason });
+        continue;
+      }
+      const parsed = parseCriterion(x, [...optionIds]);
+      if ('error' in parsed) return { ok: false, error: parsed.error };
+      criteriaIn.push({ r, criterion: parsed.criterion });
+      continue;
+    }
     const r = d.itemRequests.find((y) => y.id === x.requestId);
     if (!r) {
       if (Number(x.requestId.slice(1)) > d.itemSeq) return { ok: false, error: `blockItems: unknown requestId "${x.requestId}"` };
@@ -864,8 +976,32 @@ export function applyAgentReply(
       threadIds: accepted.map(({ a }) => a.threadId),
     });
   }
+  // Not a revision: only the comparison changes, and the page draws only that again.
+  for (const { r, criterion, reason } of criteriaIn) {
+    if (!criterion) {
+      r.reason = reason;
+      continue;
+    }
+    const { scores, ...c } = criterion;
+    const existing = d.request.criteria.find((y) => sameText(y.name, c.name));
+    r.criterionId = existing?.id ?? freeId(`added-${r.id}`, d.request.criteria);
+    d.removedCriteria = d.removedCriteria.filter((id) => id !== r.criterionId);
+    if (existing) continue; // the same thing under another name: the page points at it
+    d.agentWeights[r.criterionId] = c.weight;
+    d.request = {
+      ...d.request,
+      criteria: [...d.request.criteria, { id: r.criterionId, ...c }],
+      options: d.request.options.map((o) => ({ ...o, scores: [...o.scores, { criterionId: r.criterionId!, ...scores[o.id]! }] })),
+    };
+  }
   touch(d);
   return { ok: true, warnings };
+}
+
+function freeId(wanted: string, taken: { id: string }[]): string {
+  let id = wanted;
+  while (taken.some((x) => x.id === id)) id += 'x';
+  return id;
 }
 
 /** What the page receives. */
@@ -884,7 +1020,14 @@ export function snapshot(d: PendingDecision) {
     maxQuestions: MAX_QUESTIONS,
     maxTopics: MAX_TOPICS,
     maxOptions: MAX_OPTIONS,
-    request: { ...pageRequest(d.request), showDiagram: d.showDiagram },
+    request: { ...pageRequest(d.request), criteria: activeCriteria(d), showDiagram: d.showDiagram },
+    comparison: {
+      agentWeights: d.agentWeights,
+      removed: d.request.criteria.filter((c) => d.removedCriteria.includes(c.id)).map((c) => ({ id: c.id, name: c.name })),
+      requests: d.criterionRequests
+        .filter((x) => !x.withdrawn)
+        .map((x) => ({ requestId: x.id, text: x.text, status: x.criterionId ? 'added' : x.reason ? 'declined' : x.delivered ? 'working' : 'queued', criterionId: x.criterionId ?? null, reason: x.reason ?? null })),
+    },
     revisions: d.revisions,
     threads: d.threads.map((t) => ({ id: t.id, topic: t.topic, topicAuto: t.topicAuto, state: threadState(t), messages: t.messages })),
     // the latest picks, so the tab that made one can show the agent's suggestions

@@ -933,6 +933,146 @@ const check = (name, ok, extra = '') => {
   }
 }
 
+// 19. The comparison: weights, criteria taken off, and criteria the agent scores
+{
+  const { MAX_CRITERION_REQUESTS } = await import('../dist/store.js');
+  const { MAX_CRITERIA } = await import('../dist/schema.js');
+  const { recordInstructions } = await import('../dist/record.js');
+  const quick = { sliceMs: 30 };
+  const [A, B] = parsed.options.map((o) => o.id);
+  const [c0, c1] = parsed.criteria;
+  const act = (info, body) => http('POST', `/api/decisions/${info.id}/criteria`, { token: info.token, body });
+  const scored = (name, extra = {}) => ({ name, weight: 4, scores: { [A]: { score: 2, note: 'n' }, [B]: { score: 5 } }, ...extra });
+  const reply = (info, entry, more = {}) => continueDecision({ decisionId: info.id, blockItems: [entry], ...more }, quick);
+  const weightIn = (st, id) => st.request.criteria.find((c) => c.id === id)?.weight;
+
+  {
+    const s = start();
+    const info = await s.ready;
+    const w0 = c0.weight === 1 ? 2 : 1;
+    const before = await snap(info);
+    const r = await act(info, { action: 'weights', weights: { [c0.id]: w0 } });
+    let st = await snap(info);
+    check('new weights reach every page, the others stay', r.status === 200 && weightIn(st, c0.id) === w0 && weightIn(st, c1.id) === c1.weight && st.comparison.agentWeights[c0.id] === c0.weight);
+    check('the scores and the rest of the decision stay as they were', JSON.stringify({ ...st.request, criteria: 0 }) === JSON.stringify({ ...before.request, criteria: 0 }) && st.revisions.length === 0);
+    check('weights do not call the agent', st.agentWaiting === true);
+    check('weights out of 1-5, or not whole -> 400', (await act(info, { action: 'weights', weights: { [c0.id]: 6 } })).status === 400 && (await act(info, { action: 'weights', weights: { [c0.id]: 0 } })).status === 400 && (await act(info, { action: 'weights', weights: { [c0.id]: 2.5 } })).status === 400);
+    const ghost = await act(info, { action: 'weights', weights: { [c1.id]: 5, ghost: 2 } });
+    check('a weight for an unknown criterion -> 409, none applied', ghost.status === 409 && weightIn(await snap(info), c1.id) === c1.weight);
+    check('no token -> 404', (await http('POST', `/api/decisions/${info.id}/criteria`, { body: { action: 'remove', id: c0.id } })).status === 404);
+
+    await act(info, { action: 'remove', id: c1.id });
+    st = await snap(info);
+    check('a criterion taken off leaves the comparison and waits aside', weightIn(st, c1.id) === undefined && st.comparison.removed[0].id === c1.id);
+    check('taking off an unknown one -> 409', (await act(info, { action: 'remove', id: 'ghost' })).status === 409);
+    const back = await act(info, { action: 'add', text: c1.name.toUpperCase() });
+    check('asking for it puts it back, without the agent', back.json.restored === true && weightIn(await snap(info), c1.id) === c1.weight);
+    await act(info, { action: 'remove', id: c1.id });
+    await act(info, { action: 'restore', id: c1.id });
+    check('restore puts it back', (await snap(info)).comparison.removed.length === 0);
+
+    await act(info, { action: 'remove', id: c1.id });
+    const add = await act(info, { action: 'add', text: ' Bundle weight ' });
+    const { outcome: q } = await s.run;
+    check('the agent gets the new criterion, and hears of the changes', add.json.requestId === 'c1' && q.newCriteria[0].text === 'Bundle weight' && q.weights.join() === `${c0.name}: ${c0.weight} -> ${w0}` && q.removedItems.includes(c1.name), JSON.stringify(q));
+    check('one there already, or asked for -> 409', (await act(info, { action: 'add', text: c0.name })).status === 409 && (await act(info, { action: 'add', text: 'bundle WEIGHT' })).status === 409);
+    check('empty or too long -> 400', (await act(info, { action: 'add', text: ' ' })).status === 400 && (await act(info, { action: 'add', text: 'x'.repeat(121) })).status === 400);
+
+    const error = async (name, entry, text) => {
+      const x = await reply(info, { requestId: 'c1', ...entry });
+      check(name, !x.ok && x.error.includes(text), x.error ?? 'accepted');
+    };
+    const none = await continueDecision({ decisionId: info.id });
+    check('continue without it -> error naming it', !none.ok && none.error.includes('criterion to add c1'), none.error);
+    await error('an option without a score -> error', { item: { name: 'x', weight: 3, scores: { [A]: { score: 3 } } } }, `missing ${B}`);
+    await error('a score for an unknown option -> error', { item: scored('x', { scores: { [A]: { score: 3 }, [B]: { score: 3 }, nope: { score: 3 } } }) }, '"nope"');
+    await error('a score out of range -> error with the format', { item: scored('x', { scores: { [A]: { score: 9 }, [B]: { score: 3 } } }) }, 'Format:');
+    await error('perOption -> error', { perOption: { [A]: {} } }, 'goes in "item"');
+    check('nothing applied by those', (await snap(info)).comparison.requests[0].status === 'working');
+
+    const ok = await reply(info, { requestId: 'c1', item: scored('Bundle size') });
+    st = await snap(info);
+    const id = st.comparison.requests[0].criterionId;
+    const scoreOf = (snapshot, o) => snapshot.request.options.find((x) => x.id === o).scores.find((x) => x.criterionId === id)?.score;
+    check('it joins the comparison with a score for each option', ok.ok && weightIn(st, id) === 4 && scoreOf(st, A) === 2 && scoreOf(st, B) === 5 && st.revisions.length === 0, ok.error);
+
+    // the agent patches an option's scores without knowing of the added criterion
+    await ask(info, { topic: 'T', text: 'q' });
+    await waitDecision(info.id);
+    const patch = parsed.options[0].scores.map((x) => ({ ...x, score: 1 }));
+    const rev = await continueDecision({ decisionId: info.id, answers: [{ threadId: 't1', answer: 'a' }], revise: { updateOptions: [{ id: A, scores: patch }] } }, quick);
+    st = await snap(info);
+    check("revised scores keep the added criterion's, and the developer's weights", rev.ok && scoreOf(st, A) === 2 && st.request.options[0].scores[0].score === 1 && weightIn(st, c0.id) === w0 && weightIn(st, c1.id) === undefined, rev.error);
+
+    await submit(info, A);
+    const { outcome, decision } = await waitDecision(info.id);
+    const text = recordInstructions(decision, outcome);
+    check("the record has the developer's criteria and weights", text.includes(`${c0.name}: ${c0.weight} -> ${w0}`) && text.includes('- Bundle size (importance 4/5)') && !text.includes(`- ${c1.name} (`) && text.includes(`not relevant: ${c1.name}`), text);
+    check('nothing changes once it is closed -> 409', (await act(info, { action: 'weights', weights: { [c0.id]: 3 } })).status === 409);
+  }
+
+  // 19b. cancelling, reasons, the same criterion under another name, limits
+  {
+    const s = start();
+    const info = await s.ready;
+    check('decisions do not share changes', weightIn(await snap(info), c0.id) === c0.weight);
+    await act(info, { action: 'add', text: 'One' });
+    await s.run;
+    await act(info, { action: 'cancel', requestId: 'c1' });
+    const late = await reply(info, { requestId: 'c1', item: scored('One') });
+    check('the late answer to a cancelled one is dropped, with a note', late.ok && late.warnings.some((x) => x.includes('cancelled')) && (await snap(info)).request.criteria.length === parsed.criteria.length);
+    check('cancelling again -> 409', (await act(info, { action: 'cancel', requestId: 'c1' })).status === 409);
+    await act(info, { action: 'add', text: 'Vibes' });
+    await waitDecision(info.id);
+    const reminder = await waitDecision(info.id);
+    check('waiting without delivering it -> a reminder', reminder.outcome.reminder === true && reminder.outcome.newCriteria[0].requestId === 'c2');
+    await reply(info, { requestId: 'c2', reason: 'Not measurable.' });
+    check('one turned down says why', (await snap(info)).comparison.requests[0].reason === 'Not measurable.');
+    await act(info, { action: 'remove', id: c0.id });
+    await act(info, { action: 'add', text: 'the same thing' });
+    await waitDecision(info.id);
+    await reply(info, { requestId: 'c3', item: scored(c0.name) });
+    const st = await snap(info);
+    check('one that turns out to be there already is not doubled', st.request.criteria.length === parsed.criteria.length && st.comparison.requests[1].criterionId === c0.id && st.comparison.removed.length === 0);
+
+    const room = MAX_CRITERIA - parsed.criteria.length;
+    for (let i = 0; i < room; i++) await act(info, { action: 'add', text: `N${i}` });
+    const over = await act(info, { action: 'add', text: 'one more' });
+    check(`more than ${MAX_CRITERIA} criteria -> 429`, over.status === 429 && over.json.error.startsWith('criterion limit'), JSON.stringify(over.json));
+    let last;
+    for (let i = 0; i < MAX_CRITERION_REQUESTS; i++) {
+      const { outcome } = await waitDecision(info.id, quick);
+      if (outcome.newCriteria?.length) await continueDecision({ decisionId: info.id, blockItems: outcome.newCriteria.map((x) => ({ requestId: x.requestId, reason: 'no' })) }, quick);
+      last = await act(info, { action: 'add', text: `M${i}` });
+      if (last.status !== 200) break;
+    }
+    check(`more than ${MAX_CRITERION_REQUESTS} requests -> 429`, last.status === 429 && last.json.error.includes('request limit'), JSON.stringify(last.json));
+  }
+
+  // 19c. an option and a criterion asked for together: the criterion scores the new option too
+  {
+    const s = start();
+    const info = await s.ready;
+    await ask(info, { topic: 'T', text: 'q' });
+    await s.run;
+    await http('POST', `/api/decisions/${info.id}/options`, { token: info.token, body: { name: 'Redux' } });
+    await act(info, { action: 'add', text: 'Size' });
+    await continueDecision({ decisionId: info.id, answers: [{ threadId: 't1', answer: 'a' }] });
+    const more = { revise: { addOptions: [option('jotai', { id: 'redux', name: 'Redux' })] }, weighedOptions: [{ requestId: 'o1', optionId: 'redux' }] };
+    const short = await reply(info, { requestId: 'c1', item: scored('Size') }, more);
+    check('a criterion that misses the option added with it -> error, nothing applied', !short.ok && short.error.includes('missing redux') && (await snap(info)).request.options.length === 2, short.error);
+    const full = scored('Size');
+    full.scores.redux = { score: 3 };
+    const ok = await reply(info, { requestId: 'c1', item: full }, more);
+    check('both at once', ok.ok && (await snap(info)).request.options.at(-1).scores.at(-1).score === 3, ok.error);
+    await act(info, { action: 'add', text: 'Late' });
+    await waitDecision(info.id);
+    await submit(info, 'jotai');
+    const r = await reply(info, { requestId: 'c2', item: full });
+    check('a criterion that comes after the decision -> decided, no error', r.ok && r.outcome.status === 'decided', r.error);
+  }
+}
+
 await stopServer();
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

@@ -1,10 +1,13 @@
+import type * as z from 'zod/v4';
 import { BLOCKS } from './blocks.js';
 import { formatIssues } from './common.js';
-import type { BlockTarget, ContinueDecision } from './schema.js';
+import { CriterionItem as CriterionSchema, type BlockTarget, type ContinueDecision } from './schema.js';
 
 // Blocks that are lists the developer can add to and remove from (metrics, risks). What they add and remove is kept
 // beside the agent's data, never in it: the page puts the two together, so an overview or a deep dive the agent sends
 // again loses none of it. Blocks have no ids: they are found by where they are, and followed when a page is replaced.
+
+type CriterionItem = z.infer<typeof CriterionSchema>;
 
 /** The kinds, and the field that names an item in each. */
 export const ITEM_LABEL = { metrics: 'label', risks: 'risk' } as const;
@@ -76,4 +79,20 @@ export function parseItems(b: ItemList, kind: ItemKind, entry: ContinueDecision[
     items[k] = r.data;
   }
   return { items };
+}
+
+export const CRITERION_FORMAT = '{"name":"Bundle size","description":"what it means here, optional","weight":3,"scores":{"<optionId>":{"score":4,"note":"one line why"}}}';
+
+/** A criterion the developer asked for, from the agent: it must score every option, or the totals would not compare. */
+export function parseCriterion(entry: ContinueDecision['blockItems'][number], optionIds: string[]): { criterion: CriterionItem } | { error: string } {
+  const at = `blockItems "${entry.requestId}"`;
+  if (entry.perOption) return { error: `${at}: a criterion goes in "item", with its scores by option id: ${CRITERION_FORMAT}` };
+  const r = CriterionSchema.safeParse(entry.item);
+  if (!r.success) return { error: `${formatIssues(r.error.issues, `${at}.item`).join('; ')}. Format: ${CRITERION_FORMAT}` };
+  const given = Object.keys(r.data.scores);
+  const stray = given.find((id) => !optionIds.includes(id));
+  if (stray) return { error: `${at}: "${stray}" is not an option id (${optionIds.join(', ')})` };
+  const missing = optionIds.filter((id) => !given.includes(id));
+  if (missing.length) return { error: `${at}: score every option, missing ${missing.join(', ')}` };
+  return { criterion: r.data };
 }

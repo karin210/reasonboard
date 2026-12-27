@@ -1,4 +1,4 @@
-import { removedLabels, type Outcome, type PendingDecision } from './store.js';
+import { activeCriteria, removedLabels, weightChanges, type Outcome, type PendingDecision } from './store.js';
 
 // What the agent is told once the developer has chosen: write the decision down in the project (an ADR).
 // reasonBoard writes no files itself. The agent does, because only it can follow the project's conventions.
@@ -8,7 +8,8 @@ const TOP_CRITERIA = 5;
 
 /** The decision as the view last showed it (revisions applied): the agent's own copy may be outdated or summarized away. */
 function shownInView(d: PendingDecision, optionId: string): string {
-  const { options, criteria, recommendation } = d.request;
+  const { options, recommendation } = d.request;
+  const criteria = activeCriteria(d);
   const chosen = options.find((o) => o.id === optionId);
   if (!chosen) return '';
   const others = options.filter((o) => o.id !== optionId);
@@ -35,6 +36,7 @@ function shownInView(d: PendingDecision, optionId: string): string {
     `Cons: ${chosen.cons.join('; ')}`,
     `Effort ${chosen.effort}, risk ${chosen.risk}, reversibility ${chosen.reversibility}`,
     scores.length ? `Main criteria, most important first:\n${scores.join('\n')}` : '',
+    weightChanges(d).length ? `Weights the developer changed (yours -> theirs, theirs are above): ${weightChanges(d).join('; ')}` : '',
     removedLabels(d).length ? `Taken off the page by the developer, as not relevant: ${removedLabels(d).join('; ')}` : '',
     recommended ? `You recommended: ${recommended.name}` : '',
   ]

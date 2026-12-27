@@ -6,6 +6,8 @@
   scores and diagram join the page. If it can't be an option here, the page says why.
 - **Add and remove metrics and risks:** type what else you want considered under any **Metrics** or **Risks** block, on the decision page or a deep
   dive, and the agent fills in its numbers or its place in the matrix. Take off what doesn't matter to you with **×**, and put it back whenever you like.
+- **Make the comparison yours:** click the dots to set how much each criterion matters and press **Recalculate** to update the totals. Remove criteria, or add
+  your own and the agent scores every option by them.
 
 ## 0.1.0-beta.4 (2026-12-23)
 

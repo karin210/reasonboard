@@ -36,9 +36,9 @@ export function renderBlock(b, data = b.data, items = undefined) {
   return data == null ? null : RENDER[b.kind]?.(data, b, items) ?? null;
 }
 
-const newTag = (items, entry) => (items?.isNew(entry) ? [' ', h('span', { class: 'tag-rev tag-new', title: tr('items.new') }, tr('card.new'))] : null);
+export const newTag = (items, entry) => (items?.isNew(entry) ? [' ', h('span', { class: 'tag-rev tag-new', title: tr('items.new') }, tr('card.new'))] : null);
 const dots = () => h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
-const waiting = (p) => h('p', { class: 'asked-status' }, dots(), h('span', {}, p.status), p.cancel);
+export const waiting = (p) => h('p', { class: 'asked-status' }, dots(), h('span', {}, p.status), p.cancel);
 
 const MARK = { added: '+', modified: '~', removed: '−' };
 const mark = (change) => (MARK[change] ? h('span', { class: `cmark ch-${change}`, 'aria-label': tr(`change.${change}`), title: tr(`change.${change}`) }, MARK[change]) : null);

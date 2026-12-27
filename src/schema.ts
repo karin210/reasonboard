@@ -49,6 +49,9 @@ export const Criterion = z.object({
   description: z.string().max(120).optional(),
 });
 
+// The developer can add criteria to what the agent sent (8 at most, it is told), so there is room for a few more.
+export const MAX_CRITERIA = 12;
+
 export const Score = z.object({
   criterionId: Id,
   score: z.number().int().min(1).max(5),
@@ -64,7 +67,7 @@ const OptionFields = {
   effort: Level.describe('Relative size of the work, never a timeframe'),
   risk: Level,
   reversibility: z.enum(['easy', 'moderate', 'hard']),
-  scores: z.array(Score).max(8).default([]),
+  scores: z.array(Score).max(MAX_CRITERIA).default([]),
   topology: TopologyChange.optional().describe('How the diagram changes with this option. Only if the decision has a diagram'),
 };
 export const Option = z.object(OptionFields);
@@ -143,7 +146,7 @@ export const DecisionRequest = z
       'Code ("es", "pt-BR") of the language the developer writes to you in. Write every text of the view in it; the page\'s own buttons and labels follow it. Default: English'
     ),
     context: z.string().min(1).max(2000).describe('Markdown: the problem, constraints, relevant facts from the code'),
-    criteria: z.array(Criterion).max(8).default([]),
+    criteria: z.array(Criterion).max(MAX_CRITERIA).default([]).describe('At most 8, the ones that decide it'),
     options: z.array(Option).min(2).max(MAX_OPTIONS).describe('Include the status quo when it is a real option'),
     topologyTitle: z.string().max(40).optional().describe('What the diagram shows, e.g. "Service topology", "CI pipeline", "Module dependencies"'),
     currentTopology: Topology.optional().describe('The diagram as it is today. Leave it out when the options do not change the structure'),
@@ -248,6 +251,19 @@ export const BlockItemAction = z.discriminatedUnion('action', [
 ]);
 export type BlockItemAction = z.infer<typeof BlockItemAction>;
 
+// The comparison: add a criterion (the agent scores it), cancel that, take one off or put it back, and set the weights.
+export const CriteriaAction = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('add'), text: z.string().trim().min(1).max(120) }),
+  z.object({ action: z.literal('cancel'), requestId: z.string().regex(/^c\d{1,3}$/) }),
+  z.object({ action: z.literal('remove'), id: Id }),
+  z.object({ action: z.literal('restore'), id: Id }),
+  z.object({ action: z.literal('weights'), weights: z.record(Id, z.number().int().min(1).max(5)) }),
+]);
+export type CriteriaAction = z.infer<typeof CriteriaAction>;
+
+/** What the agent sends for a criterion the developer asked for: every option scored in one go. */
+export const CriterionItem = Criterion.omit({ id: true }).extend({ scores: z.record(Id, Score.omit({ criterionId: true })) });
+
 // The developer pointed at something with the context picker and wants suggested questions about it.
 export const QuestionSuggestionRequest = z.object({ context: z.string().trim().min(1).max(600) });
 
@@ -300,8 +316,8 @@ export const ContinueDecision = z.object({
     .array(
       z
         .object({
-          requestId: z.string().regex(/^i\d{1,3}$/, 'a requestId from the question result, e.g. "i1"'),
-          item: z.unknown().optional().describe('One entry of the block'),
+          requestId: z.string().regex(/^[ic]\d{1,3}$/, 'a requestId from the question result, e.g. "i1"'),
+          item: z.unknown().optional().describe('One entry of the block, or the criterion'),
           perOption: z.record(z.string(), z.unknown()).optional().describe('Or one entry per option, if the block has tabs'),
           reason: z.string().trim().min(1).max(200).optional().describe('Or why it cannot be added, for the developer'),
         })
@@ -309,7 +325,7 @@ export const ContinueDecision = z.object({
     )
     .max(20)
     .default([])
-    .describe('Metrics or risks the developer asked to add to a block, one entry per requestId'),
+    .describe('Metrics, risks or criteria the developer asked to add, one entry per requestId'),
   suggestedQuestions: z
     .array(
       z.object({

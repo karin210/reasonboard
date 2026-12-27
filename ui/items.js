@@ -19,10 +19,17 @@ const dismissed = new Set(); // reasons the developer has read and closed
 
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const onThisPage = (x) => x.page.kind === page.kind && x.page.optionId === page.optionId;
-const isOpen = (x) => x.status === 'queued' || x.status === 'working';
+export const isOpen = (x) => x.status === 'queued' || x.status === 'working';
 
 /** Is the agent still to send something for this page's blocks? */
-export const itemsPending = () => (snap.blockItems ?? []).some((x) => onThisPage(x) && isOpen(x));
+export const itemsPending = () => (snap.blockItems ?? []).some((x) => onThisPage(x) && isOpen(x)) || (page.kind === 'decision' && !!snap.comparison?.requests.some(isOpen));
+
+/** What the row of a request says until the agent answers. */
+export const asWaiting = (x, kind, { agentAway, agentSilent }) => ({
+  id: x.requestId,
+  text: x.text,
+  status: x.status === 'working' ? tr(`items.${kind}.working`) : agentAway ? queuedHint(agentSilent) : tr('options.add.queued'),
+});
 
 export function setupItems(opts) {
   refresh = () => opts.refresh().catch(() => {}); // the poll tries again
@@ -32,6 +39,13 @@ export function setupItems(opts) {
 export function drawBlock(b, data, at) {
   if (!LABEL[b.kind] || !Array.isArray(data)) return renderBlock(b, data);
   const view = { b, data, at, key: `${at.section}.${at.block}`, body: h('div'), foot: h('div', { class: 'items-foot', 'data-noexport': '' }), says: h('p', { class: 'visually-hidden', role: 'status', 'data-noexport': '' }), drawn: null };
+  Object.assign(view, {
+    kind: b.kind,
+    path: '/block-items',
+    addBody: (text) => ({ action: 'add', target: target(view), text }),
+    restore: ({ label }) => restore(view, label),
+    redraw: () => draw(view),
+  });
   view.el = h('div', { class: 'items' }, view.body, view.foot, view.says);
   views.add(view);
   draw(view);
@@ -77,16 +91,9 @@ function draw(view, wasOpen = new Set()) {
   const shown = all.filter((x) => !isRemoved(name(x)));
   const gone = all.filter((x) => isRemoved(name(x))).map(name);
   const notHere = elsewhere.filter((label) => !isRemoved(label));
-  const pending = asked.filter(isOpen).map((x) => ({
-    id: x.requestId,
-    text: x.text,
-    status: x.status === 'working' ? tr(`items.${b.kind}.working`) : snap.agentAway ? queuedHint(snap.agentSilent) : tr('options.add.queued'),
-  }));
-  const last = asked.at(-1);
-  const reason = last?.reason && !dismissed.has(last.requestId) ? last : null;
-  view.reason = reason?.requestId;
+  const pending = asked.filter(isOpen).map((x) => asWaiting(x, b.kind, snap));
 
-  const key = JSON.stringify([shown.map(name), [...fresh], gone, notHere, pending, reason?.requestId]);
+  const key = JSON.stringify([shown.map(name), [...fresh], gone, notHere, pending, reasonOf(asked)?.requestId]);
   if (view.drawn === key) return;
   const first = view.drawn === null;
   view.drawn = key;
@@ -102,30 +109,7 @@ function draw(view, wasOpen = new Set()) {
   const body = shown.length || pending.length ? renderBlock(b, shown, items) : null;
   view.body.replaceChildren(...(body ? [body] : []));
 
-  view.changed ??= h('div', { class: 'items-changed' });
-  view.changed.replaceChildren(
-    ...(reason
-      ? [
-          h(
-            'p',
-            { class: 'items-note is-declined', role: 'status' },
-            h('span', {}, h('strong', {}, tr('items.declined')), ' ', reason.reason),
-            h('button', { type: 'button', class: 'item-x', title: tr('items.dismiss'), 'aria-label': tr('items.dismiss'), onclick: () => (dismissed.add(reason.requestId), draw(view), view.add?.focus()) }, '×')
-          ),
-        ]
-      : []),
-    ...notHere.map((label) => h('p', { class: 'items-na' }, tr('items.elsewhere', { item: label }))),
-    ...(gone.length
-      ? [
-          h(
-            'p',
-            { class: 'items-removed' },
-            h('span', {}, tr('items.removed')),
-            gone.map((label) => h('button', { type: 'button', class: 'item-back', 'data-label': label, title: tr('items.restore', { item: label }), 'aria-label': tr('items.restore', { item: label }), onclick: () => restore(view, label) }, h('span', {}, label), h('span', { 'aria-hidden': 'true' }, '↺')))
-          ),
-        ]
-      : [])
-  );
+  drawNotes(view, { asked, notHere, gone: gone.map((label) => ({ label })) });
   if (first) drawForm(view);
 
   // What the developer asked for has just arrived: show where it went.
@@ -138,21 +122,66 @@ function draw(view, wasOpen = new Set()) {
   void enhanceRefs(view.body);
 }
 
+// The agent's last reason for not adding something, until the developer has read it.
+function reasonOf(asked) {
+  const last = asked.at(-1);
+  return last?.reason && !dismissed.has(last.requestId) ? last : null;
+}
+
+/** Under a list: why something was not added, what is only for other options, and what was taken off. */
+export function drawNotes(view, { asked, notHere = [], gone }) {
+  const reason = reasonOf(asked);
+  view.reason = reason?.requestId;
+  const dismiss = () => {
+    dismissed.add(reason.requestId);
+    view.redraw();
+    view.add?.focus();
+  };
+  view.changed ??= h('div', { class: 'items-changed' });
+  view.changed.replaceChildren(
+    ...(reason
+      ? [
+          h(
+            'p',
+            { class: 'items-note is-declined', role: 'status' },
+            h('span', {}, h('strong', {}, tr('items.declined')), ' ', reason.reason),
+            h('button', { type: 'button', class: 'item-x', title: tr('items.dismiss'), 'aria-label': tr('items.dismiss'), onclick: dismiss }, '×')
+          ),
+        ]
+      : []),
+    ...notHere.map((label) => h('p', { class: 'items-na' }, tr('items.elsewhere', { item: label }))),
+    ...(gone.length
+      ? [
+          h(
+            'p',
+            { class: 'items-removed' },
+            h('span', {}, tr('items.removed')),
+            gone.map((x) => {
+              const text = tr('items.restore', { item: x.label });
+              return h('button', { type: 'button', class: 'item-back', 'data-label': x.label, 'data-id': x.id, title: text, 'aria-label': text, onclick: () => view.restore(x) }, h('span', {}, x.label), h('span', { 'aria-hidden': 'true' }, '↺'));
+            })
+          ),
+        ]
+      : [])
+  );
+}
+
 // ---------- adding ----------
+// `view`: { kind, key, path, addBody(text), restore(item), redraw(), foot }. The comparison (ui/matrix.js) has one too.
 // A quiet button at the end of the list; it turns into the text box right there.
-function open(view) {
+function openForm(view) {
   forms.set(view.key, { text: '', error: null, sending: false });
   if (view.reason) dismissed.add(view.reason); // about the last one: read by now
-  draw(view);
+  view.redraw();
   drawForm(view);
   view.input.focus();
 }
 
-function drawForm(view) {
-  const { b, key } = view;
+export function drawForm(view) {
+  const { kind, key } = view;
   const form = forms.get(key);
   if (!form) {
-    view.add = h('button', { type: 'button', class: 'items-add', onclick: () => open(view) }, `+ ${tr(`items.${b.kind}.add`)}`);
+    view.add = h('button', { type: 'button', class: 'items-add', onclick: () => openForm(view) }, `+ ${tr(`items.${kind}.add`)}`);
     view.foot.replaceChildren(view.changed, view.add);
     return;
   }
@@ -173,8 +202,8 @@ function drawForm(view) {
     class: 'option-input',
     maxlength: 120,
     autocomplete: 'off',
-    'aria-label': tr(`items.${b.kind}.add`),
-    placeholder: tr(`items.${b.kind}.placeholder`),
+    'aria-label': tr(`items.${kind}.add`),
+    placeholder: tr(`items.${kind}.placeholder`),
     oninput: (e) => {
       form.text = e.target.value;
       send.disabled = form.sending || !form.text.trim();
@@ -192,7 +221,7 @@ function drawForm(view) {
     const text = form.text.trim();
     if (!text || form.sending) return;
     form.sending = send.disabled = true;
-    const problem = await post({ action: 'add', target: target(view), text });
+    const problem = await post(view.path, view.addBody(text));
     form.sending = false;
     if (problem) {
       send.disabled = !form.text.trim();
@@ -222,8 +251,8 @@ async function restore(view, label) {
 }
 
 /** Send a change and draw it; a problem shows in the block. */
-async function change(view, action) {
-  const problem = await post(action);
+export async function change(view, action) {
+  const problem = await post(view.path, action);
   view.foot.querySelector('.items-failed')?.remove();
   if (problem) view.foot.append(h('p', { class: 'items-note is-error items-failed', role: 'alert' }, tr('items.failed', { error: problem })));
   await refresh();
@@ -231,9 +260,9 @@ async function change(view, action) {
 }
 
 /** null when it worked, else what went wrong, in the page's language. */
-async function post(action) {
+async function post(path, action) {
   try {
-    const r = await api('/block-items', { method: 'POST', body: JSON.stringify(action) });
+    const r = await api(path, { method: 'POST', body: JSON.stringify(action) });
     return r.ok ? null : serverText((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`);
   } catch {
     return tr('items.offline'); // the server is gone, or not reachable for a moment

@@ -224,6 +224,14 @@ waiting". See [Discussion](discussion.md).
 | `follow`, `parseItems` ([`src/items.ts`](../src/items.ts)) | Finds the block again when its page is sent anew, and checks the entry the agent sent (`blockItems`) |
 | `describeNewItems` ([`src/index.ts`](../src/index.ts)) | Asks for that one entry, with the format of its kind |
 
+### The comparison
+
+| Read | What happens |
+|---|---|
+| `renderMatrix`, `applyWeights` ([`ui/matrix.js`](../ui/matrix.js)) | The dots pick weights as a draft; **Recalculate** sends them (`POST /criteria`) and the totals follow (`fit`, [`ui/shared.js`](../ui/shared.js)) |
+| `changeCriteria`, `activeCriteria` ([`src/store.ts`](../src/store.ts)) | Weights, criteria taken off, and requests for new ones. Every page gets the developer's version |
+| `parseCriterion` ([`src/items.ts`](../src/items.ts)) | A new criterion must score every option |
+
 ### Queueing and cancelling
 
 | Read | What happens |

@@ -42,6 +42,7 @@
   "{a} (agent title)": "{a} (título del agente)",
   "Alternative from the discussion (simulated)": "Alternativa de la conversación (simulada)",
   "There is nothing to base it on (simulated).": "No hay en qué basarse (simulado).",
+  "made up (simulated)": "inventado (simulado)",
   "estimate (simulated)": "estimación (simulada)",
   "Simulated: a real agent proposes one": "Simulado: un agente real propone una",
   "Added by the simulated agent because you asked to weigh it.": "La añadió el agente simulado porque pediste evaluarla.",

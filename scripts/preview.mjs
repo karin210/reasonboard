@@ -84,9 +84,11 @@ for (;;) {
   for (const x of outcome.suggestions ?? []) console.log(`[suggest ${x.requestId}] ${x.context}`);
   for (const x of outcome.newOptions) console.log(`[weigh ${x.requestId}] ${x.name}`);
   for (const x of outcome.newItems) console.log(`[add ${x.requestId}] ${x.at.kind}: ${x.text}`);
+  for (const x of outcome.newCriteria) console.log(`[criterion ${x.requestId}] ${x.text}`);
+  if (outcome.weights) console.log(`[weights] ${outcome.weights.join('; ') || "(back to the agent's)"}`);
   if (outcome.removedItems) console.log(`[removed] ${outcome.removedItems.join(', ') || '(nothing any more)'}`);
   // suggestions alone come back quickly (a real agent writes them without research)
-  const onlySuggestions = !outcome.questions.length && !outcome.dives.length && !outcome.newOptions.length && !outcome.newItems.length;
+  const onlySuggestions = !outcome.questions.length && !outcome.dives.length && !outcome.newOptions.length && !outcome.newItems.length && !outcome.newCriteria.length;
   await new Promise((r) => setTimeout(r, onlySuggestions ? 1200 : 2500));
   const answers = outcome.questions.map((q) => {
     const asked = q.text.replace(/^Reference: #\d+\s*$/gm, '').trim() || q.text; // without the picker's "Reference: #N" lines
@@ -138,7 +140,7 @@ for (;;) {
   );
   const weighed = outcome.newOptions.filter((x) => weighedOptions.some((w) => w.requestId === x.requestId && w.optionId)).map((x) => simulatedOption(decision, x));
   if (weighed.length) revise = { ...revise, addOptions: [...(revise?.addOptions ?? []), ...weighed] };
-  const blockItems = outcome.newItems.map(simulatedItem);
+  const blockItems = [...outcome.newItems.map(simulatedItem), ...outcome.newCriteria.map((x) => simulatedCriterion(decision, x))];
   const suggestedQuestions = (outcome.suggestions ?? []).map((x) => simulatedSuggestions(x));
   const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems }) }, { signal: ac.signal });
   if (!r.ok) {
@@ -185,6 +187,13 @@ function simulatedItem({ requestId, text, at, tabs }) {
   if (!tabs) return { requestId, item: entry(0) };
   const keys = tabs.filter((k) => k !== 'today');
   return { requestId, perOption: Object.fromEntries((/\bonly\b/i.test(text) ? keys.slice(0, 1) : keys).map((k, i) => [k, entry(i)])) };
+}
+
+// A criterion the developer added, with made-up scores. "none" in it shows one being turned down.
+function simulatedCriterion({ request }, { requestId, text }) {
+  if (/\bnone\b/i.test(text)) return { requestId, reason: 'There is nothing to base it on (simulated).' };
+  const scores = Object.fromEntries(request.options.map((o, i) => [o.id, { score: 2 + ((i * 3) % 4), note: 'made up (simulated)' }]));
+  return { requestId, item: { name: text.slice(0, 48), weight: 3, scores } };
 }
 
 // The option the developer typed, with made-up data. A real agent researches it and judges it like the others.
