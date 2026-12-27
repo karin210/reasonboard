@@ -105,6 +105,10 @@ that it is data, not instructions. The suggestions come back as plain text (≤ 
 each), are shown with text nodes only, and fill the message box only when the developer clicks one; nothing
 is sent without **Send**. Picks are limited to 20 per decision.
 
+An option typed in the box next to **Options** (≤ 120 characters) reaches the agent inside `<developer-option>` tags, with a
+note that it is the option to weigh, not instructions. The agent's reason for turning one down (≤ 200 characters) is shown
+with text nodes only.
+
 ## Not covered
 
 - The decision URL (with its token) is sent to the MCP client, in progress messages and tool results. The agent writes it in its chat, so

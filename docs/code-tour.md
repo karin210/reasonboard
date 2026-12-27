@@ -207,6 +207,14 @@ arrive about 2.5 s later.
 until the next question, a deep-dive request or the choice, calling `wait_decision` after each "still
 waiting". See [Discussion](discussion.md).
 
+### Another option, from the page
+
+| Read | What happens |
+|---|---|
+| `wireOptionForm`, `renderOptionRequests` ([`ui/app.js`](../ui/app.js)) | The box next to **Options**: `POST /options`, then a placeholder card until the agent's arrives |
+| `addOptionRequest` ([`src/store.ts`](../src/store.ts)) | Limits and duplicates; it reaches the agent like a question (`deliverQueued`) |
+| `describeNewOptions` ([`src/index.ts`](../src/index.ts)) | What a complete option needs in this decision. The answer is `revise.addOptions` plus `weighedOptions`, which links the option to the request or says why there is none |
+
 ### Queueing and cancelling
 
 | Read | What happens |

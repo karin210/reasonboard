@@ -82,6 +82,8 @@ export const OptionPatch = z.object({
 
 // ---------- The request ----------
 
+export const MAX_OPTIONS = 6;
+
 /** Every option's topology change must make sense against today's graph. */
 function checkTopologies(r: { currentTopology?: z.infer<typeof Topology>; options: z.infer<typeof Option>[] }, ctx: z.RefinementCtx, base: PropertyKey[] = []) {
   const today = r.currentTopology;
@@ -142,7 +144,7 @@ export const DecisionRequest = z
     ),
     context: z.string().min(1).max(2000).describe('Markdown: the problem, constraints, relevant facts from the code'),
     criteria: z.array(Criterion).max(8).default([]),
-    options: z.array(Option).min(2).max(6).describe('Include the status quo when it is a real option'),
+    options: z.array(Option).min(2).max(MAX_OPTIONS).describe('Include the status quo when it is a real option'),
     topologyTitle: z.string().max(40).optional().describe('What the diagram shows, e.g. "Service topology", "CI pipeline", "Module dependencies"'),
     currentTopology: Topology.optional().describe('The diagram as it is today. Leave it out when the options do not change the structure'),
     overview: Overview.optional(),
@@ -194,6 +196,9 @@ export const DecisionSubmission = z.object({
 
 // The browser asks for a deep dive of one option.
 export const DiveRequest = z.object({ optionId: Id });
+
+// The developer wants another option on the page: the agent weighs it like the others.
+export const OptionRequest = z.object({ name: z.string().trim().min(1).max(120) });
 
 // ---------- Discussion ----------
 
@@ -260,6 +265,19 @@ export const ContinueDecision = z.object({
     .optional()
     .describe('Options cannot be removed'),
   deepDives: z.array(DeepDiveInput).max(6).default([]),
+  weighedOptions: z
+    .array(
+      z
+        .object({
+          requestId: z.string().regex(/^o\d{1,3}$/, 'a requestId from the question result, e.g. "o1"'),
+          optionId: Id.optional().describe('The option you added for it in revise.addOptions'),
+          reason: z.string().trim().min(1).max(200).optional().describe('Or why it cannot be an option here, for the developer'),
+        })
+        .refine((w) => (w.optionId === undefined) !== (w.reason === undefined), { message: 'give exactly one of optionId or reason' })
+    )
+    .max(MAX_OPTIONS)
+    .default([])
+    .describe('Options the developer asked you to weigh, one entry per requestId'),
   suggestedQuestions: z
     .array(
       z.object({

@@ -1,6 +1,6 @@
 // reasonBoard decision view.
-import { $, h, s, api, pageUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, weightDots, scoreChip, diagram, showBanner, showConnection, showAway, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
-import { tr } from './i18n.js';
+import { $, h, s, api, pageUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, weightDots, scoreChip, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
+import { tr, serverText } from './i18n.js';
 import { renderBlock } from './blocks.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
@@ -26,6 +26,8 @@ const state = {
   threads: [],
   revisions: [],
   dives: [],
+  optionRequests: [], // options the developer asked the agent to weigh
+  maxOptions: 6,
   questionsAsked: 0,
   maxQuestions: 12,
   maxTopics: 8,
@@ -37,6 +39,8 @@ const state = {
   overviewDraws: [], // per-option overview blocks: { keys, draw(key) }, to follow the selection
   overviewSeen: null, // the overview section titles shown so far: later ones were added during the discussion
   diagramTitle: null, // the overview section title the agent gave the diagram
+  optionError: null, // why the option typed last could not be sent
+  optionsAsked: null, // the placeholder cards as drawn: they are redrawn only when they change
   closed: false,
   timers: [],
 };
@@ -62,6 +66,7 @@ async function boot() {
     state.showDropped = e.target.checked;
     renderTopologyTabs();
   });
+  wireOptionForm();
   topoZoom = zoomable($('topo'));
   $('topo-zoom').append(topoZoom.controls);
   bar = createDecisionBar({
@@ -95,6 +100,7 @@ function applySnapshot(data) {
   setWorkspace(data.workspace);
   const revisions = data.revisions ?? [];
   const requestChanged = first || revisions.length !== state.revisions.length;
+  const wasAsked = new Set(openOptionRequests().map((x) => x.requestId));
   Object.assign(state, {
     version: data.version ?? 0,
     status: data.status ?? 'pending',
@@ -107,6 +113,8 @@ function applySnapshot(data) {
     threads: data.threads ?? [],
     revisions,
     dives: data.dives ?? [],
+    optionRequests: data.optionRequests ?? [],
+    maxOptions: data.maxOptions ?? 6,
     questionsAsked: data.questionsAsked ?? 0,
     maxQuestions: data.maxQuestions ?? 12,
     maxTopics: data.maxTopics ?? 8,
@@ -114,6 +122,10 @@ function applySnapshot(data) {
   });
   if (first) renderIntro();
   if (requestChanged) renderDecision();
+  const answered = state.optionRequests.filter((x) => (x.optionId || x.reason) && wasAsked.has(x.requestId));
+  if (answered.length) state.optionError = null; // it may have been about one of these ("already being weighed")
+  renderOptionRequests();
+  for (const x of answered) if (x.optionId) flashCard(x.optionId); // its card took the placeholder's place
   panel.update(data);
   // project references -> editor links (only real files / defined symbols are linked)
   for (const id of ['context', 'rec', 'preface', 'options', 'overview']) enhanceRefs($(id));
@@ -182,6 +194,7 @@ function renderRecommendation() {
 
 function renderOptions() {
   const { options, recommendation } = state.req;
+  state.optionsAsked = null; // the placeholders go with the old cards
   $('options').replaceChildren(
     ...options.map((o) => {
       const fitPct = fit(o, state.req.criteria);
@@ -240,6 +253,71 @@ function renderOptions() {
     })
   );
   renderDiveStatus();
+}
+
+// ---------- another option ----------
+// The developer types an option next to the heading and the agent weighs it like the others. Until its card
+// comes, a placeholder with what they typed stands after the cards.
+const openOptionRequests = () => state.optionRequests.filter((x) => x.status === 'queued' || x.status === 'weighing');
+
+function wireOptionForm() {
+  const input = $('option-input');
+  let sending = false;
+  input.addEventListener('input', () => {
+    state.optionError = null;
+    renderOptionForm();
+  });
+  $('option-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name || sending || state.closed) return;
+    sending = true;
+    state.optionError = null;
+    try {
+      const r = await api('/options', { method: 'POST', body: JSON.stringify({ name }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`);
+      if (input.value.trim() === name) input.value = '';
+    } catch (err) {
+      state.optionError = tr('options.add.error', { error: serverText(err.message ?? err) });
+    }
+    sending = false;
+    renderOptionForm();
+    refresh().catch(() => {}); // the poll tries again
+  });
+}
+
+function renderOptionForm() {
+  const full = state.req.options.length + openOptionRequests().length >= state.maxOptions;
+  $('option-input').disabled = full;
+  $('option-add').disabled = full || !$('option-input').value.trim();
+  const last = state.optionRequests.at(-1);
+  const note = state.optionError ?? (last?.status === 'declined' ? tr('options.add.declined', { option: last.name, reason: last.reason }) : full ? tr('options.add.full', { n: state.maxOptions }) : '');
+  const el = $('option-note');
+  if (el.textContent !== note) el.textContent = note; // only when it changes: a screen reader reads it out each time
+  el.classList.toggle('is-error', !!state.optionError);
+}
+
+function renderOptionRequests() {
+  renderOptionForm();
+  const cards = openOptionRequests().map((x) => ({
+    name: x.name,
+    text: x.status === 'weighing' ? tr('options.add.weighing') : state.agentAway ? queuedHint(state.agentSilent) : tr('options.add.queued'),
+  }));
+  const key = JSON.stringify(cards);
+  if (state.optionsAsked === key) return;
+  state.optionsAsked = key;
+  for (const el of document.querySelectorAll('.card-asked')) el.remove();
+  $('options').append(
+    ...cards.map((c) =>
+      h(
+        'article',
+        { class: 'card-asked', 'aria-label': c.name },
+        h('h3', {}, c.name),
+        h('p', { class: 'card-asked-status', role: 'status' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', {}, c.text)),
+        h('ul', { class: 'skeleton', 'aria-hidden': 'true' }, h('li'), h('li'))
+      )
+    )
+  );
 }
 
 // "Preparing…" / "Ready" next to each card's Dive into link.
@@ -502,7 +580,7 @@ function showView(key) {
 // ---------- status pill & polling ----------
 function renderStatus() {
   if (state.closed) return; // close() shows the final state
-  const researching = !state.agentWaiting && (state.threads.some((t) => t.state !== 'answered') || state.dives.some((x) => x.status !== 'ready'));
+  const researching = !state.agentWaiting && (state.threads.some((t) => t.state !== 'answered') || state.dives.some((x) => x.status !== 'ready') || openOptionRequests().length > 0);
   const slow = state.agentSilent ? 'slow' : null;
   if (state.agentAway) showAway(state.agentSilent);
   else if (researching) showConnection('busy', tr('conn.answering'), '', slow);

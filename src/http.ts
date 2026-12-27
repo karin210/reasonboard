@@ -2,13 +2,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
-import { DecisionSubmission, DeveloperMessage, DiveRequest, QuestionSuggestionRequest, WithdrawMessage } from './schema.js';
+import { DecisionSubmission, DeveloperMessage, DiveRequest, OptionRequest, QuestionSuggestionRequest, WithdrawMessage } from './schema.js';
 import { isSymbolName, listProjectFiles, readProjectFile, resolveSymbols } from './files.js';
 import { currentEditor, isEditorId, setEditor } from './editor.js';
 import {
   bumpAll,
   addDeveloperMessage,
   addDiveRequest,
+  addOptionRequest,
   addSuggestionRequest,
   diveFilePaths,
   getAuthorized,
@@ -87,7 +88,7 @@ const DIVE_ROUTE = new RegExp(`^/d/${ID}/options/([a-z0-9][a-z0-9-]{0,40})$`);
 const API_ROUTE = new RegExp(`^/api/decisions/${ID}$`);
 const TREE_ROUTE = new RegExp(`^/api/decisions/${ID}/tree$`);
 const FILE_ROUTE = new RegExp(`^/api/decisions/${ID}/file$`);
-const ACTION_ROUTE = new RegExp(`^/api/decisions/${ID}/(submit|stop|messages|withdraw|dives|question-suggestions|editor|resolve)$`);
+const ACTION_ROUTE = new RegExp(`^/api/decisions/${ID}/(submit|stop|messages|withdraw|dives|options|question-suggestions|editor|resolve)$`);
 const PRESENCE = /^([A-Za-z0-9_-]{8,40}):([01])$/;
 
 // The view lives in ui/ (package root, next to dist/). Only these exact names are served: no path
@@ -218,7 +219,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   return notFound(res);
 }
 
-type Action = 'submit' | 'stop' | 'messages' | 'withdraw' | 'dives' | 'question-suggestions' | 'editor' | 'resolve';
+type Action = 'submit' | 'stop' | 'messages' | 'withdraw' | 'dives' | 'options' | 'question-suggestions' | 'editor' | 'resolve';
 
 // What the page needs to build "open in editor" links: the decision's own project.
 const workspace = (d: PendingDecision) => ({ root: d.projectRoot.replace(/\\/g, '/'), editor: currentEditor().id });
@@ -274,6 +275,15 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, d: Pendin
     const r = addDiveRequest(d, r0.data.optionId);
     if ('error' in r) return sendJson(res, r.status, { error: r.error });
     return sendJson(res, 200, { ok: true, ...r });
+  }
+
+  // Another option the developer wants on the page: the agent weighs it like the others.
+  if (kind === 'options') {
+    const o = OptionRequest.safeParse(body.value);
+    if (!o.success) return sendJson(res, 400, { error: 'invalid option' });
+    const r = addOptionRequest(d, o.data.name);
+    if ('error' in r) return sendJson(res, r.status, { error: r.error });
+    return sendJson(res, 200, { ok: true, requestId: r.requestId, agentListening });
   }
 
   // The context picker: the developer pointed at something; the agent suggests questions about it.

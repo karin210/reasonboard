@@ -82,8 +82,9 @@ for (;;) {
   for (const q of outcome.questions) console.log(`[question ${q.threadId}] ${q.topic}: ${q.text}`);
   for (const x of outcome.dives) console.log(`[deep dive] ${x.name}`);
   for (const x of outcome.suggestions ?? []) console.log(`[suggest ${x.requestId}] ${x.context}`);
+  for (const x of outcome.newOptions) console.log(`[weigh ${x.requestId}] ${x.name}`);
   // suggestions alone come back quickly (a real agent writes them without research)
-  const onlySuggestions = !outcome.questions.length && !outcome.dives.length;
+  const onlySuggestions = !outcome.questions.length && !outcome.dives.length && !outcome.newOptions.length;
   await new Promise((r) => setTimeout(r, onlySuggestions ? 1200 : 2500));
   const answers = outcome.questions.map((q) => {
     const asked = q.text.replace(/^Reference: #\d+\s*$/gm, '').trim() || q.text; // without the picker's "Reference: #N" lines
@@ -129,8 +130,14 @@ for (;;) {
     const a = answers.find((x) => outcome.questions.some((q) => q.threadId === x.threadId && /alternativ[ea]/i.test(q.text)));
     if (a) a.answer += '\n\n**I added the alternative to the decision page** (simulated).';
   }
+  // Options typed next to the Options heading: made-up data for each. "none" in the name shows one being turned down.
+  const weighedOptions = outcome.newOptions.map((x) =>
+    /\bnone\b/i.test(x.name) ? { requestId: x.requestId, reason: 'It is not a way to do this (simulated).' } : { requestId: x.requestId, optionId: `weighed-${x.requestId}` }
+  );
+  const weighed = outcome.newOptions.filter((x) => weighedOptions.some((w) => w.requestId === x.requestId && w.optionId)).map((x) => simulatedOption(decision, x));
+  if (weighed.length) revise = { ...revise, addOptions: [...(revise?.addOptions ?? []), ...weighed] };
   const suggestedQuestions = (outcome.suggestions ?? []).map((x) => simulatedSuggestions(x));
-  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions }) }, { signal: ac.signal });
+  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions }) }, { signal: ac.signal });
   if (!r.ok) {
     console.error('continue failed:', r.error);
     process.exit(1);
@@ -162,6 +169,20 @@ function translator(lang) {
   const walk = (x) =>
     typeof x === 'string' ? x.split('\n').map(line).join('\n') : Array.isArray(x) ? x.map(walk) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, walk(v)])) : x;
   return walk;
+}
+
+// The option the developer typed, with made-up data. A real agent researches it and judges it like the others.
+function simulatedOption({ request }, { requestId, name }) {
+  return {
+    ...request.options[0],
+    id: `weighed-${requestId}`,
+    name: name.slice(0, 60),
+    summary: 'Added by the simulated agent because you asked to weigh it.',
+    effort: 'medium',
+    risk: 'medium',
+    reversibility: 'moderate',
+    scores: request.criteria.map((c, i) => ({ criterionId: c.id, score: 2 + (i % 3) })),
+  };
 }
 
 // Two questions about what was picked. A real agent writes them for the element and this decision.

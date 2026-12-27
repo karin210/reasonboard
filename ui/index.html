@@ -43,8 +43,13 @@
     <section class="block" aria-labelledby="options-h">
       <header class="block-head">
         <h2 id="options-h" data-i18n="options.title">Options</h2>
+        <form id="option-form" class="option-form">
+          <input id="option-input" class="option-input" type="text" maxlength="120" autocomplete="off" data-i18n-placeholder="options.add.placeholder" placeholder="Weight another option" data-i18n-aria-label="options.add.placeholder" aria-label="Weight another option" aria-describedby="option-note">
+          <button id="option-add" class="btn option-add" type="submit" data-i18n="options.add" disabled>Add</button>
+        </form>
         <p class="hint" data-i18n="options.hint">Compare them here, choose in the bar below</p>
       </header>
+      <p id="option-note" class="option-note" role="status"></p>
       <div id="options" class="options"></div>
     </section>
 

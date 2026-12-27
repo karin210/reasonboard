@@ -6,12 +6,14 @@ import {
   createPending,
   getById,
   pendingDives,
+  pendingOptions,
   pendingSuggestions,
   todayPaths,
   unansweredQuestions,
   waitForNext,
   type Outcome,
   type PendingDecision,
+  type QuestionResult,
   type WaitResult,
 } from './store.js';
 import { getOrigin, maybeIdleShutdown } from './http.js';
@@ -115,6 +117,12 @@ async function missingFromProject(d: PendingDecision, delivered: NonNullable<Con
   ];
 }
 
+/** What the agent received and has not delivered yet, as a reminder: it goes before any more waiting. */
+function stillOpen(d: PendingDecision): QuestionResult | null {
+  const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d) };
+  return Object.values(open).some((list) => list.length) ? { status: 'question', ...open, reminder: true } : null;
+}
+
 /** continue_decision: deliver answers (+ optional revisions), then wait again. */
 export async function continueDecision(
   input: ContinueDecision,
@@ -128,7 +136,8 @@ export async function continueDecision(
   const answers = input.answers ?? [];
   const deepDives = input.deepDives ?? [];
   const suggested = input.suggestedQuestions ?? [];
-  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested);
+  const weighed = input.weighedOptions ?? [];
+  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed);
   if (!applied.ok) return { ok: false, error: `${applied.error}. Nothing was applied; fix it and call continue_decision again.` };
   // Checked alongside the wait (it lists the project's files), so the wait starts at once; its
   // warnings come with this call's result.
@@ -141,23 +150,21 @@ export async function continueDecision(
     return { ok: true, outcome: d.outcome, decision: d, warnings: await withWarnings() };
   }
 
-  // Every question, deep dive and suggestion request the agent received must be delivered before it waits again.
-  const open = unansweredQuestions(d);
-  const dives = pendingDives(d);
-  const suggestions = pendingSuggestions(d);
-  const anyOpen = open.length || dives.length || suggestions.length;
-  if (anyOpen && answers.length === 0 && deepDives.length === 0 && suggested.length === 0) {
+  // Everything the agent received must be delivered before it waits again.
+  const open = stillOpen(d);
+  if (open && answers.length === 0 && deepDives.length === 0 && suggested.length === 0 && weighed.length === 0) {
     const missing = [
-      ...open.map((q) => `question ${q.threadId}`),
-      ...dives.map((x) => `deep dive for "${x.optionId}"`),
-      ...suggestions.map((x) => `suggested questions for ${x.requestId}`),
+      ...open.questions.map((q) => `question ${q.threadId}`),
+      ...open.dives.map((x) => `deep dive for "${x.optionId}"`),
+      ...open.suggestions.map((x) => `suggested questions for ${x.requestId}`),
+      ...open.newOptions.map((x) => `option to weigh ${x.requestId}`),
     ];
     return {
       ok: false,
-      error: `Still open: ${missing.join(', ')}. Call continue_decision with one answer per threadId, one deepDives entry per requested option and one suggestedQuestions entry per requestId.`,
+      error: `Still open: ${missing.join(', ')}. Call continue_decision with one answer per threadId, one deepDives entry per requested option, and one suggestedQuestions or weighedOptions entry per requestId.`,
     };
   }
-  if (anyOpen) return { ok: true, outcome: { status: 'question', questions: open, dives, suggestions, reminder: true }, decision: d, warnings: await withWarnings() };
+  if (open) return { ok: true, outcome: open, decision: d, warnings: await withWarnings() };
 
   try {
     await safeProgress(opts)('Answer delivered to the decision view.');
@@ -177,11 +184,8 @@ export async function waitDecision(decisionId: string, opts: WaitOptions = {}): 
   if (!d) return unknown(decisionId);
   agentCalled(d);
   // What the agent already received must be delivered first: remind it instead of waiting.
-  const open = unansweredQuestions(d);
-  const dives = pendingDives(d);
-  const suggestions = pendingSuggestions(d);
-  if (!d.outcome && (open.length || dives.length || suggestions.length))
-    return { ok: true, outcome: { status: 'question', questions: open, dives, suggestions, reminder: true }, decision: d, warnings: [] };
+  const open = stillOpen(d);
+  if (!d.outcome && open) return { ok: true, outcome: open, decision: d, warnings: [] };
   try {
     return { ok: true, outcome: await waitWithProgress(d, opts), decision: d, warnings: [] };
   } catch (e) {

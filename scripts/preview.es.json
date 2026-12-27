@@ -41,6 +41,8 @@
   "- about **3 files** change": "- cambian unos **3 archivos**",
   "{a} (agent title)": "{a} (título del agente)",
   "Alternative from the discussion (simulated)": "Alternativa de la conversación (simulada)",
+  "Added by the simulated agent because you asked to weigh it.": "La añadió el agente simulado porque pediste evaluarla.",
+  "It is not a way to do this (simulated).": "No es una forma de hacer esto (simulado).",
   "Added by the simulated agent because you asked about alternatives.": "La añadió el agente simulado porque preguntaste por alternativas.",
   "Asked: {a}": "Pediste: {a}",
   "Simulated": "Simulado",

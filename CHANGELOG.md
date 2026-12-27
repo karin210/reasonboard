@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Weigh another option:** type one next to the **Options** heading and press **Add**. The agent assesses it like the others, and its card,
+  scores and diagram join the page. If it can't be an option here, the page says why.
+
 ## 0.1.0-beta.4 (2026-12-23)
 
 - **Why, if you like:** the decision bar has an optional text box for your reason, to the left of your choice.

@@ -185,7 +185,7 @@ question. That decides where what you ask for goes:
 |---|---|---|
 | A new chart, diagram, table or other block | a deep dive | That deep dive, about that option unless you say otherwise (`deepDives[].add`) |
 | A new chart, diagram, table or other block | the decision page | The decision page overview (`revise.addOverview`) |
-| Another option to assess | any page | The decision page (`revise.addOptions`): options live there. On a deep dive, the thread's note says so, with a link to the decision page |
+| Another option to assess | any page, or the box next to [**Options**](decision-view.md#weigh-another-option) | The decision page (`revise.addOptions`): options live there. On a deep dive, the thread's note says so, with a link to the decision page |
 
 The agent says in its answer what it added and where. What's added appears with a **New** tag and fades in;
 what was already on the page stays as it was.
@@ -217,6 +217,7 @@ Any message the developer sent that hasn't been answered yet can be cancelled:
 | Topic title | 80 characters (developer), 60 (agent) |
 | Answer length | 6000 characters |
 | Options after revisions | 6 |
+| Options you ask to weigh from the page | 12 per decision, the ones turned down included |
 
 ## While the developer decides
 

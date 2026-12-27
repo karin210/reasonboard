@@ -78,6 +78,17 @@ The cards are for reading and comparing: you choose in the [decision bar](#decis
 chosen there is outlined and tagged *Your choice*, its column in the matrix is highlighted, and the diagram and the
 overview's tabs switch to it.
 
+### Weigh another option
+
+Type an option in the box next to the **Options** heading and press **Add** (or Enter). The agent researches it and
+judges it like the others. Meanwhile, a dashed card with what you typed holds its place, and says whether the agent
+is weighing it, is busy with something else, or is paused. Then its card arrives with a **New** tag, and the
+option joins the comparison, the diagram and the list in the decision bar.
+
+- If it can't be an option here, or it's the same as one on the page, nothing is added and a line under the heading says why.
+- A decision holds up to 6 options, counting the ones being weighed. At the limit, the box is disabled.
+- It doesn't use up one of your questions. You can still ask for an option in the [discussion](discussion.md#asking-for-new-ui).
+
 ## Overview
 
 Below the option cards, the agent composes the sections that best compare **these** options, in the order

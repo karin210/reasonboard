@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { BLOCKS, MAX_DIVE_BLOCKS, MAX_DIVE_SECTIONS, parseBlockData, validateDive, type BlockKind, type DeepDive, type DeepDiveInput } from './blocks.js';
 import { DEFAULT_ROOT } from './files.js';
-import { DecisionRequest, expandTopology, type ContinueDecision, type DeveloperMessage, type MessagePage, type MessageReference, type WithdrawMessage } from './schema.js';
+import { DecisionRequest, expandTopology, MAX_OPTIONS, type ContinueDecision, type DeveloperMessage, type MessagePage, type MessageReference, type WithdrawMessage } from './schema.js';
 
 // In-memory store of open decisions and their discussion threads.
 //
@@ -20,6 +20,7 @@ const SETTLED_GRACE_MS = 10 * 60 * 1000; // keep a settled decision so open tabs
 export const MAX_QUESTIONS = 12; // guardrail: developer messages per decision
 export const MAX_TOPICS = 8; // guardrail: topics (panel tabs) per decision
 export const MAX_SUGGESTION_REQUESTS = 20; // guardrail: context picks the agent writes questions for
+export const MAX_OPTION_REQUESTS = 12; // guardrail: options the developer asks to weigh, the ones turned down included
 
 // Where the developer gave the outcome: a click in the view, or an answer in the agent's chat
 // (recorded by close_decision after they confirmed it).
@@ -53,7 +54,12 @@ export interface SuggestionAsk {
   requestId: string;
   context: string; // the picker's line: [where] “what it says”
 }
-export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; reminder: boolean };
+// The developer wants another option weighed: the agent adds it, or says why it can't be one.
+export interface OptionAsk {
+  requestId: string;
+  name: string; // as the developer typed it
+}
+export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; reminder: boolean };
 export type WaitResult = Outcome | QuestionResult | Released;
 
 export interface Message {
@@ -89,6 +95,14 @@ export interface SuggestionRequest {
   questions?: string[]; // the agent's suggestions
   superseded?: boolean; // a newer pick replaced it before the agent answered: its answer is dropped
 }
+export interface OptionRequest {
+  id: string; // "o1", "o2"...
+  name: string;
+  at: number;
+  delivered: boolean; // has the agent received it?
+  optionId?: string; // the option the agent added for it
+  reason?: string; // or why it can't be one
+}
 export interface Revision {
   at: number;
   round: number;
@@ -113,6 +127,7 @@ export interface PendingDecision {
   dives: Dive[];
   suggestionRequests: SuggestionRequest[];
   suggestionSeq: number;
+  optionRequests: OptionRequest[];
   catalogSent?: boolean; // the block catalog went out with an earlier deep-dive request
   rounds: number; // question deliveries to the agent
   questionsAsked: number;
@@ -153,6 +168,7 @@ export function createPending(request: DecisionRequest, ttlMs = IDLE_TTL_MS, pro
     dives: [],
     suggestionRequests: [],
     suggestionSeq: 0,
+    optionRequests: [],
     rounds: 0,
     questionsAsked: 0,
     threadSeq: 0,
@@ -359,6 +375,32 @@ export function addSuggestionRequest(d: PendingDecision, context: string): { req
   return { requestId: r.id };
 }
 
+const isOpen = (x: OptionRequest) => !x.optionId && !x.reason;
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The developer wants another option on the page. Open requests hold a place, so the agent can always add them. */
+export function addOptionRequest(d: PendingDecision, name: string): { requestId: string } | { error: string; status: number } {
+  if (d.outcome) return { error: 'decision already closed', status: 409 };
+  const open = d.optionRequests.filter(isOpen);
+  if (d.request.options.some((o) => sameName(o.name, name))) return { error: 'already one of the options', status: 409 };
+  if (open.some((x) => sameName(x.name, name))) return { error: 'already being weighed', status: 409 };
+  if (d.request.options.length + open.length >= MAX_OPTIONS) return { error: `option limit reached (${MAX_OPTIONS})`, status: 429 };
+  if (d.optionRequests.length >= MAX_OPTION_REQUESTS) return { error: `option request limit reached (${MAX_OPTION_REQUESTS})`, status: 429 };
+  const r: OptionRequest = { id: `o${d.optionRequests.length + 1}`, name, at: Date.now(), delivered: false };
+  d.optionRequests.push(r);
+  touch(d);
+  if (d.waiter) {
+    const q = deliverQueued(d);
+    if (q) d.waiter(q);
+  }
+  return { requestId: r.id };
+}
+
+/** Options to weigh that the agent received but has not answered yet. */
+export function pendingOptions(d: PendingDecision): OptionAsk[] {
+  return d.optionRequests.filter((x) => x.delivered && isOpen(x)).map((x) => ({ requestId: x.id, name: x.name }));
+}
+
 /** Suggestion requests the agent received but has not answered yet. */
 export function pendingSuggestions(d: PendingDecision): SuggestionAsk[] {
   return d.suggestionRequests.filter((x) => x.delivered && !x.questions && !x.superseded).map((x) => ({ requestId: x.id, context: x.context }));
@@ -391,10 +433,13 @@ function deliverQueued(d: PendingDecision): QuestionResult | null {
   const freshSuggestions = d.suggestionRequests.filter((x) => !x.delivered);
   freshSuggestions.forEach((x) => (x.delivered = true));
   const suggestions = freshSuggestions.map((x) => ({ requestId: x.id, context: x.context }));
-  if (!questions.length && !dives.length && !suggestions.length) return null;
+  const freshOptions = d.optionRequests.filter((x) => !x.delivered);
+  freshOptions.forEach((x) => (x.delivered = true));
+  const newOptions = freshOptions.map((x) => ({ requestId: x.id, name: x.name }));
+  if (!questions.length && !dives.length && !suggestions.length && !newOptions.length) return null;
   d.rounds++;
   touch(d);
-  return { status: 'question', questions, dives, suggestions, reminder: false };
+  return { status: 'question', questions, dives, suggestions, newOptions, reminder: false };
 }
 
 /** Questions the agent received but has not answered yet (cancelled ones excluded). */
@@ -543,7 +588,8 @@ export function applyAgentReply(
   answers: ContinueDecision['answers'],
   revise: ContinueDecision['revise'],
   deepDives: DeepDiveInput[] = [],
-  suggested: ContinueDecision['suggestedQuestions'] = []
+  suggested: ContinueDecision['suggestedQuestions'] = [],
+  weighed: ContinueDecision['weighedOptions'] = []
 ): { ok: true; warnings: string[] } | { ok: false; error: string } {
   const warnings: string[] = [];
   const suggestionsIn: { r: SuggestionRequest; questions: string[] }[] = [];
@@ -602,6 +648,15 @@ export function applyAgentReply(
   }
 
   const optionIds = new Set((next ?? d.request).options.map((o) => o.id));
+  const weighedIn: { r: OptionRequest; optionId?: string; reason?: string }[] = [];
+  // Once the decision is closed its options stay as they were: there is nothing to link a request to.
+  for (const w of d.outcome ? [] : weighed) {
+    const r = d.optionRequests.find((x) => x.id === w.requestId);
+    if (!r) return { ok: false, error: `weighedOptions: unknown requestId "${w.requestId}"` };
+    if (w.optionId && !optionIds.has(w.optionId))
+      return { ok: false, error: `weighedOptions "${w.requestId}": "${w.optionId}" is not an option id; add the option with revise.addOptions in the same call` };
+    if (isOpen(r)) weighedIn.push({ r, optionId: w.optionId, reason: w.reason });
+  }
   for (const dd of deepDives)
     if (!optionIds.has(dd.optionId)) return { ok: false, error: `deepDives: "${dd.optionId}" is not an option id` };
 
@@ -642,6 +697,7 @@ export function applyAgentReply(
   // commit
   const now = Date.now();
   for (const { r, questions } of suggestionsIn) r.questions = questions;
+  for (const { r, optionId, reason } of weighedIn) Object.assign(r, { delivered: true, optionId, reason });
   for (const { more, add, ...dd } of dives) {
     const existing = d.dives.find((x) => x.optionId === dd.optionId);
     const started = existing?.partial || add ? existing?.data : undefined;
@@ -687,6 +743,7 @@ export function snapshot(d: PendingDecision) {
     questionsAsked: d.questionsAsked,
     maxQuestions: MAX_QUESTIONS,
     maxTopics: MAX_TOPICS,
+    maxOptions: MAX_OPTIONS,
     request: { ...pageRequest(d.request), showDiagram: d.showDiagram },
     revisions: d.revisions,
     threads: d.threads.map((t) => ({ id: t.id, topic: t.topic, topicAuto: t.topicAuto, state: threadState(t), messages: t.messages })),
@@ -695,6 +752,13 @@ export function snapshot(d: PendingDecision) {
       requestId: x.id,
       status: x.questions ? 'ready' : x.superseded ? 'superseded' : x.delivered ? 'writing' : 'queued',
       questions: x.questions ?? [],
+    })),
+    optionRequests: d.optionRequests.map((x) => ({
+      requestId: x.id,
+      name: x.name,
+      status: x.optionId ? 'added' : x.reason ? 'declined' : x.delivered ? 'weighing' : 'queued',
+      optionId: x.optionId ?? null,
+      reason: x.reason ?? null,
     })),
     dives: d.dives.map((x) => ({
       optionId: x.optionId,

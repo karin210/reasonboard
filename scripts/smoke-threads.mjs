@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 process.env.REASONBOARD_NO_OPEN = '1';
 delete process.env.REASONBOARD_TIMEOUT_MS;
-const { runDecision, continueDecision } = await import('../dist/handoff.js');
+const { runDecision, continueDecision, waitDecision } = await import('../dist/handoff.js');
 const { getOrigin, stopServer } = await import('../dist/http.js');
 const { MAX_QUESTIONS, MAX_TOPICS } = await import('../dist/store.js');
 
@@ -673,6 +673,82 @@ const check = (name, ok, extra = '') => {
   check('a bad page -> 400', (await ask(info, { text: 'x', page: { kind: 'elsewhere' } })).status === 400);
   await http('POST', `/api/decisions/${info.id}/stop`, { token: info.token, body: {} });
   await w1;
+}
+
+// 17. Another option: the developer types it on the decision page, the agent weighs it or says why not
+{
+  const { MAX_OPTION_REQUESTS } = await import('../dist/store.js');
+  const { ContinueDecision } = await import('../dist/schema.js');
+  const s = start();
+  const info = await s.ready;
+  const add = (name) => http('POST', `/api/decisions/${info.id}/options`, { token: info.token, body: { name } });
+  const redux = { ...option('jotai', { id: 'redux', name: 'Redux Toolkit' }) };
+
+  const r1 = await add('  Redux Toolkit ');
+  check('option request -> 200 with requestId o1, agent listening', r1.status === 200 && r1.json.requestId === 'o1' && r1.json.agentListening === true, JSON.stringify(r1.json));
+  const { outcome: q } = await s.run;
+  check('the waiting agent receives it, trimmed', q.status === 'question' && q.newOptions[0]?.requestId === 'o1' && q.newOptions[0].name === 'Redux Toolkit' && q.questions.length === 0);
+  let st = await snap(info);
+  check('the page shows it being weighed, without using up a question', st.optionRequests[0]?.status === 'weighing' && st.questionsAsked === 0 && st.maxOptions === 6);
+
+  check('the same one again, in any case -> 409', (await add('redux toolkit')).status === 409);
+  check('one that is already on the page -> 409', (await add(parsed.options[0].name.toUpperCase())).status === 409);
+  check('empty -> 400', (await add('   ')).status === 400);
+  check('over 120 characters -> 400', (await add('x'.repeat(121))).status === 400);
+  check('no token -> 404', (await http('POST', `/api/decisions/${info.id}/options`, { body: { name: 'x' } })).status === 404);
+
+  const none = await continueDecision({ decisionId: info.id });
+  check('continue without it -> error naming the request', !none.ok && none.error.includes('option to weigh o1'), none.error);
+  const schema = (w) => ContinueDecision.safeParse({ decisionId: info.id, weighedOptions: [w] }).success;
+  check('an entry takes either optionId or reason', schema({ requestId: 'o1', optionId: 'redux' }) && schema({ requestId: 'o1', reason: 'no' }) && !schema({ requestId: 'o1' }) && !schema({ requestId: 'o1', optionId: 'redux', reason: 'no' }));
+  const ghost = await continueDecision({ decisionId: info.id, weighedOptions: [{ requestId: 'o1', optionId: 'redux' }] });
+  check('optionId without adding the option -> error', !ghost.ok && ghost.error.includes('revise.addOptions'), ghost.error);
+  const unknown = await continueDecision({ decisionId: info.id, revise: { addOptions: [redux] }, weighedOptions: [{ requestId: 'o9', optionId: 'redux' }] });
+  check('unknown requestId -> error, nothing applied', !unknown.ok && unknown.error.includes('o9') && (await snap(info)).request.options.length === 2);
+  const unlinked = await continueDecision({ decisionId: info.id, revise: { addOptions: [redux] } });
+  check('an option added without weighedOptions -> still open', !unlinked.ok && unlinked.error.includes('option to weigh o1'), unlinked.error);
+
+  const w = continueDecision({ decisionId: info.id, weighedOptions: [{ requestId: 'o1', optionId: 'redux' }] });
+  await tick();
+  st = await snap(info);
+  check('the option reaches the page, linked to the request, agent waiting again', st.request.options.at(-1).id === 'redux' && st.optionRequests[0].status === 'added' && st.optionRequests[0].optionId === 'redux' && st.revisions[0].added[0] === 'redux' && st.agentWaiting === true);
+
+  await add('Pray');
+  const { outcome: q2 } = await w;
+  await add('Signals'); // the agent is busy: this one waits
+  st = await snap(info);
+  check('one asked while the agent works is queued', q2.newOptions[0]?.requestId === 'o2' && st.optionRequests[2].status === 'queued');
+  const c2 = await continueDecision({ decisionId: info.id, weighedOptions: [{ requestId: 'o2', reason: 'Not a way to manage state.' }] });
+  st = await snap(info);
+  check('one turned down shows why, adds nothing, and the queued one comes back at once', st.optionRequests[1].status === 'declined' && st.optionRequests[1].reason === 'Not a way to manage state.' && st.request.options.length === 3 && c2.outcome.newOptions[0]?.requestId === 'o3');
+
+  await add('A');
+  await add('B'); // 3 options + 3 open requests
+  check('open requests hold a place: past 6 -> 429', (await add('C')).status === 429);
+  const reasons = (ids) => ids.map((requestId) => ({ requestId, reason: 'no' }));
+  await continueDecision({ decisionId: info.id, weighedOptions: reasons(['o3', 'o4', 'o5']) }, { sliceMs: 30 });
+  for (let i = 6; i <= MAX_OPTION_REQUESTS; i++) {
+    const r = await add(`Try ${i}`);
+    await continueDecision({ decisionId: info.id, weighedOptions: reasons([r.json.requestId]) }, { sliceMs: 30 });
+  }
+  const over = await add('one too many');
+  check(`request #${MAX_OPTION_REQUESTS + 1} -> 429`, over.status === 429 && over.json.error.includes('request limit'), JSON.stringify(over.json));
+
+  await submit(info, 'redux');
+  check('the option added can be chosen, and none added after that -> 409', (await snap(info)).decidedOptionId === 'redux' && (await add('late')).status === 409);
+}
+
+// 17b. The developer decides while the agent weighs an option: its late answer does no harm
+{
+  const s = start();
+  const info = await s.ready;
+  await http('POST', `/api/decisions/${info.id}/options`, { token: info.token, body: { name: 'Redux' } });
+  await s.run;
+  const reminder = await waitDecision(info.id);
+  check('waiting again without delivering it -> a reminder', reminder.outcome.status === 'question' && reminder.outcome.reminder === true && reminder.outcome.newOptions[0]?.requestId === 'o1');
+  await submit(info, 'jotai');
+  const r = await continueDecision({ decisionId: info.id, revise: { addOptions: [option('jotai', { id: 'redux', name: 'Redux' })] }, weighedOptions: [{ requestId: 'o1', optionId: 'redux' }] });
+  check('an option that comes after the decision -> decided, not added', r.ok && r.outcome.status === 'decided' && r.decision.request.options.length === 2 && r.warnings.some((x) => x.includes('closed')), JSON.stringify(r.error ?? r.warnings));
 }
 
 await stopServer();

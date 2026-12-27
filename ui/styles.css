@@ -170,6 +170,22 @@ h2 { font-size: 18px; letter-spacing: -0.01em; }
 .tag-choice::before { content: "✓ " / ""; }
 .summary { margin: 0; color: var(--muted); }
 
+/* Another option to weigh: the form next to the heading, and a placeholder card until the agent's comes. */
+.option-form { display: flex; flex: 0 1 380px; gap: 8px; margin-right: auto; }
+.option-input { flex: 1; min-width: 0; padding: 6px 12px; border-radius: var(--radius-s); border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; }
+.option-input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.option-input:disabled { opacity: 0.6; cursor: not-allowed; }
+.option-form .option-add { padding: 6px 14px; border-color: var(--line-strong); background: var(--panel); color: var(--accent-text); font-size: 14px; }
+.option-form .option-add:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.option-note { margin: 0 0 12px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.option-note:empty { margin: 0; }
+.option-note.is-error { color: var(--bad); }
+.card-asked { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: var(--radius); border: 1.5px dashed var(--line-strong); background: var(--panel); }
+.card-asked h3 { font-size: 16px; overflow-wrap: anywhere; }
+.card-asked-status { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
+.card-asked-status .dots { flex: none; }
+body.closed :is(.option-form, .option-note, .card-asked) { display: none; }
+
 .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: var(--radius-xs); border: 1px solid transparent; white-space: nowrap; }
 .badge dt, .badge dd { display: inline; margin: 0; }

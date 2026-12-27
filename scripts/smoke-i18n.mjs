@@ -45,7 +45,7 @@ const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
 check('the English in the HTML is the one in en.json', [
   ...[...html.matchAll(/<[^>]*\sdata-i18n="([^"]+)"[^>]*>([^<]*)</g)].filter(([, k, text]) => text !== en[k]?.text).map((m) => m[1]),
   ...[...html.matchAll(/<[^>]*\sdata-i18n-[^>]*>/g)].flatMap(([tag]) =>
-    ['title', 'aria-label'].filter((a) => attr(tag, `data-i18n-${a}`) && attr(tag, a) !== en[attr(tag, `data-i18n-${a}`)]?.text).map((a) => attr(tag, `data-i18n-${a}`))
+    ['title', 'aria-label', 'placeholder'].filter((a) => attr(tag, `data-i18n-${a}`) && attr(tag, a) !== en[attr(tag, `data-i18n-${a}`)]?.text).map((a) => attr(tag, `data-i18n-${a}`))
   ),
 ]);
 const topics = [...code.match(/const HELP = \{([^}]*)\}/)[1].matchAll(/(\w+):/g)].map((m) => m[1]);

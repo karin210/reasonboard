@@ -46,5 +46,5 @@ export function serverText(message) {
 // The text written in the HTML itself: data-i18n for the content, data-i18n-<attribute> for an attribute.
 // The English stays in the HTML as what it says (scripts/smoke-i18n.mjs checks it matches en.json).
 for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = tr(el.dataset.i18n);
-for (const attr of ['title', 'aria-label'])
+for (const attr of ['title', 'aria-label', 'placeholder'])
   for (const el of document.querySelectorAll(`[data-i18n-${attr}]`)) el.setAttribute(attr, tr(el.getAttribute(`data-i18n-${attr}`)));
