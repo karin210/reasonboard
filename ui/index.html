@@ -55,7 +55,7 @@
 
     <!-- Below the option cards: the agent composes sections here, around the comparison and the diagram (app.js renderOverview). -->
     <div id="overview" class="overview">
-      <section id="matrix-block" class="block" aria-labelledby="matrix-h" hidden>
+      <section id="matrix-block" class="block" data-at="comparison" aria-labelledby="matrix-h" hidden>
         <header class="block-head">
           <h2 id="matrix-h" data-i18n="matrix.title">Comparison</h2>
           <p class="hint" data-i18n="matrix.hint">Scores 1–5 · weighted by importance</p>
@@ -65,7 +65,7 @@
         <p id="matrix-says" class="visually-hidden" role="status" data-noexport></p>
       </section>
 
-      <section id="topo-block" class="block" aria-labelledby="topo-h" hidden>
+      <section id="topo-block" class="block" data-at="diagram" aria-labelledby="topo-h" hidden>
         <header class="block-head">
           <h2 id="topo-h" data-i18n="diagram.title">Architecture</h2>
           <div id="topo-zoom" class="zoom" data-noexport>

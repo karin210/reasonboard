@@ -1,8 +1,11 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { BLOCKS, MAX_DIVE_BLOCKS, MAX_DIVE_SECTIONS, parseBlockData, validateDive, type BlockKind, type DeepDive, type DeepDiveInput } from './blocks.js';
 import { DEFAULT_ROOT } from './files.js';
-import { blockAt, follow, labelOf, labelsIn, parseCriterion, parseItems, placeOf, sameText, type Place, type Sections } from './items.js';
-import { DecisionRequest, expandTopology, MAX_CRITERIA, MAX_OPTIONS, type BlockItemAction, type BlockTarget, type ContinueDecision, type CriteriaAction, type DeveloperMessage, type MessagePage, type MessageReference, type WithdrawMessage } from './schema.js';
+import { activeCriteria, addressOf, freeId, mapPlaces, pageSections, pointedBlock, prepareEdit, sameBlock, samePage, type PreparedEdit } from './edits.js';
+import { blockAt, follow, labelOf, labelsIn, parseCriterion, parseItems, placeOf, sameText, type Place, type Placed, type Sections, type Spot } from './items.js';
+import { DecisionRequest, expandTopology, MAX_CRITERIA, MAX_OPTIONS, type BlockItemAction, type BlockTarget, type ContinueDecision, type CriteriaAction, type DeveloperMessage, type MessagePage, type ReferenceTarget, type WithdrawMessage } from './schema.js';
+
+export { activeCriteria };
 
 // In-memory store of open decisions and their discussion threads.
 //
@@ -40,12 +43,26 @@ export type Outcome =
 export type AwayReason = 'left' | 'not-opened' | 'detached';
 export type Released = { status: 'waiting' } | { status: 'away'; reason: AwayReason };
 
+/** What a "Reference: #<key>" line points at. A block's place follows it when its page is sent again. */
+export interface Reference {
+  key: string;
+  context: string; // the picker's line: [where] “what it says”
+  target?: Exclude<ReferenceTarget, { type: 'block' }> | Placed<Extract<ReferenceTarget, { type: 'block' }>>;
+}
+/** A block the agent changed because the developer asked for it in the discussion. */
+export interface BlockEdit {
+  at?: Placed<Spot>; // none for the comparison and the diagram, or once it is gone
+  builtin?: string; // "comparison" or "diagram"
+  label?: string;
+  threadId: string;
+  time: number;
+}
 export interface Question {
   threadId: string;
   topic: string;
   autoTopic: boolean; // the agent may rename it
   text: string;
-  references: MessageReference[]; // what "Reference: #<key>" lines in the text point at
+  references: Reference[]; // what "Reference: #<key>" lines in the text point at
   page?: MessagePage; // where the developer was when they wrote (the latest message)
 }
 export interface DiveAsk {
@@ -85,7 +102,7 @@ export interface Message {
   at: number;
   delivered: boolean; // developer messages: has the agent received it yet?
   withdrawn?: boolean; // developer cancelled it after the agent received it
-  references?: MessageReference[]; // developer messages: what its "Reference: #<key>" lines point at
+  references?: Reference[]; // developer messages: what its "Reference: #<key>" lines point at
   page?: MessagePage; // developer messages: the page they wrote it on
 }
 export interface Thread {
@@ -170,6 +187,8 @@ export interface PendingDecision {
   weightsTold: string; // what the agent was last told about the weights
   removedItems: { at: Place; label: string }[]; // taken off a block by the developer (they can put them back)
   removedTold: string; // what the agent was last told about those
+  edits: BlockEdit[]; // blocks changed from the discussion
+  addedBeside: Set<string>; // messages about a block that the agent was asked about once: change it, or add something new?
   catalogSent?: boolean; // the block catalog went out with an earlier deep-dive request
   rounds: number; // question deliveries to the agent
   questionsAsked: number;
@@ -220,6 +239,8 @@ export function createPending(request: DecisionRequest, ttlMs = IDLE_TTL_MS, pro
     weightsTold: '[]',
     removedItems: [],
     removedTold: '[]',
+    edits: [],
+    addedBeside: new Set(),
     rounds: 0,
     questionsAsked: 0,
     threadSeq: 0,
@@ -339,7 +360,7 @@ export function addDeveloperMessage(
     d.threads.push(t);
   }
   const msg: Message = { id: `m${++d.messageSeq}`, from: 'developer', text: m.text, at: now, delivered: false };
-  if (m.references?.length) msg.references = m.references;
+  if (m.references?.length) msg.references = m.references.map((r) => locate(d, r));
   // A deep dive of an option that is not (or no longer) in the decision counts as the decision page.
   const page = m.page;
   if (page) msg.page = page.kind === 'dive' && !d.request.options.some((o) => o.id === page.optionId) ? { kind: 'decision' } : page;
@@ -350,6 +371,15 @@ export function addDeveloperMessage(
   return { threadId: t.id, messageId: msg.id };
 }
 
+/** A reference with its block's place, or without a target if that is no longer on the page. */
+function locate(d: PendingDecision, { target, ...r }: NonNullable<DeveloperMessage['references']>[number]): Reference {
+  if (!target) return r;
+  if (target.type === 'option') return d.request.options.some((o) => o.id === target.optionId) ? { ...r, target } : r;
+  if (target.type !== 'block') return { ...r, target };
+  const at = placeOf(pageSections(d, target.page), target);
+  return at ? { ...r, target: at } : r;
+}
+
 /**
  * Cancel a developer message that has not been answered yet.
  * Not delivered yet -> removed entirely (and its question refunded; an emptied topic disappears).
@@ -358,7 +388,7 @@ export function addDeveloperMessage(
 export function withdrawMessage(
   d: PendingDecision,
   w: WithdrawMessage
-): { removed: boolean; text: string; references: MessageReference[]; threadRemoved: boolean } | { error: string; status: number } {
+): { removed: boolean; text: string; references: Reference[]; threadRemoved: boolean } | { error: string; status: number } {
   if (d.outcome) return { error: 'decision already closed', status: 409 };
   const t = d.threads.find((x) => x.id === w.threadId);
   if (!t) return { error: 'unknown thread', status: 400 };
@@ -449,10 +479,6 @@ function wake(d: PendingDecision): void {
 
 // ---------- items of a block (src/items.ts) ----------
 
-const pageSections = (d: PendingDecision, page: MessagePage): Sections =>
-  (page.kind === 'decision' ? d.request.overview : d.dives.find((x) => x.optionId === page.optionId)?.data?.sections) ?? [];
-const samePage = (a: MessagePage, b: MessagePage) => (a.kind === 'dive' ? a.optionId : '') === (b.kind === 'dive' ? b.optionId : '');
-const sameBlock = (a: BlockTarget, b: BlockTarget) => samePage(a.page, b.page) && a.section === b.section && a.block === b.block;
 const itemOpen = (x: ItemRequest) => !x.items && !x.reason && !x.withdrawn;
 const addedLabels = (x: ItemRequest) => Object.values(x.items ?? {}).map((item) => labelOf(x.at.kind, item));
 
@@ -521,9 +547,6 @@ export const removedLabels = (d: PendingDecision): string[] => [
 // ---------- the comparison ----------
 
 const criterionOpen = (x: CriterionRequest) => !x.criterionId && !x.reason && !x.withdrawn;
-
-/** The criteria the developer compares by: without the ones they took off, and with their weights. */
-export const activeCriteria = (d: PendingDecision) => d.request.criteria.filter((c) => !d.removedCriteria.includes(c.id));
 
 /** The weights the developer changed, for the agent and the record. */
 export const weightChanges = (d: PendingDecision): string[] =>
@@ -780,7 +803,8 @@ export function applyAgentReply(
   deepDives: DeepDiveInput[] = [],
   suggested: ContinueDecision['suggestedQuestions'] = [],
   weighed: ContinueDecision['weighedOptions'] = [],
-  blockItems: ContinueDecision['blockItems'] = []
+  blockItems: ContinueDecision['blockItems'] = [],
+  editBlocks: ContinueDecision['editBlocks'] = []
 ): { ok: true; warnings: string[] } | { ok: false; error: string } {
   const warnings: string[] = [];
   const suggestionsIn: { r: SuggestionRequest; questions: string[] }[] = [];
@@ -821,7 +845,8 @@ export function applyAgentReply(
     // A patch replaces only the fields it carries.
     const byId = new Map(revise.updateOptions.map((o) => [o.id, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))]));
     // It may not know of the criteria the developer added, or forget them: their scores stay unless it sends new ones.
-    const own = new Set(d.criterionRequests.map((x) => x.criterionId));
+    const sent = new Set(d.originalRequest.criteria.map((c) => c.id));
+    const own = new Set(d.request.criteria.map((c) => c.id).filter((id) => !sent.has(id)));
     for (const o of d.request.options) {
       const patch = byId.get(o.id) as { scores?: typeof o.scores } | undefined;
       if (patch?.scores) patch.scores = [...patch.scores, ...o.scores.filter((s) => own.has(s.criterionId) && !patch.scores!.some((p) => p.criterionId === s.criterionId))];
@@ -937,19 +962,43 @@ export function applyAgentReply(
     if ('error' in parsed) return { ok: false, error: parsed.error };
     itemsIn.push({ r, items: parsed.items });
   }
-  const followed = <T extends { at: Place }>(list: T[]): T[] =>
-    list.flatMap((x) => {
-      const at = follow(sectionsAfter(x.at.page), x.at);
-      return at ? [{ ...x, at }] : [];
-    });
+  // Blocks changed in place, each with the answer to the question that asked for it.
+  const edits: PreparedEdit[] = [];
+  const whole = (dd: DeepDive) => !dd.add && !d.dives.find((x) => x.optionId === dd.optionId)?.partial; // sends the page again
+  if (editBlocks.length && d.outcome) warnings.push('The decision is already closed, so the blocks were not changed.');
+  for (const e of d.outcome ? [] : editBlocks) {
+    if (!accepted.some(({ t }) => t.id === e.threadId)) {
+      if (!answers.some((a) => a.threadId === e.threadId)) return { ok: false, error: `editBlocks "${e.block}": send the answer to ${e.threadId} in the same call, saying what changed` };
+      warnings.push(`So "${e.block}" was not changed either.`); // the question was cancelled
+      continue;
+    }
+    if (edits.some((x) => x.address === e.block)) return { ok: false, error: `editBlocks: "${e.block}" is there twice; send it once, with every change` };
+    const r = prepareEdit(d, e, next ?? d.request, (page) => (page.kind === 'decision' ? !!revise?.overview : dives.some((dd) => dd.optionId === page.optionId && whole(dd))));
+    if ('error' in r) return { ok: false, error: r.error };
+    edits.push(r);
+  }
+  // Pointing at a block and getting another one next to it is the likely mistake: asked about once, then it is the agent's call.
+  const addsBlocks = !!revise?.addOverview?.length || (!!revise?.overview && !added.length) || dives.some((dd) => dd.add || (whole(dd) && d.dives.some((x) => x.optionId === dd.optionId && x.data)));
+  if (addsBlocks && !d.outcome)
+    for (const { t } of accepted) {
+      const about = openMessages(t).filter((m) => m.delivered && !d.addedBeside.has(m.id));
+      const address = about.flatMap((m) => m.references ?? []).map((r) => pointedBlock(d, r)).find(Boolean);
+      if (!address || edits.some((x) => x.threadId === t.id)) continue;
+      about.forEach((m) => d.addedBeside.add(m.id));
+      return {
+        ok: false,
+        error: `In ${t.id} the developer pointed at ${address}. If they asked to change it, edit it in place with editBlocks instead of adding a section or sending the page again; if it cannot take the change, add nothing and say why in the answer. Only if they did ask for something new, send the same call again`,
+      };
+    }
 
   // commit
   const now = Date.now();
   for (const { r, questions } of suggestionsIn) r.questions = questions;
   for (const { r, optionId, reason } of weighedIn) Object.assign(r, { delivered: true, optionId, reason });
   for (const { r, items, reason } of itemsIn) Object.assign(r, { delivered: true, items, reason });
-  d.itemRequests = followed(d.itemRequests);
-  d.removedItems = followed(d.removedItems).filter((x) => !itemsIn.some(({ r }) => sameBlock(r.at, x.at) && addedLabels(r).some((l) => sameText(l, x.label))));
+  // What the developer added, removed or pointed at stays with its block.
+  mapPlaces(d, (p) => follow(sectionsAfter(p.page), p));
+  d.removedItems = d.removedItems.filter((x) => !itemsIn.some(({ r }) => sameBlock(r.at, x.at) && addedLabels(r).some((l) => sameText(l, x.label))));
   for (const { more, add, ...dd } of dives) {
     const existing = d.dives.find((x) => x.optionId === dd.optionId);
     const started = existing?.partial || add ? existing?.data : undefined;
@@ -976,6 +1025,11 @@ export function applyAgentReply(
       threadIds: accepted.map(({ a }) => a.threadId),
     });
   }
+  // Not a revision either: the page draws only these blocks again.
+  for (const x of edits) {
+    x.commit();
+    d.edits.push({ at: x.at, ...(x.at ? {} : { builtin: x.address }), label: x.label, threadId: x.threadId, time: now });
+  }
   // Not a revision: only the comparison changes, and the page draws only that again.
   for (const { r, criterion, reason } of criteriaIn) {
     if (!criterion) {
@@ -996,12 +1050,6 @@ export function applyAgentReply(
   }
   touch(d);
   return { ok: true, warnings };
-}
-
-function freeId(wanted: string, taken: { id: string }[]): string {
-  let id = wanted;
-  while (taken.some((x) => x.id === id)) id += 'x';
-  return id;
 }
 
 /** What the page receives. */
@@ -1029,6 +1077,7 @@ export function snapshot(d: PendingDecision) {
         .map((x) => ({ requestId: x.id, text: x.text, status: x.criterionId ? 'added' : x.reason ? 'declined' : x.delivered ? 'working' : 'queued', criterionId: x.criterionId ?? null, reason: x.reason ?? null })),
     },
     revisions: d.revisions,
+    edits: d.edits.map((x) => ({ block: x.builtin ?? (x.at ? addressOf(x.at) : null), label: x.label ?? null, threadId: x.threadId, at: x.time })),
     threads: d.threads.map((t) => ({ id: t.id, topic: t.topic, topicAuto: t.topicAuto, state: threadState(t), messages: t.messages })),
     // the latest picks, so the tab that made one can show the agent's suggestions
     questionSuggestions: d.suggestionRequests.map((x) => ({

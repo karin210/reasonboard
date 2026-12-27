@@ -1,7 +1,7 @@
 import type * as z from 'zod/v4';
 import { BLOCKS } from './blocks.js';
 import { formatIssues } from './common.js';
-import { CriterionItem as CriterionSchema, type BlockTarget, type ContinueDecision } from './schema.js';
+import { CriterionItem as CriterionSchema, type BlockTarget, type ContinueDecision, type MessagePage } from './schema.js';
 
 // Blocks that are lists the developer can add to and remove from (metrics, risks). What they add and remove is kept
 // beside the agent's data, never in it: the page puts the two together, so an overview or a deep dive the agent sends
@@ -22,21 +22,25 @@ export interface ItemList {
 }
 export type Sections = { title: string; blocks: ItemList[] }[];
 
-/** Where a block is, and what it was there: enough to find it again. */
-export interface Place extends BlockTarget {
-  sectionTitle: string;
-  title?: string;
+export interface Spot {
+  page: MessagePage;
+  section: number;
+  block: number;
+  kind: string;
 }
+/** Where a block is, and what it was there: enough to find it again. */
+export type Placed<T extends Spot> = T & { sectionTitle: string; title?: string };
+export type Place = Placed<BlockTarget>;
 
 /** The block the page is pointing at, or undefined if the page is out of date. */
-export function placeOf(sections: Sections, t: BlockTarget): Place | undefined {
+export function placeOf<T extends Spot>(sections: Sections, t: T): Placed<T> | undefined {
   const sec = sections[t.section];
   const b = sec?.blocks[t.block];
   return b && b.kind === t.kind ? { ...t, sectionTitle: sec.title, title: b.title } : undefined;
 }
 
 /** The same block after its page was replaced: same place, else same section, else the only one of its kind. */
-export function follow(sections: Sections, p: Place): Place | undefined {
+export function follow<T extends Placed<Spot>>(sections: Sections, p: T): T | undefined {
   const all = sections.flatMap((sec, section) => sec.blocks.map((b, block) => ({ sec, b, section, block }))).filter((x) => x.b.kind === p.kind);
   const inSection = all.filter((x) => x.sec.title === p.sectionTitle);
   const hit =
@@ -47,7 +51,7 @@ export function follow(sections: Sections, p: Place): Place | undefined {
   return hit && { ...p, section: hit.section, block: hit.block, sectionTitle: hit.sec.title, title: hit.b.title };
 }
 
-export const blockAt = (sections: Sections, p: BlockTarget): ItemList | undefined => sections[p.section]?.blocks[p.block];
+export const blockAt = (sections: Sections, p: Omit<Spot, 'kind'>): ItemList | undefined => sections[p.section]?.blocks[p.block];
 export const labelOf = (kind: ItemKind, item: unknown): string => (item as Record<string, string>)[ITEM_LABEL[kind]];
 export const sameText = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 

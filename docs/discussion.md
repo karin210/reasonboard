@@ -88,7 +88,7 @@ headers, a diagram node's name. The text is cut at 300 characters.
 - **Several picks** stack at the top of the message, in order, above what you typed. Keys count up per
   decision, so they never clash.
 - **Delete a `Reference: #N` line** and that reference isn't sent.
-- **When you send,** the message goes as `{ text, references: [{ key, context }], page }` (at most 10
+- **When you send,** the message goes as `{ text, references: [{ key, context, target }], page }` (at most 10
   references; `page` is where you wrote it, see [Asking for new UI](#asking-for-new-ui)). The agent
   gets the question with one `<pointed ref="#3">…</pointed>` line per reference after it, and a note saying
   what such a line is (`describeQuestion`, `src/index.ts`).
@@ -100,6 +100,24 @@ headers, a diagram node's name. The text is cut at 300 characters.
   while that part still shows the same text; otherwise its tooltip says it isn't there. Where each key points
   (child positions from the nearest element with an id, and the start of its text: `locate` in
   `ui/picker.js`) is kept in this browser's `localStorage` only. It isn't sent to the server or the agent.
+
+## Changing a block
+
+Point at a block (or anything in it) and say what to change: "add the p99", "this node should be a queue", "drop the last row".
+The agent sends that one block again and it changes where it is: no new block, and nothing else on the page moves. A note in the
+thread says which block changed, and **Show it** takes you there.
+
+- It works on every block of the decision page and the deep dives, the comparison and the diagram. Pointing at a section's title
+  means its block, if it has only one. Option cards and the recommendation change through a revision, as before.
+- **If the change doesn't fit** (that kind of block can't show it, it's over its limits, or nothing in the project backs it), the block stays as it is and
+  the agent's answer says what the problem is and what would work instead.
+- The metrics, risks and criteria you [added or took off](decision-view.md) count: the agent sees the block as you do, and what you took off can still be put back.
+- A question about a block is just a question: nothing changes. You can also name the block instead of pointing at it.
+
+How it works: the picker sends the block's place with the reference (`target`, `targetOf` in `ui/picker.js`). The agent gets the
+block's address (such as `decision/1.0`), what it shows now and its format, and answers with `editBlocks` in `continue_decision`
+([`src/edits.ts`](../src/edits.ts)). If it tries to add a section for a question that points at a block, reasonBoard asks it once
+whether it meant to change that block; a request for something new still goes through.
 
 ## The loop
 

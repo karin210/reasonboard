@@ -978,9 +978,12 @@ html.picking, html.picking *:not(.panel, .panel *, .disc-dock, .disc-dock *, .ba
 .asked-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .item-arrived { animation: arrived 2.4s ease-out; }
 @keyframes arrived { 0%, 40% { background-color: color-mix(in srgb, var(--accent) 22%, transparent); } }
+/* a block the agent changed from the discussion (ui/items.js) */
+.block-edited { border-radius: var(--radius-s); animation: block-edited 2.6s ease-out; }
+@keyframes block-edited { 0%, 45% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 22%, transparent); } }
 .rdot.item-arrived { animation: dot-arrived 0.8s ease-in-out 3; }
 @keyframes dot-arrived { 50% { background: var(--accent); transform: scale(1.35); } }
-@media (prefers-reduced-motion: reduce) { .item-arrived, .rdot.item-arrived { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .item-arrived, .rdot.item-arrived, .block-edited { animation: none; } }
 .items-foot { display: grid; justify-items: start; gap: 8px; margin-top: 10px; }
 .items-changed { display: grid; justify-items: start; gap: 8px; width: 100%; }
 .items-changed:empty { display: none; }

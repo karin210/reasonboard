@@ -7,7 +7,8 @@
 // Text nodes only (markdown() builds elements, never HTML).
 import { $, h, api, decisionId, markdown, enhanceRefs, pageUrl, queuedHint, helpLink, withHelp } from './shared.js';
 import { tr, rich, serverText } from './i18n.js';
-import { startPicking, stopPicking, isPicking, locate, highlight, unhighlight } from './picker.js';
+import { startPicking, stopPicking, isPicking, locate, highlight, targetOf, unhighlight } from './picker.js';
+import { showBlock } from './items.js';
 
 const STORE_KEY = `reasonboard:panel:${decisionId}`;
 const WIDTH_KEY = 'reasonboard:panel-width'; // the same for every decision
@@ -21,12 +22,12 @@ const WIDTH_KEY = 'reasonboard:panel-width'; // the same for every decision
  * @param {(req: object) => {topic: string, msg: string}[]} o.examples - example questions for a new topic
  */
 export function createPanel({ bar, refresh, onClosed, examples }) {
-  const data = { threads: [], revisions: [], req: null, questionsAsked: 0, maxQuestions: 12, maxTopics: 8, agentAway: false, agentSilent: false, agentWaiting: false, questionSuggestions: [] };
+  const data = { threads: [], revisions: [], edits: [], req: null, questionsAsked: 0, maxQuestions: 12, maxTopics: 8, agentAway: false, agentSilent: false, agentWaiting: false, questionSuggestions: [] };
   const ui = { open: false, active: null, sending: false, closed: false, seen: {}, drafts: {}, suggest: null, ...load() };
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel(`reasonboard-${decisionId}`) : null;
   // The context picker's references in the message being written (see "references" below). Declared
   // before mount(), which loads the draft.
-  let refs = {}; // key -> the picked line, for the message being written
+  let refs = {}; // key -> { context: the picked line, target: the block or card it is in }, for the message being written
   const REF_LINE = /^Reference: #(\d{1,6})\s*$/gm;
   const SEQ_KEY = `reasonboard:refseq:${decisionId}`;
   const LOC_KEY = `reasonboard:reflocs:${decisionId}`; // key -> where the picked element is (picker.js `locate`)
@@ -55,7 +56,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
   }
   function saveDraft() {
     if (!ui.active) return;
-    const d = { topic: $('topic').value, msg: $('msg').value, refs: Object.fromEntries(usedRefs($('msg').value).map((r) => [r.key, r.context])) };
+    const d = { topic: $('topic').value, msg: $('msg').value, refs: Object.fromEntries(usedRefs($('msg').value).map(({ key, ...r }) => [key, r])) };
     if (d.topic || d.msg) ui.drafts[ui.active] = d;
     else delete ui.drafts[ui.active];
     save();
@@ -64,7 +65,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
     const d = ui.drafts[ui.active] ?? { topic: '', msg: '' };
     $('topic').value = d.topic;
     $('msg').value = d.msg;
-    refs = { ...(d.refs ?? {}) };
+    refs = Object.fromEntries(Object.entries(d.refs ?? {}).map(([key, r]) => [key, typeof r === 'string' ? { context: r } : r])); // a draft of an earlier version
   }
 
   // ---------- references: what the context picker pointed at ----------
@@ -75,7 +76,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
     const keys = new Set([...text.matchAll(REF_LINE)].map((m) => m[1]));
     return Object.entries(refs)
       .filter(([key]) => keys.has(key))
-      .map(([key, context]) => ({ key, context }));
+      .map(([key, r]) => ({ key, ...r }));
   }
   function nextRefKey() {
     let n = 0;
@@ -375,7 +376,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
       onDone: (text, el) => {
         $('pick-btn').setAttribute('aria-pressed', 'false');
         if (!text) return void $('pick-btn').focus();
-        const key = addReference(text);
+        const key = addReference(text, targetOf(el));
         if (!key) return;
         saveLocation(key, el);
         askForSuggestions(text, key);
@@ -462,7 +463,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
   // The picked element's key goes at the top of the message, as "Reference: #3", after any references
   // already there; what the developer typed stays below it, and the caret stays in their text.
   // Returns the key (none if the message is full).
-  function addReference(line) {
+  function addReference(line, target) {
     const msg = $('msg');
     const lines = msg.value.split('\n');
     let n = 0;
@@ -471,7 +472,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
     const rest = lines.slice(n).join('\n');
     if (msg.maxLength - msg.value.length < 20) return void showComposerError(tr('composer.full'));
     const key = nextRefKey();
-    refs[key] = line;
+    refs[key] = { context: line, ...(target && { target }) };
     const add = `Reference: #${key}\n`;
     const caret = msg.selectionEnd ?? msg.value.length; // a textarea keeps its caret while it is not focused
     msg.value = head + add + rest;
@@ -599,6 +600,9 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
     data.revisions.forEach((r, j) => {
       if (r.threadIds.includes(t.id)) items.push({ at: r.at, ord: 1e6 + j, el: revisionNote(r) });
     });
+    data.edits.forEach((x, j) => {
+      if (x.threadId === t.id) items.push({ at: x.at, ord: 2e6 + j, el: editNote(x) });
+    });
     items.sort((a, b) => a.at - b.at || a.ord - b.ord);
 
     let status = null;
@@ -678,6 +682,21 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
     // On a deep dive, a new option lands on the decision page: say so, with the way there.
     const there = here.kind === 'dive' && r.added.length ? [' ', ...rich('rev.there', { link: h('a', { href: pageUrl(), target: `reasonboard-decision-${decisionId}` }, tr('rev.there.link')) })] : [];
     return h('li', { class: 'sysnote' }, parts.length ? tr('rev.did', { changes: parts.join(', ') }) : tr('rev.page'), ...there);
+  }
+
+  // A block changed in place, with the way to it.
+  function editNote({ block, label }) {
+    // the comparison and the diagram go by the title they have on the page (a deep dive doesn't show them)
+    const [id, generic] = block === 'diagram' ? ['topo-h', 'diagram.title'] : ['matrix-h', 'matrix.title'];
+    const name = label ?? (document.getElementById(id)?.textContent || tr(generic));
+    const dive = block?.match(/^dive:(.+)\//)?.[1];
+    const isHere = here.kind === 'dive' ? here.optionId === dive : !dive;
+    const show = !block
+      ? null
+      : isHere
+        ? h('button', { type: 'button', class: 'linkbtn', onclick: () => showBlock(block) }, tr('rev.block.show'))
+        : h('a', { href: pageUrl(dive), target: dive ? `reasonboard-dive-${decisionId}-${dive}` : `reasonboard-decision-${decisionId}` }, tr('rev.there.link'));
+    return h('li', { class: 'sysnote' }, tr('rev.block', { block: name }), show && ' ', show);
   }
 
   function newTopicView() {
@@ -799,7 +818,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
         if (ui.active !== target) switchTopic(target);
         if (!$('msg').value.trim()) {
           $('msg').value = j.text;
-          refs = Object.fromEntries((j.references ?? []).map((x) => [x.key, x.context]));
+          refs = Object.fromEntries((j.references ?? []).map(({ key, ...r }) => [key, r]));
           if (j.threadRemoved && !t.topicAuto) $('topic').value = t.topic;
           saveDraft();
         }
@@ -824,6 +843,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
       Object.assign(data, {
         threads: snap.threads ?? [],
         revisions: snap.revisions ?? [],
+        edits: snap.edits ?? [],
         req: snap.request,
         questionsAsked: snap.questionsAsked ?? 0,
         maxQuestions: snap.maxQuestions ?? 12,

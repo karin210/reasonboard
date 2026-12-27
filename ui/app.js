@@ -2,7 +2,7 @@
 import { $, h, s, api, pageUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
 import { tr, serverText } from './i18n.js';
 import { renderMatrix } from './matrix.js';
-import { drawBlock, focusedForm, itemsPending, setupItems, updateItems } from './items.js';
+import { blockEl, drawBlock, flashEdited, focusedForm, itemsPending, redrawEdited, setupItems, updateItems } from './items.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
 import { enableExport } from './export.js';
@@ -126,12 +126,21 @@ function applySnapshot(data) {
   if (first) renderIntro();
   const typing = focusedForm();
   if (requestChanged) renderDecision();
+  else {
+    // blocks the agent changed because the developer asked: only those
+    if (redrawEdited(state.req.overview, 'decision', 'ov', overviewBlock)) {
+      state.overviewSeen = new Set((state.req.overview ?? []).map((sec) => sec.title));
+      enableExport($('main'));
+    }
+    if (diagramKey() !== state.diagramDrawn) renderTopologyTabs();
+  }
   if (renderMatrix(data)) {
     renderFits(); // the same number on the cards: it must not say something else there
     applySelection();
     enableExport($('main'));
   }
   updateItems(data, typing);
+  flashEdited(data);
   const answered = state.optionRequests.filter((x) => (x.optionId || x.reason) && wasAsked.has(x.requestId));
   if (answered.length) state.optionError = null; // it may have been about one of these ("already being weighed")
   renderOptionRequests();
@@ -458,12 +467,7 @@ function overviewSection(sec, i, builtin, placed) {
     else state.diagramTitle = sec.title;
     return builtin[only.kind];
   }
-  const items = sec.blocks
-    .map((b, j) => {
-      const body = b.perOption ? perOptionBlock(b, i, j) : drawBlock(b, b.data, { section: i, block: j });
-      return body ? h('div', { class: `dblock k-${b.kind}` }, b.title ? h('h3', { class: 'dblock-h' }, b.title) : null, body) : null;
-    })
-    .filter(Boolean);
+  const items = sec.blocks.map((b, j) => overviewBlock(b, i, j)).filter(Boolean);
   if (!items.length) return null;
   const id = `ov${i + 1}`;
   return h(
@@ -474,6 +478,11 @@ function overviewSection(sec, i, builtin, placed) {
     h('header', { class: 'block-head' }, h('h2', { id: `${id}-h` }, sec.title)),
     h('div', { class: `dgrid n${items.length}` }, items)
   );
+}
+
+function overviewBlock(b, i, j) {
+  const body = b.perOption ? perOptionBlock(b, i, j) : drawBlock(b, b.data, { section: i, block: j });
+  return body && blockEl(b, body, `decision/${i}.${j}`);
 }
 
 // One block per option (and maybe "today"), as tabs. Follows the selected option.
@@ -501,7 +510,7 @@ function perOptionBlock(b, section, block) {
   };
   const remembered = state.overviewTabs.get(key);
   draw(keys.includes(remembered) ? remembered : keys.includes(state.selected) ? state.selected : keys.find((k) => k !== 'today') ?? keys[0]);
-  state.overviewDraws.push({ keys, draw });
+  state.overviewDraws = [...state.overviewDraws.filter((x) => x.key !== key), { key, keys, draw }];
   return wrap;
 }
 
@@ -514,7 +523,10 @@ function topologyViews() {
   return views;
 }
 
+const diagramKey = () => JSON.stringify(topologyViews().map((v) => [v.key, v.topo]));
+
 function renderTopologyTabs() {
+  state.diagramDrawn = diagramKey();
   const views = topologyViews();
   const block = $('topo-block');
   $('topo-h').textContent = state.req.topologyTitle || state.diagramTitle || tr('diagram.title');

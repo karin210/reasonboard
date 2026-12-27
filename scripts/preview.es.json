@@ -42,6 +42,8 @@
   "{a} (agent title)": "{a} (título del agente)",
   "Alternative from the discussion (simulated)": "Alternativa de la conversación (simulada)",
   "There is nothing to base it on (simulated).": "No hay en qué basarse (simulado).",
+  "Done: I changed the block you pointed at (simulated).": "Listo: cambié el bloque que señalaste (simulado).",
+  "I can't make that change: this kind of block can't show it (simulated).": "No puedo hacer ese cambio: este tipo de bloque no puede mostrarlo (simulado).",
   "made up (simulated)": "inventado (simulado)",
   "estimate (simulated)": "estimación (simulada)",
   "Simulated: a real agent proposes one": "Simulado: un agente real propone una",

@@ -311,6 +311,21 @@ function* ancestors(el) {
   if (el.closest('svg')) yield el.closest('svg');
 }
 
+/** The part of the view an element belongs to, so that a change asked for in the message lands there (null: none). */
+export function targetOf(el) {
+  const inSection = el.closest('section.block')?.querySelectorAll('.dblock[data-at]') ?? [];
+  const block = el.closest('[data-at]') ?? (inSection.length === 1 ? inSection[0] : null); // a section's title stands for its only block
+  if (block) {
+    const { at, kind } = block.dataset;
+    const m = /^(?:decision|dive:(.+))\/(\d+)\.(\d+)$/.exec(at);
+    if (!m) return { type: at }; // "comparison" or "diagram"
+    return { type: 'block', page: m[1] ? { kind: 'dive', optionId: m[1] } : { kind: 'decision' }, section: Number(m[2]), block: Number(m[3]), kind };
+  }
+  if (el.closest('#rec')) return { type: 'recommendation' };
+  const option = el.closest('.card[data-id]')?.dataset.id ?? (el.closest('.dive-intro, #prior') && decodeURIComponent(location.pathname.split('/')[4] ?? ''));
+  return option ? { type: 'option', optionId: option } : null;
+}
+
 /** The line added to the message: where it is, then what it says. */
 function context(el, selected) {
   const { where } = describe(el);

@@ -209,17 +209,29 @@ const ThreadId = z.string().regex(/^t\d{1,3}$/, 'a threadId from the question re
 
 // What the browser sends when the developer asks something: a reply (threadId) or a new topic
 // (no threadId; the topic title is optional and auto-generated when missing).
-// What the context picker pointed at: the message holds only "Reference: #<key>"; this says what it is.
-export const MessageReference = z.object({
-  key: z.string().regex(/^\d{1,6}$/),
-  context: z.string().trim().min(1).max(600),
-});
-
 // The page the developer was on when they wrote: the decision page, or the deep dive of one option.
 export const MessagePage = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('decision') }),
   z.object({ kind: z.literal('dive'), optionId: Id }),
 ]);
+
+const BlockSpot = { page: MessagePage, section: z.number().int().min(0).max(20), block: z.number().int().min(0).max(5) };
+
+// What the context picker pointed at: the message holds only "Reference: #<key>"; this says what it is.
+// `target`: the part of the view it belongs to, so that a change asked for lands there (src/edits.ts).
+export const ReferenceTarget = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('block'), ...BlockSpot, kind: z.string().max(16) }),
+  z.object({ type: z.literal('comparison') }),
+  z.object({ type: z.literal('diagram') }),
+  z.object({ type: z.literal('option'), optionId: Id }),
+  z.object({ type: z.literal('recommendation') }),
+]);
+export type ReferenceTarget = z.infer<typeof ReferenceTarget>;
+export const MessageReference = z.object({
+  key: z.string().regex(/^\d{1,6}$/),
+  context: z.string().trim().min(1).max(600),
+  target: ReferenceTarget.optional(),
+});
 
 export const DeveloperMessage = z
   .object({
@@ -235,9 +247,7 @@ export const DeveloperMessage = z
 
 // A block the developer can add to and remove from, by where it is on its page (src/items.ts).
 export const BlockTarget = z.object({
-  page: MessagePage,
-  section: z.number().int().min(0).max(20),
-  block: z.number().int().min(0).max(5),
+  ...BlockSpot,
   kind: z.enum(['metrics', 'risks']),
 });
 export type BlockTarget = z.infer<typeof BlockTarget>;
@@ -326,6 +336,21 @@ export const ContinueDecision = z.object({
     .max(20)
     .default([])
     .describe('Metrics, risks or criteria the developer asked to add, one entry per requestId'),
+  editBlocks: z
+    .array(
+      z.object({
+        threadId: ThreadId.describe('The question that asked for it, answered in this same call'),
+        block: z.string().max(64).describe('Its address from the question result, e.g. "decision/1.0" or "comparison"'),
+        kind: z.string().max(16).describe('Its kind, which stays'),
+        data: z.unknown().optional().describe('The whole block as it should be'),
+        perOption: z.record(z.string(), z.unknown()).optional().describe('Or, if it has tabs, only the tabs that change'),
+        title: z.string().max(48).optional(),
+        sectionTitle: z.string().min(1).max(40).optional(),
+      })
+    )
+    .max(8)
+    .default([])
+    .describe('Blocks on the page that the developer asked to change, edited in place'),
   suggestedQuestions: z
     .array(
       z.object({

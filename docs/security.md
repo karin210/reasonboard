@@ -114,6 +114,8 @@ it sends back is validated like any other block data. The names of removed entri
 
 A criterion typed under the comparison goes inside `<developer-criterion>` tags, and its scores are validated too. Weights are whole numbers from 1 to 5, for criteria that exist.
 
+The place a reference points at (`target`) is validated, and dropped if it isn't on the page. A block changed from the discussion goes through the same validation as a new one.
+
 ## Not covered
 
 - The decision URL (with its token) is sent to the MCP client, in progress messages and tool results. The agent writes it in its chat, so

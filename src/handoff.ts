@@ -105,7 +105,7 @@ export async function runDecision(
  * agent most likely researched another folder than projectRoot. Tell it, so it can tell the developer
  * (the page shows those files as missing).
  */
-async function missingFromProject(d: PendingDecision, delivered: NonNullable<ContinueDecision['deepDives']>): Promise<string[]> {
+async function missingFromProject(d: PendingDecision, delivered: NonNullable<Parameters<typeof todayPaths>[0]>[]): Promise<string[]> {
   const paths = [...new Set(delivered.flatMap((x) => todayPaths(x)))]; // only what this call sent: a part does not repeat earlier warnings
   if (!paths.length) return [];
   const tree = await listProjectFiles(d.projectRoot);
@@ -140,11 +140,12 @@ export async function continueDecision(
   const suggested = input.suggestedQuestions ?? [];
   const weighed = input.weighedOptions ?? [];
   const blockItems = input.blockItems ?? [];
-  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems);
+  const editBlocks = input.editBlocks ?? [];
+  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems, editBlocks);
   if (!applied.ok) return { ok: false, error: `${applied.error}. Nothing was applied; fix it and call continue_decision again.` };
   // Checked alongside the wait (it lists the project's files), so the wait starts at once; its
   // warnings come with this call's result.
-  const missingP = missingFromProject(d, deepDives).catch(() => []);
+  const missingP = missingFromProject(d, [...deepDives, ...editBlocks.filter((x) => x.kind === 'files' && x.data).map((x) => ({ sections: [{ blocks: [{ kind: 'files', data: x.data }] }] }))]).catch(() => []);
   const withWarnings = async () => [...applied.warnings, ...(await missingP)];
 
   // The developer may have decided while the agent was researching.

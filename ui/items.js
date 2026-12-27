@@ -52,6 +52,68 @@ export function drawBlock(b, data, at) {
   return view.el;
 }
 
+// ---------- the agent's blocks ----------
+const drawnAs = new WeakMap(); // the element of a block -> its data when it was drawn
+
+/** A block on the page, with its address (src/edits.ts). `body`: what it shows. */
+export function blockEl(b, body, at) {
+  const el = h('div', { class: `dblock k-${b.kind}`, 'data-at': at, 'data-kind': b.kind }, b.title ? h('h3', { class: 'dblock-h' }, b.title) : null, body);
+  drawnAs.set(el, JSON.stringify(b));
+  return el;
+}
+
+/**
+ * Draw again only the blocks the agent changed in place, and the titles of their sections. `prefix`: "decision" or
+ * "dive:<optionId>"; `ids`: what the ids of the sections start with; `make(b, section, block)` draws one. True if any changed.
+ */
+export function redrawEdited(sections, prefix, ids, make) {
+  let changed = false;
+  (sections ?? []).forEach((sec, i) => {
+    sec.blocks.forEach((b, j) => {
+      const old = document.querySelector(`.dblock[data-at="${CSS.escape(`${prefix}/${i}.${j}`)}"]`);
+      if (!old || drawnAs.get(old) === JSON.stringify(b)) return;
+      const fresh = make(b, i, j);
+      if (!fresh) return;
+      if (old.classList.contains('wide')) fresh.classList.add('wide');
+      old.replaceWith(fresh);
+      changed = true;
+    });
+    const el = document.getElementById(`${ids}${i + 1}`);
+    if (!el || el.dataset.title === sec.title) return;
+    el.dataset.title = sec.title;
+    const h2 = el.querySelector('h2');
+    h2.replaceChildren(sec.title, ...[...h2.querySelectorAll('.tag-rev')].flatMap((tag) => [' ', tag]));
+    changed = true;
+  });
+  return changed;
+}
+
+const editedBlock = (at) => document.querySelector(`[data-at="${CSS.escape(at ?? '')}"]`);
+let editsSeen = null;
+
+/** Show where the changes made since the last snapshot went. */
+export function flashEdited({ edits = [] }) {
+  const fresh = editsSeen === null ? [] : edits.slice(editsSeen);
+  editsSeen = edits.length;
+  for (const x of fresh) flash(editedBlock(x.block));
+}
+
+/** Scroll to a block and highlight it. False when it isn't on this page. */
+export function showBlock(at) {
+  const el = editedBlock(at);
+  if (!el || el.hidden) return false;
+  el.scrollIntoView({ block: 'center' });
+  flash(el);
+  return true;
+}
+
+function flash(el) {
+  if (!el) return;
+  el.classList.remove('block-edited');
+  void el.offsetWidth; // so the highlight plays again
+  el.classList.add('block-edited');
+}
+
 /** Which block's text box has the focus: ask before a redraw, give the answer to updateItems after it. */
 export const focusedForm = () => document.activeElement?.closest?.('.items-form')?.dataset.key ?? null;
 

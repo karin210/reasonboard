@@ -232,6 +232,14 @@ waiting". See [Discussion](discussion.md).
 | `changeCriteria`, `activeCriteria` ([`src/store.ts`](../src/store.ts)) | Weights, criteria taken off, and requests for new ones. Every page gets the developer's version |
 | `parseCriterion` ([`src/items.ts`](../src/items.ts)) | A new criterion must score every option |
 
+### Changing a block from the discussion
+
+| Read | What happens |
+|---|---|
+| `targetOf` ([`ui/picker.js`](../ui/picker.js)) | The block, card or built-in an element belongs to, sent with the reference |
+| `prepareEdit` ([`src/edits.ts`](../src/edits.ts)) | Checks the agent's edit (`editBlocks`) against the block it changes; nothing changes until all of the reply is valid |
+| `redrawEdited` ([`ui/items.js`](../ui/items.js)) | Draws only the blocks that changed |
+
 ### Queueing and cancelling
 
 | Read | What happens |

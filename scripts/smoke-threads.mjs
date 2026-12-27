@@ -1073,6 +1073,180 @@ const check = (name, ok, extra = '') => {
   }
 }
 
+// 20. Changing a block from the discussion: in place, never as a new block
+{
+  const quick = { sliceMs: 30 };
+  const [A, B] = parsed.options.map((o) => o.id);
+  const decision = { kind: 'decision' };
+  const metric = (label, extra = {}) => ({ label, today: 10, after: 5, better: 'lower', ...extra });
+  const base = DecisionRequest.parse({
+    ...payload,
+    projectRoot: process.cwd(),
+    overview: [
+      { title: 'Numbers', blocks: [{ kind: 'metrics', title: 'Size', perOption: { [A]: [metric('Bundle')], [B]: [metric('Bundle', { after: 7 })] } }, { kind: 'text', data: { markdown: 'note' } }] },
+      { title: 'Cost', blocks: [{ kind: 'table', data: { columns: ['a', 'b'], rows: [['1', '2']] } }] },
+      { title: 'Dangers', blocks: [{ kind: 'risks', data: [{ risk: 'Lock-in', likelihood: 'low', impact: 'high' }, { risk: 'Churn', likelihood: 'low', impact: 'low' }] }] },
+      { title: 'Structure', blocks: [{ kind: 'diagram' }] },
+    ],
+  });
+  const block = (section, b, kind, page = decision) => ({ type: 'block', page, section, block: b, kind });
+  const open = async () => {
+    let ready;
+    const p = new Promise((r) => (ready = r));
+    const run = runDecision(base, { onReady: ready });
+    const info = await p;
+    let key = 0;
+    /** Ask pointing at `target`; the agent gets it. */
+    const point = async (target, text = 'Change this', extra = {}) => {
+      const r = await ask(info, { topic: `T${++key}`, text: `Reference: #${key}\n${text}`, references: [{ key: String(key), context: '[x] “y”', ...(target && { target }) }], ...extra });
+      const { outcome } = key === 1 ? await run : await waitDecision(info.id);
+      return { status: r.status, q: outcome.questions?.[0], threadId: r.json.threadId };
+    };
+    const edit = (threadId, address, kind, change, more = {}) =>
+      continueDecision({ decisionId: info.id, answers: [{ threadId, answer: 'Changed.' }], editBlocks: [{ threadId, block: address, kind, ...change }], ...more }, quick);
+    return { info, point, edit };
+  };
+  const without = (st, i) => JSON.stringify({ ...st.request, overview: st.request.overview.filter((_, k) => k !== i) });
+
+  {
+    const { info, point, edit } = await open();
+    const before = await snap(info);
+    const p = await point(block(1, 0, 'table'));
+    check('a question carries the block it points at', p.status === 200 && p.q.references[0].target.sectionTitle === 'Cost', JSON.stringify(p.q));
+    const fails = async (name, address, kind, change, text) => {
+      const r = await edit(p.threadId, address, kind, change);
+      check(name, !r.ok && r.error.includes(text), r.error ?? 'accepted');
+    };
+    const table = { columns: ['a', 'b'], rows: [['1', '2'], ['3', '4']] };
+    await fails('an unknown block -> error listing the blocks', 'decision/7.0', 'table', { data: table }, 'decision/1.0 table "Cost"');
+    await fails('nonsense as an address -> error', '../x', 'table', { data: table }, 'no such block');
+    await fails('a built-in has its own address', 'decision/3.0', 'diagram', { data: {} }, 'no such block');
+    await fails('another kind -> error: a block keeps its kind', 'decision/1.0', 'chart', { data: table }, 'keeps its kind');
+    await fails('data that does not fit -> its format, and to say so in the answer', 'decision/1.0', 'table', { data: { columns: ['a', 'b'], rows: [['1']] } }, 'tell them why in the answer');
+    await fails('nothing to change -> error', 'decision/1.0', 'table', {}, 'nothing to change');
+    await fails('tabs for a block without tabs -> error', 'decision/1.0', 'table', { perOption: { [A]: table } }, 'has no tabs');
+    await fails('data for a block with tabs -> error', 'decision/0.0', 'metrics', { data: [metric('x')] }, 'has a tab per option');
+    await fails('an unknown tab -> error', 'decision/0.0', 'metrics', { perOption: { ghost: [metric('x')] } }, '"ghost"');
+    const alone = await continueDecision({ decisionId: info.id, editBlocks: [{ threadId: 't1', block: 'decision/1.0', kind: 'table', data: table }] }, quick);
+    check('an edit without its answer -> error', !alone.ok && alone.error.includes('send the answer to t1'), alone.error);
+    const twice = await continueDecision({ decisionId: info.id, answers: [{ threadId: 't1', answer: 'a' }], editBlocks: [1, 2].map(() => ({ threadId: 't1', block: 'decision/1.0', kind: 'table', data: table })) }, quick);
+    check('the same block twice -> error', !twice.ok && twice.error.includes('twice'), twice.error);
+    const both = await edit('t1', 'decision/1.0', 'table', { data: table }, { revise: { overview: [{ title: 'New', blocks: [{ kind: 'text', data: { markdown: 'x' } }] }] } });
+    check('an edit along with its whole page -> error', !both.ok && both.error.includes('whole page'), both.error);
+    let st = await snap(info);
+    check('nothing applied by those', JSON.stringify(st.request) === JSON.stringify(before.request) && st.edits.length === 0 && st.threads[0].state === 'answering');
+
+    const ok = await edit('t1', 'decision/1.0', 'table', { data: table, title: 'Prices' });
+    st = await snap(info);
+    const sec = st.request.overview[1];
+    check('the block changes in place', ok.ok && sec.blocks.length === 1 && sec.blocks[0].data.rows.length === 2 && sec.blocks[0].title === 'Prices' && st.request.overview.length === 4, ok.error);
+    check('no other block changes, and it is not a revision', without(st, 1) === without(before, 1) && st.revisions.length === 0);
+    check('the discussion says which block changed', JSON.stringify(st.edits.map(({ at, ...x }) => x)) === JSON.stringify([{ block: 'decision/1.0', label: 'Prices', threadId: 't1' }]) && st.threads[0].messages.at(-1).text === 'Changed.');
+
+    // pointing at a block and adding one: asked about once
+    const p2 = await point(block(1, 0, 'table'), 'Add a row');
+    const add = { decisionId: info.id, answers: [{ threadId: p2.threadId, answer: 'a' }], revise: { addOverview: [{ title: 'Another', blocks: [{ kind: 'text', data: { markdown: 'x' } }] }] } };
+    const first = await continueDecision(add, quick);
+    check('a new section for a question about a block -> error pointing at editBlocks', !first.ok && first.error.includes('pointed at decision/1.0') && (await snap(info)).request.overview.length === 4, first.error);
+    const second = await continueDecision(add, quick);
+    check('sent again, it was meant: added', second.ok && (await snap(info)).request.overview.length === 5, second.error);
+    const p3 = await point(null, 'Add a chart');
+    const free = await continueDecision({ ...add, answers: [{ threadId: p3.threadId, answer: 'a' }] }, quick);
+    check('without pointing at a block, new sections go straight in', free.ok, free.error);
+    const p4 = await point(block(1, 0, 'table'), 'Make it 3D');
+    const no = await continueDecision({ decisionId: info.id, answers: [{ threadId: p4.threadId, answer: 'A table cannot do that.' }] }, quick);
+    check('a change that does not fit: the answer alone is enough', no.ok && (await snap(info)).edits.length === 1, no.error);
+
+    // cancelled meanwhile
+    const p5 = await point(block(1, 0, 'table'));
+    const m = (await snap(info)).threads.at(-1).messages[0];
+    await http('POST', `/api/decisions/${info.id}/withdraw`, { token: info.token, body: { threadId: p5.threadId, messageId: m.id } });
+    const late = await edit(p5.threadId, 'decision/1.0', 'table', { data: { columns: ['x', 'y'], rows: [['1', '2']] } });
+    check('the edit of a cancelled question is dropped, with a note', late.ok && late.warnings.some((x) => x.includes('not changed either')) && (await snap(info)).request.overview[1].blocks[0].data.columns[0] === 'a', late.error);
+
+    // closed meanwhile
+    const p6 = await point(block(1, 0, 'table'));
+    await submit(info, A);
+    const after = await edit(p6.threadId, 'decision/1.0', 'table', { data: table });
+    check('an edit after the decision -> decided, not applied', after.ok && after.outcome.status === 'decided' && after.warnings.some((x) => x.includes('blocks were not changed')), after.error);
+  }
+
+  // 20b. lists: what the developer added and took off goes with the block
+  {
+    const { currentText } = await import('../dist/edits.js');
+    const { getById } = await import('../dist/store.js');
+    const { info, point, edit } = await open();
+    const items = (body) => http('POST', `/api/decisions/${info.id}/block-items`, { token: info.token, body });
+    const risks = { page: decision, section: 2, block: 0, kind: 'risks' };
+    const p = await point(block(2, 0, 'risks'));
+    await continueDecision({ decisionId: info.id, answers: [{ threadId: p.threadId, answer: 'a' }] }, quick);
+    await items({ action: 'add', target: risks, text: 'Outage' });
+    await waitDecision(info.id, quick);
+    await continueDecision({ decisionId: info.id, blockItems: [{ requestId: 'i1', item: { risk: 'Outage', likelihood: 'low', impact: 'high' } }] }, quick);
+    await items({ action: 'remove', target: risks, label: 'Churn' });
+    const p2 = await point(block(2, 0, 'risks'));
+    const now = JSON.parse(currentText(getById(info.id), 'decision/2.0').text).data.map((x) => x.risk);
+    check('the agent sees the block as the developer does', now.join() === 'Lock-in,Outage', now.join());
+    const ok = await edit(p2.threadId, 'decision/2.0', 'risks', { data: [{ risk: 'Lock-in', likelihood: 'high', impact: 'high' }, { risk: 'Outages', likelihood: 'low', impact: 'high' }], sectionTitle: 'Risks' });
+    let st = await snap(info);
+    check('the added one is changed, not doubled; the removed one can still be put back', ok.ok && st.request.overview[2].blocks[0].data.map((x) => x.risk).join() === 'Lock-in,Outages,Churn' && st.blockItems.length === 0 && st.removedItems.map((x) => x.label).join() === 'Churn', JSON.stringify([ok.error, st.request.overview[2], st.blockItems, st.removedItems]));
+    check('its section has the new title, and items still find it', st.request.overview[2].title === 'Risks' && (await items({ action: 'restore', target: risks, label: 'Churn' })).status === 200 && (await snap(info)).removedItems.length === 0);
+
+    const p3 = await point(block(0, 0, 'metrics'));
+    const tab = await edit(p3.threadId, 'decision/0.0', 'metrics', { perOption: { [B]: [metric('Bundle', { after: 1 })] } });
+    st = await snap(info);
+    const per = st.request.overview[0].blocks[0].perOption;
+    check('only the tab sent changes', tab.ok && per[B][0].after === 1 && per[A][0].after === 5, tab.error);
+  }
+
+  // 20c. the comparison and the diagram
+  {
+    const { info, point, edit } = await open();
+    const [c0, c1, ...rest] = parsed.criteria;
+    const keep = rest.map(({ id, name }) => ({ id, name }));
+    const p = await point({ type: 'comparison' });
+    const e = (data) => edit(p.threadId, 'comparison', 'comparison', { data });
+    const short = await e([{ id: c0.id, name: c0.name }, { name: 'New', scores: { [A]: { score: 3 } } }]);
+    check('a new criterion misses an option -> error', !short.ok && short.error.includes(`missing ${B}`), short.error);
+    const ghost = await e([{ id: 'ghost', name: 'x' }]);
+    check('an unknown criterion id -> error', !ghost.ok && ghost.error.includes('"ghost"'), ghost.error);
+    const ok = await e([{ id: c0.id, name: 'Renamed', scores: { [A]: { score: 1, note: 'n' } } }, ...keep, { name: 'New', weight: 5, scores: { [A]: { score: 3 }, [B]: { score: 4 } } }]);
+    let st = await snap(info);
+    const scoreOf = (o, id) => st.request.options.find((x) => x.id === o).scores.find((x) => x.criterionId === id)?.score;
+    const was = parsed.options[1].scores.find((x) => x.criterionId === c0.id).score;
+    check('criteria change in place: renamed, rescored, added; weights stay', ok.ok && st.request.criteria[0].name === 'Renamed' && st.request.criteria[0].weight === c0.weight && scoreOf(A, c0.id) === 1 && scoreOf(B, c0.id) === was && st.request.criteria.at(-1).name === 'New' && scoreOf(B, st.request.criteria.at(-1).id) === 4, ok.error);
+    check('one left out is taken off, to be put back', st.comparison.removed.map((x) => x.id).join() === c1.id && st.edits[0].block === 'comparison');
+
+    const p2 = await point({ type: 'diagram' });
+    const bad = await edit(p2.threadId, 'diagram', 'diagram', { perOption: { [A]: { nodes: [], edges: [{ from: 'nope', to: 'nada' }] } } });
+    check('a diagram that does not hold -> error', !bad.ok && bad.error.includes('is not a node'), bad.error);
+    const good = await edit(p2.threadId, 'diagram', 'diagram', { perOption: { [A]: { nodes: [{ id: 'cache', label: 'Cache' }] } } });
+    const nodes = (await snap(info)).request.options[0].topology.nodes;
+    check('the diagram changes in place', good.ok && nodes.some((n) => n.id === 'cache' && n.change === 'added'), good.error);
+  }
+
+  // 20d. a deep dive, and a target that is not there
+  {
+    const { info, point, edit } = await open();
+    const lost = await point(block(9, 0, 'table'));
+    check('a target that is not on the page is dropped, the question goes through', lost.status === 200 && !lost.q.references[0].target);
+    const bad = await ask(info, { text: 'x', references: [{ key: '9', context: 'c', target: { type: 'evil' } }] });
+    check('a malformed target -> 400', bad.status === 400);
+    await http('POST', `/api/decisions/${info.id}/dives`, { token: info.token, body: { optionId: A } });
+    const sections = [{ title: 'One', blocks: [{ kind: 'timeline', data: [{ phase: 'Spike' }] }] }, { title: 'Two', blocks: [{ kind: 'text', data: { markdown: 'x' } }] }];
+    await continueDecision({ decisionId: info.id, answers: [{ threadId: lost.threadId, answer: 'a' }] }, quick);
+    await continueDecision({ decisionId: info.id, deepDives: [{ optionId: A, benefits: ['b'], sections }] }, quick);
+    const readyAt = (await snap(info)).dives[0].readyAt;
+    const page = { kind: 'dive', optionId: A };
+    const p = await point(block(0, 0, 'timeline', page), 'Add a phase', { page });
+    const again = await continueDecision({ decisionId: info.id, answers: [{ threadId: p.threadId, answer: 'a' }], deepDives: [{ optionId: A, add: true, sections: [sections[0]] }] }, quick);
+    check('a new section on the deep dive instead -> error', !again.ok && again.error.includes(`dive:${A}/0.0`), again.error);
+    const ok = await edit(p.threadId, `dive:${A}/0.0`, 'timeline', { data: [{ phase: 'Spike' }, { phase: 'Rollout' }] });
+    const dive = (await snap(info)).dives[0];
+    check('a deep dive block changes in place', ok.ok && dive.data.sections.length === 2 && dive.data.sections[0].blocks[0].data.length === 2 && dive.readyAt === readyAt, ok.error);
+  }
+}
+
 await stopServer();
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

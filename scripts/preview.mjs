@@ -19,6 +19,7 @@ const file = args.find((a) => !a.startsWith('--')) ?? new URL('../examples/zusta
 const { DecisionRequest, expandTopology } = await import('../dist/schema.js');
 const FORCED_LAYOUT = args.find((a) => a.startsWith('--layout='))?.slice(9);
 const { runDecision, continueDecision, waitDecision, closeDecision } = await import('../dist/handoff.js');
+const { currentText, pointedBlock } = await import('../dist/edits.js');
 const { createInterface } = await import('node:readline');
 
 // Parse exactly like the MCP SDK does, so defaults (e.g. node.change) are applied.
@@ -121,8 +122,25 @@ for (;;) {
     if (x.sectionsSent) return { optionId: full.optionId, sections: full.sections.slice(x.sectionsSent) };
     return full.sections.length > 1 ? { ...full, sections: full.sections.slice(0, 1), more: true } : full;
   });
+  // Demo of changes in place: "change", "add"... about a block pointed at changes that block. "impossible" shows one that can't be done.
+  const editBlocks = [];
+  const aboutBlocks = new Set(); // threads answered here
+  for (const q of outcome.questions) {
+    const block = (q.references ?? []).map((r) => pointedBlock(decision, r)).find(Boolean);
+    const asked = q.text.replace(/^Reference: #\d+\s*$/gm, '').trim();
+    const a = answers.find((x) => x.threadId === q.threadId);
+    if (!block || !/\b(change|add|remove|edit|cambia|a[ñn]ade|quita|edita)\b/i.test(asked)) continue;
+    aboutBlocks.add(q.threadId);
+    if (/\b(impossible|imposible)\b/i.test(asked)) {
+      a.answer = "I can't make that change: this kind of block can't show it (simulated).";
+      continue;
+    }
+    if (editBlocks.some((x) => x.block === block)) continue;
+    editBlocks.push(simulatedEdit(decision, q.threadId, block, asked));
+    a.answer = 'Done: I changed the block you pointed at (simulated).';
+  }
   // Demo of UI on demand: asking for a chart/graph/table adds one on the page it was asked on.
-  for (const q of outcome.questions.filter((x) => /\b(graph|chart|diagram|table|gr[aá]fic[ao]|diagrama|tabla)\b/i.test(x.text))) {
+  for (const q of outcome.questions.filter((x) => !aboutBlocks.has(x.threadId) && /\b(graph|chart|diagram|table|gr[aá]fic[ao]|diagrama|tabla)\b/i.test(x.text))) {
     const section = { title: `Asked: ${q.text.replace(/^Reference: #\d+\s*$/gm, '').trim().slice(0, 30)}`, blocks: [{ kind: 'metrics', title: 'Simulated', data: [{ label: 'Re-renders per action', unit: 'count', today: 9, after: 3, better: 'lower' }] }] };
     const onDive = q.page?.kind === 'dive' && decision.dives.some((x) => x.optionId === q.page.optionId && x.data);
     if (onDive) deepDives.push({ optionId: q.page.optionId, add: true, sections: [section] });
@@ -142,7 +160,7 @@ for (;;) {
   if (weighed.length) revise = { ...revise, addOptions: [...(revise?.addOptions ?? []), ...weighed] };
   const blockItems = [...outcome.newItems.map(simulatedItem), ...outcome.newCriteria.map((x) => simulatedCriterion(decision, x))];
   const suggestedQuestions = (outcome.suggestions ?? []).map((x) => simulatedSuggestions(x));
-  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems }) }, { signal: ac.signal });
+  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks }) }, { signal: ac.signal });
   if (!r.ok) {
     console.error('continue failed:', r.error);
     process.exit(1);
@@ -187,6 +205,25 @@ function simulatedItem({ requestId, text, at, tabs }) {
   if (!tabs) return { requestId, item: entry(0) };
   const keys = tabs.filter((k) => k !== 'today');
   return { requestId, perOption: Object.fromEntries((/\bonly\b/i.test(text) ? keys.slice(0, 1) : keys).map((k, i) => [k, entry(i)])) };
+}
+
+// The block pointed at, with one more entry in it, or a new title when there is nothing simple to add.
+function simulatedEdit(decision, threadId, block, asked) {
+  const { kind, text } = currentText(decision, block);
+  const now = text.startsWith('{') ? JSON.parse(text) : {};
+  const label = asked.slice(0, 30);
+  const more = {
+    metrics: (x) => [...x, { label, unit: 'MB', today: 10, after: 8, better: 'lower' }],
+    risks: (x) => [...x, { risk: label, likelihood: 'low', impact: 'high' }],
+    timeline: (x) => [...x, { phase: label }],
+    sequence: (x) => ({ ...x, messages: [...x.messages, { ...x.messages[0], label, change: 'added' }] }),
+    graph: (x) => ({ ...x, nodes: [...x.nodes, { id: 'simulated', label, change: 'added' }], edges: [...(x.edges ?? []), { from: x.nodes[0].id, to: 'simulated' }] }),
+    comparison: (x) => [{ ...x[0], name: label }, ...x.slice(1)],
+    diagram: (x) => ({ ...x, nodes: [...(x.nodes ?? []), { id: 'simulated', label }] }),
+  }[kind];
+  const edit = { threadId, block, kind };
+  if (!more || !(now.data || now.perOption)) return { ...edit, title: label };
+  return now.perOption ? { ...edit, perOption: Object.fromEntries(Object.entries(now.perOption).map(([k, x]) => [k, more(x)])) } : { ...edit, data: more(now.data) };
 }
 
 // A criterion the developer added, with made-up scores. "none" in it shows one being turned down.

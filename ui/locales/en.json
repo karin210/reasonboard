@@ -249,6 +249,8 @@
   "rev.updated": {"text": "updated “{option}”"},
   "rev.recommendation": {"text": "changed its recommendation"},
   "rev.page": {"text": "The agent updated the decision page."},
+  "rev.block": {"text": "The agent changed “{block}”.", "note": "{block} is the title of a block on the page"},
+  "rev.block.show": {"text": "Show it", "note": "Link after rev.block: scrolls to the block"},
   "rev.there": {"text": "It is on the decision page: {link}."},
   "rev.there.link": {"text": "open it"},
   "suggest.label": {"text": "Suggested questions"},

@@ -6,7 +6,7 @@
 // SECURITY: all data was written by an LLM: text nodes only, never HTML, never style attributes.
 import { $, h, api, LEVEL, badge, fit, prosCons, weightDots, scoreChip, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
 import { tr } from './i18n.js';
-import { drawBlock, focusedForm, setupItems, updateItems } from './items.js';
+import { blockEl, drawBlock, flashEdited, focusedForm, redrawEdited, setupItems, updateItems } from './items.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
 import { enableExport } from './export.js';
@@ -101,6 +101,13 @@ function apply(data) {
     $('preparing').hidden = true;
     // draw only when the dive changed: a full redraw resets open tabs and file views (a part only adds sections)
     if (state.rendered !== dive.readyAt) renderDive(dive.data);
+    else if (redrawEdited(dive.data.sections, `dive:${optionId}`, 's', diveBlock)) {
+      // blocks the agent changed because the developer asked: only those
+      state.shown = dive.data.sections.map((sec) => sec.title);
+      renderToc();
+      enhanceRefs($('main'));
+      enableExport($('main'));
+    }
     state.rendered = dive.readyAt;
     state.complete = dive.status === 'ready';
     $('dive-more').hidden = dive.status !== 'partial' || data.status !== 'pending';
@@ -112,6 +119,7 @@ function apply(data) {
     renderPreparing(dive, data);
   }
   updateItems(data, typing);
+  flashEdited(data);
   renderStatus(dive, data);
   if (data.status !== 'pending') closed(data.status);
 }
@@ -195,12 +203,7 @@ function renderDive(d) {
   let step = 0;
   sections.slice(from).forEach((sec, k) => {
     const i = from + k;
-    const items = sec.blocks
-      .map((b, j) => {
-        const body = drawBlock(b, b.data, { section: i, block: j });
-        return body ? h('div', { class: `dblock k-${b.kind}` }, b.title ? h('h3', { class: 'dblock-h' }, b.title) : null, body) : null;
-      })
-      .filter(Boolean);
+    const items = sec.blocks.map((b, j) => diveBlock(b, i, j)).filter(Boolean);
     if (!items.length) return;
     const id = `s${i + 1}`;
     const el = section(id, sec.title, h('div', { class: `dgrid n${items.length}` }, items), i === 0);
@@ -213,11 +216,20 @@ function renderDive(d) {
   });
   state.shown = titles;
 
+  renderToc();
+  enhanceRefs($('main'));
+  enableExport($('main'));
+}
+
+function diveBlock(b, i, j) {
+  const body = drawBlock(b, b.data, { section: i, block: j });
+  return body && blockEl(b, body, `dive:${optionId}/${i}.${j}`);
+}
+
+function renderToc() {
   const drawn = [...$('content').querySelectorAll(':scope > section')];
   $('toc').replaceChildren(h('ul', {}, drawn.map((el) => h('li', {}, h('a', { href: `#${el.id}` }, el.dataset.title)))));
   $('toc').hidden = drawn.length < 2;
-  enhanceRefs($('main'));
-  enableExport($('main'));
 }
 
 // Fade elements in one after another (`step` continues a sequence). The delay goes through the CSSOM (the CSP).

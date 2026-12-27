@@ -249,6 +249,8 @@
   "rev.updated": "actualizó “{option}”",
   "rev.recommendation": "cambió su recomendación",
   "rev.page": "El agente actualizó la página de la decisión.",
+  "rev.block": "El agente cambió “{block}”.",
+  "rev.block.show": "Verlo",
   "rev.there": "Está en la página de la decisión: {link}.",
   "rev.there.link": "ábrela",
   "suggest.label": "Preguntas sugeridas",

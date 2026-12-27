@@ -107,8 +107,8 @@ export const BLOCKS = {
         })
       )
       .min(1)
-      .max(8),
-    spec: 'numbers today vs with this option (latency, cost, build time, binary/bundle size, memory...). Say "estimate" in note when it is one. [{"label":"p95 latency","unit":"ms","today":180,"after":120,"better":"lower","note":"estimate"}]',
+      .max(20), // what the developer adds comes on top of the agent's
+    spec: 'numbers today vs with this option (latency, cost, build time, binary/bundle size, memory...), at most 8. Say "estimate" in note when it is one. [{"label":"p95 latency","unit":"ms","today":180,"after":120,"better":"lower","note":"estimate"}]',
   },
   chart: {
     schema: z
@@ -202,8 +202,8 @@ export const BLOCKS = {
     spec: 'implementation phases in order, with no durations or dates. [{"phase":"Spike","note":"prove persist works"}]',
   },
   risks: {
-    schema: z.array(z.object({ risk: short(80), likelihood: Level, impact: Level, mitigation: z.string().max(100).optional() })).min(1).max(8),
-    spec: 'likelihood x impact matrix, including the health of anything it pulls in (unmaintained, deprecated). [{"risk":"...","likelihood":"medium","impact":"high","mitigation":"..."}]',
+    schema: z.array(z.object({ risk: short(80), likelihood: Level, impact: Level, mitigation: z.string().max(100).optional() })).min(1).max(20),
+    spec: 'likelihood x impact matrix, including the health of anything it pulls in (unmaintained, deprecated), at most 8. [{"risk":"...","likelihood":"medium","impact":"high","mitigation":"..."}]',
   },
   files: {
     schema: z

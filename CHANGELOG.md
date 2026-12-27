@@ -8,6 +8,8 @@
   dive, and the agent fills in its numbers or its place in the matrix. Take off what doesn't matter to you with **×**, and put it back whenever you like.
 - **Make the comparison yours:** click the dots to set how much each criterion matters and press **Recalculate** to update the totals. Remove criteria, or add
   your own and the agent scores every option by them.
+- **Change a block from the discussion:** point at any block, the comparison or the diagram and ask for a change. The agent edits it in place instead of adding
+  another one, and the thread links to it. If that kind of block can't show what you ask for, the answer says why.
 
 ## 0.1.0-beta.4 (2026-12-23)
 
