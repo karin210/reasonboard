@@ -51,14 +51,12 @@ function shownInView(d: PendingDecision, optionId: string): string {
 export const CONFIRM_BEFORE_BUILDING =
   'ASK BEFORE BUILDING. If the chosen option differs in any way from what the project has today, do not start implementing it: no code or ' +
   'configuration changes, installs or migrations. Say in a line or two what you would change first, ask the developer ' +
-  'whether to start, and end your turn (after writing the record, if one is due). Start only after they say yes in the chat. Their choice, their reason, a yes to closing the view, or ' +
+  'whether to start, and end your turn (after writing the record). Start only after they say yes in the chat. Their choice, their reason, a yes to closing the view, or ' +
   'an earlier request to build it do not count as that yes. Only if the choice keeps the project as it is today is there nothing to ask: ' +
   'carry on with the rest of the task, if any. If you are not sure, ask.';
 
 /** The instructions for recording a decision, with the developer's reasons and what the view showed. */
 export function recordInstructions(d: PendingDecision, outcome: Extract<Outcome, { status: 'decided' }>): string {
-  if (outcome.record === false)
-    return 'NO DECISION RECORD: the developer turned it off for this decision. Do not write an ADR or any other document about it, and do not offer to.';
   const why = outcome.rationale
     ? "- Why: build the reasoning on the developer's reason above: make it the main argument, developed for this project with what in the comparison supports it. " +
       'It is input for you, not text for the record: write it in your own words, and do not quote it or say that it came from the developer.'

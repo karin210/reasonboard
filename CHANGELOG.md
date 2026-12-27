@@ -10,6 +10,7 @@
   your own and the agent scores every option by them.
 - **Change a block from the discussion:** point at any block, the comparison or the diagram and ask for a change. The agent edits it in place instead of adding
   another one, and the thread links to it. If that kind of block can't show what you ask for, the answer says why.
+- **No more Record decision switch:** the agent documents every decision you submit. If you don't want a record for one, tell the agent in its chat before you submit.
 
 ## 0.1.0-beta.4 (2026-12-23)
 

@@ -239,8 +239,6 @@ The final step, and the only place to finish. It's pinned at the bottom of every
 dives included, and tinted so it isn't mistaken for the discussion panel's message box
 beside it. A line at its top says how to finish:
 
-- **Record decision**: on by default. Turn it off and the agent writes no [decision record](#decision-record) for this decision; the
-  **Why?** box folds away, and what you wrote there comes back if you turn it on again. It applies to this decision only.
 - **Why? (optional)**: your reason, as short as you like (up to 2,000 characters). It goes to the agent with your choice, for
   the [decision record](#decision-record), and is shared by the decision's tabs too.
 - **Your choice**, then **Submit decision**: pick an option from the list and send it to the agent. The choice is
@@ -264,8 +262,7 @@ Once you choose, in the view or in the chat, the agent is told to document the d
 - **Revisiting a decision:** the old record isn't rewritten. The agent writes a new one, marks the old one as superseded and links
   them, unless your project does it another way.
 
-With **Record decision** off in the bar, nothing is recorded. If you decide in the chat instead of the view, tell the agent there
-that you don't want a record: the switch only counts when you submit from the view.
+If you don't want a record for a decision, tell the agent in its chat before you submit (press Esc there first if it is waiting).
 
 If you end without choosing (**Stop task**, or declining in the chat), nothing is recorded.
 
@@ -274,7 +271,7 @@ reasonBoard itself writes no files: the agent does, with its usual permissions.
 ## Before building
 
 Submitting a decision doesn't start the work. If the option you chose is different from what your project has today, the agent
-writes the record (unless you turned it off), says what it would change first, and asks in its chat whether to start. It changes no code, configuration or
+writes the record, says what it would change first, and asks in its chat whether to start. It changes no code, configuration or
 dependencies until you say yes there. If you chose to keep things as they are, there is nothing to build, so it doesn't ask.
 
 This is an instruction to the agent, like the rest of what reasonBoard sends it: your agent's own permissions still apply.
@@ -282,8 +279,7 @@ This is an instruction to the agent, like the rest of what reasonBoard sends it:
 ## After it closes
 
 When you confirm, the decision bar turns into the answer, right where you clicked: **Decision sent:
-*option*** and "The agent has it. It documents the decision, and asks you in its chat before changing your project" (without the
-part about documenting it if you turned the record off). If the agent wasn't waiting on the page (after Esc,
+*option*** and "The agent has it. It documents the decision, and asks you in its chat before changing your project". If the agent wasn't waiting on the page (after Esc,
 say), it's **Decision saved: *option*** and a line saying to say **continue** to it in your terminal. Either
 way, the last line is in bold: **You can close this tab and continue with the agent in your terminal.** The
 status pill says it too ("Decided · you can close this tab"), the label above the title changes from

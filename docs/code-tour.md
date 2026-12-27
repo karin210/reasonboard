@@ -300,7 +300,7 @@ waiting". See [Discussion](discussion.md).
 | Read | What happens |
 |---|---|
 | [`ui/app.js:256`](../ui/app.js#L256), [`:274`](../ui/app.js#L274) | `select` and `applySelection`: card, matrix column, diagram and overview tabs follow the choice made in the decision bar |
-| [`ui/decision-bar.js:27`](../ui/decision-bar.js#L27) | `createDecisionBar`: the same bar on every page (the decision record's switch, optional reason, choice list, **Stop task**, **Submit decision**), so the decision can be sent from a deep dive too |
+| [`ui/decision-bar.js:27`](../ui/decision-bar.js#L27) | `createDecisionBar`: the same bar on every page (optional reason, choice list, **Stop task**, **Submit decision**), so the decision can be sent from a deep dive too |
 | [`ui/decision-bar.js:115`](../ui/decision-bar.js#L115) | `send`; on success `finish` (L174) and `receipt` (L183) turn the bar into the answer |
 | [`src/http.ts:297`](../src/http.ts#L297) | Validates the option id, then settles |
 | [`src/store.ts:218`](../src/store.ts#L218) | `settle`: **the first outcome wins**; calls the agent's `waiter` |
