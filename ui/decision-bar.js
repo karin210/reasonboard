@@ -4,7 +4,7 @@
 // The choice, the optional reason for it, and whether to record the decision are shared by the decision's tabs (localStorage, per
 // decision), so what is picked or written on one page shows on the others.
 // SECURITY: option names were written by an LLM: text nodes only (h()), never HTML.
-import { h, s, api, decisionId, withHelp } from './shared.js';
+import { h, s, api, decisionId, helpLink, withHelp } from './shared.js';
 import { tr, rich, serverText } from './i18n.js';
 
 const STORE_KEY = `reasonboard:choice:${decisionId}`;
@@ -58,7 +58,7 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
     { class: 'bar-inner' },
     help,
     h('label', { class: 'bar-record', title: tr('bar.record.tip') }, h('span', { class: 'bar-label' }, tr('bar.record')), record),
-    h('div', { class: 'bar-why' }, h('div', { class: 'bar-why-in' }, h('label', { class: 'bar-label', for: 'why' }, tr('bar.why')), why)),
+    h('div', { class: 'bar-why' }, h('div', { class: 'bar-why-in' }, h('div', { class: 'bar-why-head' }, h('label', { class: 'bar-label', for: 'why' }, tr('bar.why')), helpLink('why')), why)),
     h('div', { class: 'bar-choice' }, h('span', { class: 'bar-label', id: 'choice-label' }, tr('bar.choice')), withHelp(choice, 'choice', 'choice-dock')),
     h('div', { class: 'bar-actions' }, withHelp(stopBtn, 'stop', 'btn btn-stop'), withHelp(confirm, 'confirm', 'btn btn-primary')),
     error

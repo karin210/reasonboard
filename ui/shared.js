@@ -190,6 +190,7 @@ const HELP = {
   topics: 'discussion-topics',
   start: 'discussion-topics',
   picker: 'context-picker',
+  why: 'decision-why',
   choice: 'your-choice',
   confirm: 'confirm-decision',
   stop: 'stop-task',
