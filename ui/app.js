@@ -39,6 +39,7 @@ const state = {
   overviewDraws: [], // per-option overview blocks: { keys, draw(key) }, to follow the selection
   overviewSeen: null, // the overview section titles shown so far: later ones were added during the discussion
   diagramTitle: null, // the overview section title the agent gave the diagram
+  optionSending: false, // an option typed on the page is on its way to the server
   optionError: null, // why the option typed last could not be sent
   optionsAsked: null, // the placeholder cards as drawn: they are redrawn only when they change
   closed: false,
@@ -262,7 +263,6 @@ const openOptionRequests = () => state.optionRequests.filter((x) => x.status ===
 
 function wireOptionForm() {
   const input = $('option-input');
-  let sending = false;
   input.addEventListener('input', () => {
     state.optionError = null;
     renderOptionForm();
@@ -270,9 +270,10 @@ function wireOptionForm() {
   $('option-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = input.value.trim();
-    if (!name || sending || state.closed) return;
-    sending = true;
+    if (!name || state.optionSending || state.closed) return;
+    state.optionSending = true;
     state.optionError = null;
+    renderOptionForm();
     try {
       const r = await api('/options', { method: 'POST', body: JSON.stringify({ name }) });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`);
@@ -280,21 +281,36 @@ function wireOptionForm() {
     } catch (err) {
       state.optionError = tr('options.add.error', { error: serverText(err.message ?? err) });
     }
-    sending = false;
+    await refresh().catch(() => {}); // the poll tries again
+    state.optionSending = false;
     renderOptionForm();
-    refresh().catch(() => {}); // the poll tries again
   });
 }
 
 function renderOptionForm() {
-  const full = state.req.options.length + openOptionRequests().length >= state.maxOptions;
+  const open = openOptionRequests().length;
+  const full = state.req.options.length + open >= state.maxOptions;
+  const typed = !!$('option-input').value.trim();
   $('option-input').disabled = full;
-  $('option-add').disabled = full || !$('option-input').value.trim();
+  $('option-add').disabled = full || state.optionSending || !typed;
+  // "Loading..." until the agent answers; typing another option brings "Add" back, to ask for it meanwhile
+  $('option-add').textContent = tr(state.optionSending || (open && !typed) ? 'options.add.loading' : 'options.add');
+  // a class on the body: showConnection sets the pill's own classes anew every second
+  document.body.classList.toggle('option-asked', state.optionSending || open > 0);
   const last = state.optionRequests.at(-1);
-  const note = state.optionError ?? (last?.status === 'declined' ? tr('options.add.declined', { option: last.name, reason: last.reason }) : full ? tr('options.add.full', { n: state.maxOptions }) : '');
+  const declined = !state.optionError && last?.status === 'declined';
+  const parts = state.optionError
+    ? [state.optionError]
+    : declined
+      ? [h('strong', {}, tr('options.add.declined')), ' ', last.reason]
+      : full
+        ? [tr('options.add.full', { n: state.maxOptions })]
+        : [];
   const el = $('option-note');
-  if (el.textContent !== note) el.textContent = note; // only when it changes: a screen reader reads it out each time
+  const text = parts.map((x) => x.textContent ?? x).join('');
+  if (el.textContent !== text) el.replaceChildren(...parts); // only when it changes: a screen reader reads it out each time
   el.classList.toggle('is-error', !!state.optionError);
+  el.classList.toggle('is-declined', declined);
 }
 
 function renderOptionRequests() {

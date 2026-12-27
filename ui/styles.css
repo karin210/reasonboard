@@ -175,11 +175,14 @@ h2 { font-size: 18px; letter-spacing: -0.01em; }
 .option-input { flex: 1; min-width: 0; padding: 6px 12px; border-radius: var(--radius-s); border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; }
 .option-input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
 .option-input:disabled { opacity: 0.6; cursor: not-allowed; }
-.option-form .option-add { padding: 6px 14px; border-color: var(--line-strong); background: var(--panel); color: var(--accent-text); font-size: 14px; }
+.option-form .option-add { padding: 6px 14px; border-color: var(--line-strong); background: var(--panel); color: var(--accent-text); font-size: 14px; min-width: 98px; }
 .option-form .option-add:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
 .option-note { margin: 0 0 12px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .option-note:empty { margin: 0; }
-.option-note.is-error { color: var(--bad); }
+.option-note:is(.is-error, .is-declined) { padding: 10px 14px; border: 1px solid; border-left-width: 4px; border-radius: var(--radius-s); font-size: 14px; color: var(--ink); }
+.option-note.is-declined { border-color: color-mix(in srgb, var(--mid) 45%, transparent); border-left-color: var(--mid); background: var(--mid-soft); }
+.option-note.is-declined strong { color: var(--mid); }
+.option-note.is-error { border-color: color-mix(in srgb, var(--bad) 45%, transparent); border-left-color: var(--bad); background: var(--bad-soft); }
 .card-asked { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: var(--radius); border: 1.5px dashed var(--line-strong); background: var(--panel); }
 .card-asked h3 { font-size: 16px; overflow-wrap: anywhere; }
 .card-asked-status { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
@@ -477,6 +480,10 @@ a.ref:hover code { box-shadow: inset 0 -2px 0 var(--accent); }
 .conn-note[hidden] { display: none; }
 .conn-note-inner { max-width: 1180px; margin: 0 auto; padding: 8px 24px; font-size: 13px; color: var(--ink); }
 .conn-note-inner strong { color: var(--mid); }
+/* An option was asked for: the ring points at what the agent is doing, until it answers. */
+body.option-asked:not(.closed) .timer { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); animation: ring 0.9s ease-out 2; }
+@keyframes ring { from { box-shadow: 0 0 0 0 var(--accent); } to { box-shadow: 0 0 0 9px transparent; } }
+@media (prefers-reduced-motion: reduce) { body.option-asked .timer { animation: none; } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 
 /* ---------- revision tags on cards ---------- */
