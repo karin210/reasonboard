@@ -37,7 +37,7 @@ const js = await get('/assets/app.js');
 check('app.js served as javascript', js.status === 200 && js.headers['content-type'].startsWith('text/javascript'));
 check('styles.css served as css', (await get('/assets/styles.css')).headers['content-type']?.startsWith('text/css') === true);
 check('app.js never uses innerHTML', !/\.(innerHTML|outerHTML)\s*[+]?=|insertAdjacentHTML\s*\(|document\.write\s*\(|setAttribute\(\s*['"]style/.test(js.body));
-for (const name of ['shared.js', 'dive.js', 'blocks.js', 'panel.js', 'export.js', 'items.js', 'matrix.js', 'picker.js', 'decision-bar.js', 'i18n.js', 'zoom.js']) {
+for (const name of ['shared.js', 'dive.js', 'blocks.js', 'panel.js', 'export.js', 'items.js', 'matrix.js', 'preview.js', 'picker.js', 'decision-bar.js', 'i18n.js', 'zoom.js']) {
   const a = await get(`/assets/${name}`);
   check(`${name} served as javascript, no HTML assignment`, a.status === 200 && a.headers['content-type'].startsWith('text/javascript') && !/\.(innerHTML|outerHTML)\s*[+]?=|insertAdjacentHTML\s*\(|document\.write\s*\(|setAttribute\(\s*['"]style/.test(a.body));
 }
@@ -70,6 +70,35 @@ check('localhost Host header allowed', (await get(`/d/${d.id}?t=${d.token}`, { H
 check('POST -> 405', (await get(`/d/${d.id}?t=${d.token}`, {}, 'POST')).status === 405);
 check('unknown path -> 404', (await get('/nope')).status === 404);
 check('path traversal -> 404', (await get('/d/../../etc/passwd')).status === 404);
+
+// Mockups of components: the agent's HTML, in documents of their own that run and load nothing
+{
+  const { DecisionRequest } = await import('../dist/schema.js');
+  const { BLOCKS } = await import('../dist/blocks.js');
+  const example = { projectRoot: process.cwd(), ...JSON.parse(readFileSync(new URL('../examples/product-card-design.json', import.meta.url), 'utf8')) };
+  const p = createPending(DecisionRequest.parse(example));
+  const url = (q = {}) => `/d/${p.id}/preview?${new URLSearchParams({ t: p.token, at: 'decision/0.0', tab: 'elevated', state: '0', ...q })}`;
+  const ok = await get(url());
+  const policy = ok.headers['content-security-policy'] ?? '';
+  check('mockup -> 200 html, with its component', ok.status === 200 && ok.body.includes('id="component"') && ok.body.includes('Trail runner'));
+  check('mockup CSP: nothing but its own styles and data: images', policy.startsWith("default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:") && !/script-src|connect-src|https?:|\*/.test(policy));
+  check('mockup CSP: sandboxed without scripts, framed only by us', /sandbox allow-same-origin$/.test(policy) && policy.includes("frame-ancestors 'self'") && !policy.includes('allow-scripts') && ok.headers['x-frame-options'] === 'SAMEORIGIN');
+  check('page CSP: frames only from here', /frame-src 'self'/.test(csp));
+  check('mockup without or with a wrong token -> 404', (await get(url({ t: '' }))).status === 404 && (await get(url({ t: 'x'.repeat(p.token.length) }))).status === 404);
+  check('a block, tab or state that is not there -> 404', (await get(url({ at: 'decision/9.0' }))).status === 404 && (await get(url({ tab: 'constructor' }))).status === 404 && (await get(url({ state: '9' }))).status === 404 && (await get(url({ state: 'x' }))).status === 404 && (await get(url({ at: '../x' }))).status === 404);
+  check('mockup: POST -> 405', (await get(url(), {}, 'POST')).status === 405);
+  removePending(p.id);
+
+  const { previewDocument } = await import('../dist/preview.js');
+  const why = (html, css = '') => BLOCKS.preview.schema.safeParse({ width: 300, css, states: [{ name: 'a', html }] }).error?.issues[0].message ?? '';
+  for (const tag of ['<script>x</script>', '<iframe src="#">', '<object>', '<embed>', '<link rel="x">', '<META http-equiv="refresh">', '<base href="/">', '< script >'])
+    check(`mockup: ${tag} -> rejected`, why(`<p>a</p>${tag}`).startsWith('no <'), why(tag));
+  check('mockup: event handlers and JSX -> rejected', why('<b\nonclick="x()">a</b>').includes('event handlers') && why('<b onClick={x}>a</b>').includes('event handlers') && why('<b className="x">a</b>').includes('not JSX'));
+  check('mockup: files from elsewhere -> rejected', why('<img alt="" src="https://x.y/a.png">').includes('images') && why('<b>a</b>', '@import "x.css";').includes('nothing is loaded') && why('<b>a</b>', 'b{background:url(/a.png)}').includes('nothing is loaded'));
+  check('mockup: tags in the CSS -> rejected', why('<b>a</b>', 'b{}</style><script>x</script>').includes('only CSS'));
+  check('mockup: ordinary markup, inline SVG and data: images -> accepted', why('<header><button disabled>on = off</button><svg><use href="#a"/></svg><img src="data:image/png;base64,AA=="></header>', 'b{background:url(data:image/png;base64,AA==);fill:url(#g)}') === '');
+  check('mockup: links lead nowhere', previewDocument({ width: 300, css: '', states: [{ name: 'a', html: '<a class="x" href="https://evil.example/">a</a><a href=/cart>b</a>' }] }, 0).includes('<a class="x" href="#">a</a><a href="#">b</a>'));
+}
 
 removePending(d.id);
 check('removed decision -> 404', (await get(`/d/${d.id}?t=${d.token}`)).status === 404);

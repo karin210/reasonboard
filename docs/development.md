@@ -30,6 +30,7 @@ This opens the decision view for a payload, with a **simulated agent**:
 - An option typed next to **Options** is added with made-up data. With the word "none" in it, it's turned down.
 - A metric or a risk added under its block gets made-up data. With "none" in it, it's turned down; a risk with "only" in it goes to the first option alone.
 - Pointing at a block and asking to "change" or "add" something changes that block; with "impossible" in it, the answer says it can't.
+- `npm run preview -- examples/product-card-design.json` shows [component previews](decision-view.md#component-previews).
 - A criterion added under the comparison gets made-up scores, or is turned down with "none" in it.
 - Asking about an "alternative" adds an option, so you can see revisions.
 - Asking for a "graph", "chart", "diagram" or "table" adds a section on the page you asked from (a deep dive

@@ -228,6 +228,7 @@ Blocks are named after the **shape** of their data, not a topic, so they cover a
 | `risks` | Likelihood × impact matrix and mitigations | Risks, including the health of anything pulled in |
 | `files` | Today's files from disk next to the agent's changes | The main files that change (≤ 4) |
 | `code` | An illustrative snippet, optionally before/after | API usage, config, queries |
+| `preview` | A mockup of one UI component: `{ width (40–1200), css (≤ 10,000), states: [{ name, html (≤ 8,000) }] (1–4), note? }`. One per option plus `today`, in `perOption`. No scripts, event handlers, files or `className`; the dark theme goes under `.dark` | Only when the choice is how a component looks |
 | `wireframes` | 1–3 example screens, before/after | Only when users would see something different |
 | `steps` | Ordered flows, one tab each | User journeys, runbooks, release procedures |
 | `areas` | Which parts of the codebase change, and how much | Code impact |

@@ -336,10 +336,11 @@ const check = (name, ok, extra = '') => {
     sequence: { participants: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], messages: [{ from: 'a', to: 'b', label: 'call' }] },
     entities: { entities: [{ id: 'o', name: 'Order', fields: [{ name: 'id' }] }], relations: [] }, table: { columns: ['a', 'b'], rows: [['1', '2']] },
     timeline: [{ phase: 'p', note: 'n' }], risks: [{ risk: 'r', likelihood: 'low', impact: 'high' }], files: [{ path: 'a.ts', status: 'removed' }],
-    code: { after: 'x' }, wireframes: [{ screen: 's', after: { blocks: [{ kind: 'text', label: 'x' }] } }], steps: [{ title: 't', steps: [{ label: 'a' }, { label: 'b' }] }],
+    code: { after: 'x' }, preview: { width: 300, states: [{ name: 'Default', html: '<b>x</b>' }] }, wireframes: [{ screen: 's', after: { blocks: [{ kind: 'text', label: 'x' }] } }], steps: [{ title: 't', steps: [{ label: 'a' }, { label: 'b' }] }],
     areas: [{ area: 'src', size: 'small' }], text: { markdown: 'note' } };
   check('the test covers every block kind', Object.keys(kinds).sort().join() === Object.keys(BLOCKS).sort().join());
   for (const [kind, data] of Object.entries(kinds)) check(`block ${kind}: valid example accepted`, BLOCKS[kind].schema.safeParse(data).success, JSON.stringify(BLOCKS[kind].schema.safeParse(data).error?.issues));
+  check('preview: states need their own names', !BLOCKS.preview.schema.safeParse({ width: 300, states: [{ name: 'a', html: 'x' }, { name: 'a', html: 'y' }] }).success);
   check('chart: values must match the series', !BLOCKS.chart.schema.safeParse({ series: ['a', 'b'], items: [{ label: 'x', values: [1] }] }).success);
   check('table: rows must match the columns', !BLOCKS.table.schema.safeParse({ columns: ['a', 'b'], rows: [['1']] }).success);
   check('sequence: messages must use participant ids', !BLOCKS.sequence.schema.safeParse({ participants: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], messages: [{ from: 'a', to: 'c', label: 'x' }] }).success);

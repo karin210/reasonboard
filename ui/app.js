@@ -1,6 +1,7 @@
 // reasonBoard decision view.
 import { $, h, s, api, pageUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
 import { tr, serverText } from './i18n.js';
+import { previewBlock } from './preview.js';
 import { renderMatrix } from './matrix.js';
 import { blockEl, drawBlock, flashEdited, focusedForm, itemsPending, redrawEdited, setupItems, updateItems } from './items.js';
 import { createPanel } from './panel.js';
@@ -481,7 +482,7 @@ function overviewSection(sec, i, builtin, placed) {
 }
 
 function overviewBlock(b, i, j) {
-  const body = b.perOption ? perOptionBlock(b, i, j) : drawBlock(b, b.data, { section: i, block: j });
+  const body = b.kind === 'preview' ? previewBlock(b, `decision/${i}.${j}`, state.req.options) : b.perOption ? perOptionBlock(b, i, j) : drawBlock(b, b.data, { section: i, block: j });
   return body && blockEl(b, body, `decision/${i}.${j}`);
 }
 

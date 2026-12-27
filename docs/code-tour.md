@@ -76,7 +76,7 @@ code and decides to hand the decision over.
 | [`src/index.ts:96`](../src/index.ts#L96) | The `request_decision` description: when to use it, research narrowly, diagrams as changes, no time estimates |
 | [`src/index.ts:81`](../src/index.ts#L81) | `get_block_catalog`: the agent calls it first when it wants to compose the page. It records the time (`catalogFetchedAt`, L40) |
 | [`src/blocks.ts:464`](../src/blocks.ts#L464) | `fullCatalogText()`: what the catalog returns, the overview rules, the deep-dive format, hints and every block format |
-| [`src/blocks.ts:86`](../src/blocks.ts#L86) | `BLOCKS`: the 16 block kinds. Each has a zod `schema` (to validate) and a `spec` (what the agent is told) |
+| [`src/blocks.ts:86`](../src/blocks.ts#L86) | `BLOCKS`: the 17 block kinds. Each has a zod `schema` (to validate) and a `spec` (what the agent is told) |
 | [`src/blocks.ts:441`](../src/blocks.ts#L441) | `ARCHETYPES`: which blocks suit which kind of decision |
 | [`src/blocks.ts:284`](../src/blocks.ts#L284) | `NO_TIME_ESTIMATES`: the rule repeated wherever the agent writes content |
 

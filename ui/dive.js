@@ -7,6 +7,7 @@
 import { $, h, api, LEVEL, badge, fit, prosCons, weightDots, scoreChip, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
 import { tr } from './i18n.js';
 import { blockEl, drawBlock, flashEdited, focusedForm, redrawEdited, setupItems, updateItems } from './items.js';
+import { previewBlock } from './preview.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
 import { enableExport } from './export.js';
@@ -222,7 +223,7 @@ function renderDive(d) {
 }
 
 function diveBlock(b, i, j) {
-  const body = drawBlock(b, b.data, { section: i, block: j });
+  const body = b.kind === 'preview' ? previewBlock(b, `dive:${optionId}/${i}.${j}`) : drawBlock(b, b.data, { section: i, block: j });
   return body && blockEl(b, body, `dive:${optionId}/${i}.${j}`);
 }
 

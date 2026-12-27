@@ -134,6 +134,20 @@ What applies **whatever you pick** (prerequisites, setup, warnings) goes **above
 after the recommendation, so you read it before comparing. The agent marks those sections with
 `placement: "before"`. They show one thing for everyone: no per-option tabs, no comparison or diagram.
 
+## Component previews
+
+Ask the agent to compare designs of a UI component ("show me two ways to restyle the product card") and the page shows a mockup of
+each option next to **Today**. Nothing in your project changes.
+
+- **They are live HTML and CSS:** hover and focus them. **State** switches between the ones the agent drew (default, disabled, error…).
+- **Screen width** shows them as on a desktop (a 1280 px window) or a phone (375 px). One too wide for its column is scaled down, and says by how much.
+- **Theme** appears when the mockups have a dark version.
+- **To change one,** [point at it](discussion.md#changing-a-block) in the discussion and say what: "make the button smaller". You point at the mockup as a whole, not at a part of it.
+
+The agent draws them from your component's code and styles, so they are a forecast: the final result may differ a little. Your
+own fonts show only if they are installed on your computer, and photos are drawn as boxes. They are for one component, not a whole
+screen: for screens and flows the agent uses wireframes.
+
 ## Comparison
 
 A matrix of criteria × options:

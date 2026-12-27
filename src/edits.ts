@@ -91,7 +91,16 @@ export function pointedBlock(d: PendingDecision, r: Reference): string | undefin
   return address && currentData(d, address) ? address : undefined;
 }
 
-const MAX_CURRENT = 6000; // characters: past this, the agent works from what it sent
+/** What a block shows in one of its tabs ("" without tabs), as the agent sent it. */
+export function blockContent(d: PendingDecision, address: string, tab: string): { kind: string; data: unknown } | undefined {
+  const at = parseAddress(address);
+  const b = at && pageSections(d, at.page)[at.section]?.blocks[at.block];
+  if (!b) return undefined;
+  const data = b.perOption ? (Object.hasOwn(b.perOption, tab) ? b.perOption[tab] : undefined) : b.data;
+  return data === undefined ? undefined : { kind: b.kind, data };
+}
+
+const MAX_CURRENT = 12_000; // characters: past this, the agent works from what it sent
 export function currentText(d: PendingDecision, address: string): { kind: string; text: string } | undefined {
   const now = currentData(d, address);
   if (!now) return undefined;

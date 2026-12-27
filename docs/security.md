@@ -116,6 +116,17 @@ A criterion typed under the comparison goes inside `<developer-criterion>` tags,
 
 The place a reference points at (`target`) is validated, and dropped if it isn't on the page. A block changed from the discussion goes through the same validation as a new one.
 
+### Component previews
+
+The mockups are the one place where HTML written by the agent is rendered. It never enters the page: each one is a document of its own
+(`/d/<id>/preview`, same token), in a sandboxed frame.
+
+- **Its policy lets nothing run or load:** no scripts, network, forms or outside images, only its own styles and `data:` images (`PREVIEW_CSP`, `src/preview.ts`).
+  The sandbox forbids scripts too, so neither depends on the other.
+- **`allow-same-origin`** is there so that the page can measure a mockup's height. Without scripts, it gives the mockup itself no access to anything.
+- **It can't go elsewhere:** links are made to lead nowhere, and the page's `frame-src 'self'` stops a frame from opening another site.
+- The checks on the markup (no `<script>`, handlers, files…) are there to tell the agent early. The protection is the policy.
+
 ## Not covered
 
 - The decision URL (with its token) is sent to the MCP client, in progress messages and tool results. The agent writes it in its chat, so

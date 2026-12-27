@@ -1,4 +1,5 @@
 import * as z from 'zod/v4';
+import { PreviewData } from './preview.js';
 import { Change, checkGraph, formatIssues, Id, Level, lineCount, RelPath } from './common.js';
 
 // Deep-dive pages are composed from a catalog of generic blocks. Blocks are named after the SHAPE of
@@ -226,13 +227,22 @@ export const BLOCKS = {
     schema: z.object({ language: z.string().max(16).optional(), caption: z.string().max(80).optional(), before: codeText(40).optional(), after: codeText(40) }),
     spec: 'an illustrative snippet not tied to one file (API usage, config, query, CLI), optionally before/after, <=40 lines each. {"language":"yaml","caption":"...","before":"...","after":"..."}',
   },
+  preview: {
+    schema: PreviewData,
+    spec:
+      'a mockup of ONE standalone UI component, ONLY when the choice is how it looks (the project is not touched). First read the component and its styles: use the real colours, type, spacing, radius and texts. ' +
+      'Same content in every option and in "today" (always include it), so only the design differs. width: the px it takes in the app. ' +
+      'Plain HTML and CSS: translate Tailwind or a component library to CSS. No scripts, links to files or images (inline SVG, or a box for a photo); no vh units or fixed position. ' +
+      'Hover and focus work through CSS; if the app has a dark theme, put it under ".dark". 1-4 states, with the same names in every option. ' +
+      '{"width":320,"css":".card{...}.card:hover{...}.dark .card{...}","states":[{"name":"Default","html":"<article class=\\"card\\">...</article>"}],"note":"optional"}',
+  },
   wireframes: {
     schema: z
       .array(z.object({ screen: short(40), note: z.string().max(120).optional(), before: WireScreen.optional(), after: WireScreen }))
       .min(1)
       .max(3),
     spec:
-      'ONLY when users would see something different: 1-3 example screens, top-to-bottom blocks (kind header|nav|text|input|button|list|card|image|tabs|form|toast|modal). ' +
+      'ONLY when users would see something different: whole screens or flows as boxes (for how one component looks, preview), 1-3 example screens, top-to-bottom blocks (kind header|nav|text|input|button|list|card|image|tabs|form|toast|modal). ' +
       '[{"screen":"Sign in","before":{"blocks":[{"kind":"input","label":"Email"}]},"after":{"blocks":[{"kind":"button","label":"Passkey","change":"added"}]}}]',
   },
   steps: {
@@ -440,6 +450,7 @@ const PICK_VISUALS =
   'from its trigger to its effect (e.g. add to cart > store > what re-renders), so the tabs differ only where the options do. ' +
   'What it is like to write (API, syntax, query, config): code, the same small piece of this project per option (about 5-20 lines). ' +
   'Who calls whom, and when: sequence. How much: metrics or chart. Where files go: tree. Data shapes: entities. Which parts exist or connect: graph or diagram. ' +
+  'How a UI component looks (design, style, variants): preview, one per option plus "today". ' +
   'Code must show the part that differs in daily use, never installation or setup boilerplate (creating a store, a provider, a client): it looks alike in every option.';
 
 /** Which blocks tend to explain which kind of decision. A hint, not a rule. */
@@ -450,6 +461,7 @@ const ARCHETYPES = [
   'services, infra, deployment, cloud: graph (topology), sequence (request path), metrics or chart (latency, cost at scale), risks',
   'databases, data models, migrations: entities, graph (data flow), steps (migration runbook), metrics, risks',
   'APIs, protocols, integrations: sequence, entities (payloads), table (endpoints), code',
+  'the design of a UI component: preview per option plus "today", then impact (accessibility, consistency, reuse)',
   'UI/UX, frontend flows: wireframes, steps (user journeys), impact',
   'testing, CI/CD, release process: graph (pipeline), steps (procedure), metrics (duration, flakiness), table',
   'data/ML pipelines: graph, metrics (quality, latency, cost), chart, table',

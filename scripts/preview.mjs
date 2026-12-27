@@ -219,6 +219,7 @@ function simulatedEdit(decision, threadId, block, asked) {
     sequence: (x) => ({ ...x, messages: [...x.messages, { ...x.messages[0], label, change: 'added' }] }),
     graph: (x) => ({ ...x, nodes: [...x.nodes, { id: 'simulated', label, change: 'added' }], edges: [...(x.edges ?? []), { from: x.nodes[0].id, to: 'simulated' }] }),
     comparison: (x) => [{ ...x[0], name: label }, ...x.slice(1)],
+    preview: (x) => ({ ...x, css: `${x.css}#component{outline:3px dashed tomato}` }),
     diagram: (x) => ({ ...x, nodes: [...(x.nodes ?? []), { id: 'simulated', label }] }),
   }[kind];
   const edit = { threadId, block, kind };
@@ -449,6 +450,9 @@ function simulatedDeepDive(decision, optionId) {
       blocks: sec.blocks.filter((b) => blocks[b.id] !== undefined).map((b) => ({ kind: b.kind, title: b.title, data: blocks[b.id] })),
     }))
     .filter((sec) => sec.blocks.length);
+  // a decision about how a component looks: its page starts with that option's mockup
+  const mockup = decision.request.overview?.flatMap((sec) => sec.blocks).find((b) => b.kind === 'preview')?.perOption?.[optionId];
+  if (mockup) sections.unshift({ title: 'The component', blocks: [{ kind: 'preview', data: mockup }] });
   return { optionId, benefits: chips.length ? chips : ['Simpler code'], sections };
 }
 

@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { DecisionSubmission, DeveloperMessage, BlockItemAction, CriteriaAction, DiveRequest, OptionRequest, QuestionSuggestionRequest, WithdrawMessage } from './schema.js';
 import { isSymbolName, listProjectFiles, readProjectFile, resolveSymbols } from './files.js';
+import { blockContent } from './edits.js';
+import { PREVIEW_CSP, PreviewData, previewDocument } from './preview.js';
 import { currentEditor, isEditorId, setEditor } from './editor.js';
 import {
   bumpAll,
@@ -87,6 +89,7 @@ const MAX_BODY = 64 * 1024;
 const ID = '([a-f0-9]{16})';
 const PAGE_ROUTE = new RegExp(`^/d/${ID}$`);
 const DIVE_ROUTE = new RegExp(`^/d/${ID}/options/([a-z0-9][a-z0-9-]{0,40})$`);
+const PREVIEW_ROUTE = new RegExp(`^/d/${ID}/preview$`);
 const API_ROUTE = new RegExp(`^/api/decisions/${ID}$`);
 const TREE_ROUTE = new RegExp(`^/api/decisions/${ID}/tree$`);
 const FILE_ROUTE = new RegExp(`^/api/decisions/${ID}/file$`);
@@ -109,6 +112,7 @@ const ASSETS: Record<string, string> = {
   'items.js': 'text/javascript; charset=utf-8',
   'matrix.js': 'text/javascript; charset=utf-8',
   'panel.js': 'text/javascript; charset=utf-8',
+  'preview.js': 'text/javascript; charset=utf-8',
   'picker.js': 'text/javascript; charset=utf-8',
   'shared.js': 'text/javascript; charset=utf-8',
   'zoom.js': 'text/javascript; charset=utf-8',
@@ -135,7 +139,7 @@ async function pageHtml(name: string, language = 'en') {
 }
 const PAGE_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
-  "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"; // frames: the mockups (preview.ts), which this also keeps from going elsewhere
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const host = req.headers.host;
@@ -169,6 +173,19 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (!d || !d.request.options.some((o) => o.id === dive[2])) return notFound(res);
     const html = await pageHtml('dive.html', d.request.language);
     return send(res, 200, 'text/html; charset=utf-8', html, { 'Content-Security-Policy': PAGE_CSP });
+  }
+
+  // A mockup of a component, for the frame it is shown in: a document of its own, that can run and load nothing.
+  const preview = PREVIEW_ROUTE.exec(url.pathname);
+  if (preview) {
+    if (!isGet) return methodNotAllowed('GET');
+    const q = url.searchParams;
+    const d = getAuthorized(preview[1]!, q.get('t'));
+    const block = d && blockContent(d, q.get('at') ?? '', q.get('tab') ?? '');
+    const data = block?.kind === 'preview' ? PreviewData.safeParse(block.data) : undefined;
+    const html = data?.success ? previewDocument(data.data, Number(q.get('state')), d!.request.language) : undefined;
+    if (html === undefined) return notFound(res);
+    return send(res, 200, 'text/html; charset=utf-8', html, { 'Content-Security-Policy': PREVIEW_CSP, 'X-Frame-Options': 'SAMEORIGIN' });
   }
 
   const name = url.pathname.startsWith('/assets/') ? url.pathname.slice('/assets/'.length) : '';

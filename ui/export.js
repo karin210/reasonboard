@@ -96,7 +96,7 @@ const slug = (t) => (t ?? '').toLowerCase().normalize('NFKD').replace(/\p{M}+/gu
 // ---------- rendering ----------
 /** el -> { png: Blob | null, svg: string }. */
 async function render(el) {
-  const { frame, width, height } = layout(el);
+  const { frame, width, height } = layout(el, await mockupImages(el));
   const css = h('style', {}, await withFonts(pageCss()));
   frame.prepend(css); // only now, detached: a <style> in the live page would break the CSP
   const xml = new XMLSerializer().serializeToString(frame);
@@ -120,11 +120,42 @@ async function render(el) {
   return { png, svg };
 }
 
+// A frame isn't drawn inside an image: each mockup (ui/preview.js) is drawn first, as an image of its own. Like the
+// section, its markup is only ever rendered as an image here.
+const mockupImages = (el) =>
+  Promise.all(
+    [...el.querySelectorAll('iframe')].map(async (f) => {
+      const root = f.contentDocument?.documentElement;
+      const [width, height] = [f.offsetWidth, f.offsetHeight];
+      if (!root || !width || !height) return null;
+      const scale = 2;
+      const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}" viewBox="0 0 ${width} ${height}">` +
+        `<foreignObject x="0" y="0" width="${width}" height="${height}">${new XMLSerializer().serializeToString(root)}</foreignObject></svg>`;
+      const img = new Image();
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [width * scale, height * scale];
+      try {
+        await img.decode();
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        return canvas.toDataURL('image/png');
+      } catch {
+        return null; // the image leaves this mockup out
+      }
+    })
+  );
+
 // The clone, inside copies of its ancestors (so selectors such as `.dive-page .x` or `.tab-body > .x`
 // still match), inside a frame that carries the page's colours and font. It is laid out off screen
 // to measure it, widened until nothing scrolls sideways, then detached.
-function layout(el) {
+function layout(el, mockups) {
   const clone = el.cloneNode(true);
+  [...clone.querySelectorAll('iframe')].forEach((f, i) => {
+    const img = h('img', { class: f.className, alt: f.title, src: mockups[i] ?? null });
+    img.style.cssText = f.style.cssText;
+    f.replaceWith(img);
+  });
   for (const n of clone.querySelectorAll('[data-noexport]')) n.remove();
   clone.classList.add('xp-root');
   clone.style.margin = '0';
