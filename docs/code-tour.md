@@ -215,6 +215,15 @@ waiting". See [Discussion](discussion.md).
 | `addOptionRequest` ([`src/store.ts`](../src/store.ts)) | Limits and duplicates; it reaches the agent like a question (`deliverQueued`) |
 | `describeNewOptions` ([`src/index.ts`](../src/index.ts)) | What a complete option needs in this decision. The answer is `revise.addOptions` plus `weighedOptions`, which links the option to the request or says why there is none |
 
+### Metrics and risks, from their block
+
+| Read | What happens |
+|---|---|
+| `drawBlock`, `updateItems` ([`ui/items.js`](../ui/items.js)) | Puts the agent's data together with what the developer added and removed, and redraws only the blocks that changed. Everything goes through `POST /block-items` |
+| `changeBlockItems` ([`src/store.ts`](../src/store.ts)) | add, cancel, remove, restore. The changes are kept beside the agent's data, never in it |
+| `follow`, `parseItems` ([`src/items.ts`](../src/items.ts)) | Finds the block again when its page is sent anew, and checks the entry the agent sent (`blockItems`) |
+| `describeNewItems` ([`src/index.ts`](../src/index.ts)) | Asks for that one entry, with the format of its kind |
+
 ### Queueing and cancelling
 
 | Read | What happens |

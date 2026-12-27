@@ -50,7 +50,7 @@ with files, a timeline and a runbook.
 | Block | Shown as |
 |---|---|
 | **Impact** | Diverging bars from −2 (much worse) to +2 (much better) per dimension, with one line each |
-| **Metrics** | Numbers today vs with this option as paired bars, and the change in green or red |
+| **Metrics** | Numbers today vs with this option as paired bars, and the change in green or red. You can [add and remove](decision-view.md#add-and-remove-metrics-and-risks) them |
 | **Chart** | Grouped bars for up to 3 series |
 | **Graph** | Boxes and arrows, with added, modified and removed nodes and connections highlighted |
 | **Tree** | A hierarchy (repository, modules, resources) with changed entries marked |
@@ -58,7 +58,7 @@ with files, a timeline and a runbook.
 | **Entities** | A card per entity with its fields, and the relations between them |
 | **Table** | A plain table |
 | **Timeline** | Implementation phases in order, with an optional note each. No durations or dates: reasonBoard never shows time estimates |
-| **Risks** | A likelihood × impact matrix with numbered risks, and the list with mitigations |
+| **Risks** | A likelihood × impact matrix with numbered risks, and the list with mitigations. You can [add and remove](decision-view.md#add-and-remove-metrics-and-risks) them |
 | **Files** | See below |
 | **Code** | An illustrative snippet, optionally *Today* and *With this option* side by side |
 | **Wireframes** | **Only when the option changes what users see or do.** 1–3 **example** screens, *Today* → *With this option*, with added, modified and removed blocks marked |

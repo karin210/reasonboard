@@ -28,10 +28,17 @@ export const RENDER = {
 };
 
 
-/** Render one block, or null when its kind is unknown or its data missing. */
-export function renderBlock(b, data = b.data) {
-  return data == null ? null : RENDER[b.kind]?.(data, b) ?? null;
+/**
+ * Render one block, or null when its kind is unknown or its data missing. `items` (metrics and risks, from
+ * ui/items.js): which entries are new, the button that takes one off, and those the agent has yet to send.
+ */
+export function renderBlock(b, data = b.data, items = undefined) {
+  return data == null ? null : RENDER[b.kind]?.(data, b, items) ?? null;
 }
+
+const newTag = (items, entry) => (items?.isNew(entry) ? [' ', h('span', { class: 'tag-rev tag-new', title: tr('items.new') }, tr('card.new'))] : null);
+const dots = () => h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+const waiting = (p) => h('p', { class: 'asked-status' }, dots(), h('span', {}, p.status), p.cancel);
 
 const MARK = { added: '+', modified: '~', removed: '−' };
 const mark = (change) => (MARK[change] ? h('span', { class: `cmark ch-${change}`, 'aria-label': tr(`change.${change}`), title: tr(`change.${change}`) }, MARK[change]) : null);
@@ -583,12 +590,12 @@ function timelineBlock(phases) {
 }
 
 // Likelihood × impact matrix with numbered risks, plus the list with mitigations.
-function risksBlock(risks) {
+function risksBlock(risks, b, items) {
   const L = ['low', 'medium', 'high'];
   const cell = (lik, imp) => {
     const here = risks.map((r, i) => ({ r, i })).filter(({ r }) => r.likelihood === lik && r.impact === imp);
     const sev = L.indexOf(lik) + L.indexOf(imp); // 0..4
-    return h('td', { class: `rcell sev${sev}` }, here.map(({ r, i }) => h('span', { class: 'rdot', title: r.risk }, String(i + 1))));
+    return h('td', { class: `rcell sev${sev}` }, here.map(({ r, i }) => h('span', { class: 'rdot', title: r.risk, 'data-item': r.risk }, String(i + 1))));
   };
   return h(
     'div',
@@ -604,7 +611,10 @@ function risksBlock(risks) {
     h(
       'ol',
       { class: 'rlist' },
-      risks.map((r) => h('li', {}, h('p', { class: 'rtitle' }, r.risk), r.mitigation ? h('p', { class: 'rmit' }, h('span', { class: 'rmit-label' }, tr('risks.mitigation')), ' ', r.mitigation) : null))
+      risks.map((r) =>
+        h('li', { 'data-item': r.risk }, h('p', { class: 'rtitle' }, r.risk, newTag(items, r)), r.mitigation ? h('p', { class: 'rmit' }, h('span', { class: 'rmit-label' }, tr('risks.mitigation')), ' ', r.mitigation) : null, items?.remove(r))
+      ),
+      (items?.pending ?? []).map((p) => h('li', { class: 'asked', 'data-noexport': '' }, h('p', { class: 'rtitle' }, p.text), waiting(p)))
     )
   );
 }
@@ -634,7 +644,7 @@ function areasBlock(areas) {
 }
 
 // Numbers today vs with this option: two bars per metric on a shared scale, and the delta.
-function metricsBlock(list) {
+function metricsBlock(list, b, items) {
   return h(
     'div',
     { class: 'table-wrap' },
@@ -642,7 +652,7 @@ function metricsBlock(list) {
       'table',
       { class: 'metrics' },
       h('caption', { class: 'visually-hidden' }, tr('metrics.caption')),
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, tr('metrics.metric')), h('th', { scope: 'col' }, tr('metrics.values')), h('th', { scope: 'col' }, tr('metrics.change')))),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, tr('metrics.metric')), h('th', { scope: 'col' }, tr('metrics.values')), h('th', { scope: 'col' }, tr('metrics.change')), items ? h('td', { class: 'item-cell', 'data-noexport': '' }) : null)),
       h(
         'tbody',
         {},
@@ -662,12 +672,14 @@ function metricsBlock(list) {
           } else if (m.today != null) delta = h('span', { class: 'mdelta same' }, tr('metrics.same'));
           return h(
             'tr',
-            {},
-            h('th', { scope: 'row' }, m.label, m.note ? h('span', { class: 'note' }, m.note) : null),
+            { 'data-item': m.label },
+            h('th', { scope: 'row' }, m.label, newTag(items, m), m.note ? h('span', { class: 'note' }, m.note) : null),
             h('td', { class: 'mbars' }, m.today != null ? bar(m.today, 'today') : null, bar(m.after, 'after')),
-            h('td', {}, delta)
+            h('td', {}, delta),
+            items ? h('td', { class: 'item-cell', 'data-noexport': '' }, items.remove(m)) : null
           );
-        })
+        }),
+        (items?.pending ?? []).map((p) => h('tr', { class: 'asked', 'data-noexport': '' }, h('th', { scope: 'row' }, p.text), h('td', { colspan: '3' }, waiting(p))))
       )
     ),
     h('ul', { class: 'legend' }, h('li', {}, h('span', { class: 'sw sw-today', 'aria-hidden': 'true' }), tr('today')), h('li', {}, h('span', { class: 'sw sw-after', 'aria-hidden': 'true' }), tr('after')))

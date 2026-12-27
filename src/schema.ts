@@ -230,6 +230,24 @@ export const DeveloperMessage = z
     message: 'a reply (threadId) cannot set a topic',
   });
 
+// A block the developer can add to and remove from, by where it is on its page (src/items.ts).
+export const BlockTarget = z.object({
+  page: MessagePage,
+  section: z.number().int().min(0).max(20),
+  block: z.number().int().min(0).max(5),
+  kind: z.enum(['metrics', 'risks']),
+});
+export type BlockTarget = z.infer<typeof BlockTarget>;
+
+// add: the agent fills in what the developer typed. cancel: they no longer want it. remove/restore: by the item's name.
+export const BlockItemAction = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('add'), target: BlockTarget, text: z.string().trim().min(1).max(120) }),
+  z.object({ action: z.literal('cancel'), requestId: z.string().regex(/^i\d{1,3}$/) }),
+  z.object({ action: z.literal('remove'), target: BlockTarget, label: z.string().min(1).max(120) }),
+  z.object({ action: z.literal('restore'), target: BlockTarget, label: z.string().min(1).max(120) }),
+]);
+export type BlockItemAction = z.infer<typeof BlockItemAction>;
+
 // The developer pointed at something with the context picker and wants suggested questions about it.
 export const QuestionSuggestionRequest = z.object({ context: z.string().trim().min(1).max(600) });
 
@@ -278,6 +296,20 @@ export const ContinueDecision = z.object({
     .max(MAX_OPTIONS)
     .default([])
     .describe('Options the developer asked you to weigh, one entry per requestId'),
+  blockItems: z
+    .array(
+      z
+        .object({
+          requestId: z.string().regex(/^i\d{1,3}$/, 'a requestId from the question result, e.g. "i1"'),
+          item: z.unknown().optional().describe('One entry of the block'),
+          perOption: z.record(z.string(), z.unknown()).optional().describe('Or one entry per option, if the block has tabs'),
+          reason: z.string().trim().min(1).max(200).optional().describe('Or why it cannot be added, for the developer'),
+        })
+        .refine((x) => [x.item, x.perOption, x.reason].filter((v) => v !== undefined).length === 1, { message: 'give exactly one of item, perOption or reason' })
+    )
+    .max(20)
+    .default([])
+    .describe('Metrics or risks the developer asked to add to a block, one entry per requestId'),
   suggestedQuestions: z
     .array(
       z.object({

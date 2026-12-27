@@ -118,6 +118,7 @@ While a decision is open, the agent is in one of three states:
 | `src/setup.ts` | `reasonboard setup`: registers reasonBoard in every agent found and, if you accept a second question, adds the rule |
 | `src/uninstall.ts` | `reasonboard uninstall`: removes the registration and the rules from every agent, after asking |
 | `src/store.ts` | In-memory decisions, threads, outcomes, limits, waiting logic, revisions |
+| `src/items.ts` | Metrics and risks the developer adds or removes: finding their block again when a page is resent, and checking the agent's entries |
 | `src/record.ts` | What the agent is told after a decision: how to record it in the project, what the view showed, and to ask before building |
 | `src/handoff.ts` | Opens the decision, opens the browser, heartbeats, `continueDecision` rules |
 | `src/http.ts` | The local HTTP server: routes, security checks, serving the page |
@@ -132,6 +133,7 @@ While a decision is open, the agent is in one of three states:
 | `ui/decision-bar.js` | The decision bar, the same on every page: the decision record's switch, optional reason, choice, **Submit decision** and **Stop task**; the choice and the reason follow you between tabs |
 | `ui/panel.js` | The discussion panel, the same on every page; keeps your place across pages and tabs |
 | `ui/picker.js` | The panel's context picker: point at the page like the browser inspector, and a line saying where and what lands in the message |
+| `ui/items.js` | Metrics and risks: what the developer adds and removes, put together with the agent's data |
 | `ui/export.js` | Copy or download any section (or block) as a PNG image |
 | `ui/zoom.js` | The size of every diagram: a minimum text size, zoom and pan |
 | `ui/blocks.js` | One renderer per block kind, shared by the decision page's overview and the deep dives |

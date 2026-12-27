@@ -751,6 +751,188 @@ const check = (name, ok, extra = '') => {
   check('an option that comes after the decision -> decided, not added', r.ok && r.outcome.status === 'decided' && r.decision.request.options.length === 2 && r.warnings.some((x) => x.includes('closed')), JSON.stringify(r.error ?? r.warnings));
 }
 
+// 18. Metrics and risks: the developer adds to a block (the agent fills it in), and takes things off it
+{
+  const { MAX_ITEM_REQUESTS, MAX_ADDED_PER_BLOCK } = await import('../dist/store.js');
+  const { ContinueDecision } = await import('../dist/schema.js');
+  const { recordInstructions } = await import('../dist/record.js');
+  const metric = (label, after = 5) => ({ label, unit: 'kB', today: 10, after, better: 'lower' });
+  const risk = (name) => ({ risk: name, likelihood: 'low', impact: 'high' });
+  const [A, B] = parsed.options.map((o) => o.id);
+  const overview = [
+    { title: 'Numbers', blocks: [{ kind: 'text', data: { markdown: 'hi' } }, { kind: 'metrics', title: 'Size', perOption: { [A]: [metric('Bundle')], [B]: [metric('Bundle', 3)] } }] },
+    { title: 'Risks', blocks: [{ kind: 'risks', data: [risk('Lock-in')] }] },
+  ];
+  const open = async (opts) => {
+    let ready;
+    const readyP = new Promise((r) => (ready = r));
+    const run = runDecision(DecisionRequest.parse({ ...parsed, overview }), { ...opts, onReady: ready });
+    const info = await readyP;
+    return { run, info, act: (body) => http('POST', `/api/decisions/${info.id}/block-items`, { token: info.token, body }) };
+  };
+  const page = { kind: 'decision' };
+  const metrics = { page, section: 0, block: 1, kind: 'metrics' };
+  const risks = { page, section: 1, block: 0, kind: 'risks' };
+  const add = (target, text) => ({ action: 'add', target, text });
+  const quick = { sliceMs: 30 };
+
+  {
+    const { run, info, act } = await open();
+    const r1 = await act(add(metrics, '  memory use '));
+    check('adding a metric -> 200 with requestId i1', r1.status === 200 && r1.json.requestId === 'i1', JSON.stringify(r1.json));
+    const { outcome: q } = await run;
+    const got = q.newItems?.[0];
+    check('the agent gets it: trimmed, where, its tabs, what is listed', got?.text === 'memory use' && got.at.sectionTitle === 'Numbers' && got.at.title === 'Size' && got.tabs.join() === [A, B].join() && got.has.join() === 'Bundle', JSON.stringify(got));
+    let st = await snap(info);
+    check('the page shows it on its way, no question used', st.blockItems[0].status === 'working' && st.questionsAsked === 0);
+
+    check('the same again, in any case -> 409', (await act(add(metrics, 'MEMORY use'))).status === 409);
+    check('one the block lists -> 409', (await act(add(metrics, 'bundle'))).status === 409);
+    check('empty, or over 120 characters -> 400', (await act(add(metrics, '  '))).status === 400 && (await act(add(metrics, 'x'.repeat(121)))).status === 400);
+    check('a block that is not there any more -> 409', (await act(add({ ...metrics, block: 0 }, 'x'))).status === 409 && (await act(add({ ...metrics, section: 9 }, 'x'))).status === 409);
+    check('a block that takes no items -> 400', (await act(add({ ...metrics, block: 0, kind: 'text' }, 'x'))).status === 400);
+    check('a deep dive that is not there -> 409', (await act(add({ ...metrics, page: { kind: 'dive', optionId: A } }, 'x'))).status === 409);
+    check('no token -> 404', (await http('POST', `/api/decisions/${info.id}/block-items`, { body: add(metrics, 'x') })).status === 404);
+
+    const say = (entry, more = {}) => continueDecision({ decisionId: info.id, blockItems: [{ requestId: 'i1', ...entry }], ...more }, quick);
+    const error = async (name, entry, text) => {
+      const r = await say(entry);
+      check(name, !r.ok && r.error.includes(text), r.error ?? 'accepted');
+    };
+    const none = await continueDecision({ decisionId: info.id });
+    check('continue without it -> error naming it', !none.ok && none.error.includes('item to add i1'), none.error);
+    await error('one item for a block with tabs -> error', { item: metric('Memory') }, 'perOption');
+    await error('a metric for some options only -> error', { perOption: { [A]: metric('Memory') } }, `missing ${B}`);
+    await error('an unknown tab -> error', { perOption: { [A]: metric('Memory'), [B]: metric('Memory'), nope: metric('Memory') } }, '"nope"');
+    await error('data of the wrong shape -> error with the format', { perOption: { [A]: metric('Memory'), [B]: { label: 'Memory' } } }, 'One entry of');
+    const unknown = await continueDecision({ decisionId: info.id, blockItems: [{ requestId: 'i9', reason: 'x' }] });
+    check('unknown requestId -> error', !unknown.ok && unknown.error.includes('i9'));
+    st = await snap(info);
+    check('none of those changed the page', st.blockItems[0].status === 'working' && st.blockItems[0].items === null);
+    const valid = (x) => ContinueDecision.safeParse({ decisionId: info.id, blockItems: [{ requestId: 'i1', ...x }] }).success;
+    check('exactly one of item, perOption and reason', valid({ item: {} }) && valid({ perOption: {} }) && valid({ reason: 'no' }) && !valid({}) && !valid({ item: {}, reason: 'no' }));
+
+    const ok = await say({ perOption: { [A]: metric('Memory'), [B]: metric('Memory', 7) } });
+    st = await snap(info);
+    check('the entry reaches the page, for each option', ok.ok && ok.outcome.status === 'waiting' && st.blockItems[0].status === 'added' && st.blockItems[0].items[B].after === 7);
+    check("the agent's own data stays as it was", st.request.overview[0].blocks[1].perOption[A].length === 1 && st.revisions.length === 0);
+
+    const others = JSON.stringify([st.request, st.dives]);
+    const inBlock = (x) => x.section === 0 && x.block === 1;
+    check('only that block has it', st.blockItems.every(inBlock) && st.request.recommendation.optionId === parsed.recommendation.optionId);
+    // taking things off, and putting them back
+    const off = await act({ action: 'remove', target: metrics, label: 'Bundle' });
+    st = await snap(info);
+    check('removing keeps the data and notes the name', off.status === 200 && st.removedItems[0].label === 'Bundle' && st.request.overview[0].blocks[1].perOption[A].length === 1);
+    check('removing touches only that block', st.removedItems.every(inBlock) && JSON.stringify([st.request, st.dives]) === others);
+    check('removing it twice is harmless', (await act({ action: 'remove', target: metrics, label: 'Bundle' })).status === 200 && (await snap(info)).removedItems.length === 1);
+    check('removing what is not there -> 409', (await act({ action: 'remove', target: metrics, label: 'Ghost' })).status === 409);
+    const back = await act(add(metrics, 'bundle'));
+    check('asking for what was removed puts it back, without the agent', back.json.restored === true && (await snap(info)).removedItems.length === 0 && (await snap(info)).blockItems.length === 1);
+    await act({ action: 'remove', target: metrics, label: 'Memory' });
+    await act({ action: 'restore', target: metrics, label: 'Memory' });
+    check('restore puts it back', (await snap(info)).removedItems.length === 0);
+
+    // the agent hears of removals with the next thing it is asked, once
+    await act({ action: 'remove', target: metrics, label: 'Memory' });
+    const quiet = await waitDecision(info.id, quick);
+    check('a removal alone does not call the agent', quiet.outcome.status === 'waiting');
+    const w = waitDecision(info.id);
+    await tick();
+    await act(add(risks, 'Abandoned'));
+    const told = (await w).outcome;
+    check('the agent hears of it with the next request', told.removedItems?.join() === 'Memory' && told.newItems[0].tabs === null, JSON.stringify(told));
+    await ask(info, { topic: 'T', text: 'q' });
+
+    // the overview is sent again, with the blocks elsewhere: what was added and removed goes along
+    const moved = [overview[1], { title: 'Numbers', blocks: [overview[0].blocks[1]] }];
+    const r2 = await continueDecision({ decisionId: info.id, revise: { overview: moved }, blockItems: [{ requestId: 'i2', item: risk('Abandoned') }] });
+    st = await snap(info);
+    const at = (x) => `${x.section}.${x.block}`;
+    check('items follow their blocks when the overview is replaced', r2.ok && at(st.blockItems[0]) === '1.0' && at(st.blockItems[1]) === '0.0' && st.blockItems[1].items[''].risk === 'Abandoned' && at(st.removedItems[0]) === '1.0', JSON.stringify(st.blockItems.map(at)));
+    check('told once about the removal', r2.outcome.status === 'question' && r2.outcome.removedItems === undefined);
+    await continueDecision({ decisionId: info.id, answers: [{ threadId: 't1', answer: 'a' }], revise: { overview: [{ title: 'Other', blocks: [{ kind: 'text', data: { markdown: 'x' } }] }] } }, quick);
+    st = await snap(info);
+    check('a block that is gone takes its items with it', st.blockItems.length === 0 && st.removedItems.length === 0);
+    await submit(info, A);
+    check('nothing more once it is closed -> 409', (await act(add(metrics, 'late'))).status === 409);
+  }
+
+  // 18b. cancelling, reasons, limits
+  {
+    const { run, info, act } = await open();
+    await act(add(risks, 'One'));
+    await run;
+    await act(add(risks, 'Two')); // the agent is busy: queued
+    check('one asked while the agent works is queued', (await snap(info)).blockItems[1].status === 'queued');
+    check('cancelling a queued one drops it', (await act({ action: 'cancel', requestId: 'i2' })).status === 200 && (await snap(info)).blockItems.length === 1);
+    check('cancelling one the agent has hides it', (await act({ action: 'cancel', requestId: 'i1' })).status === 200 && (await snap(info)).blockItems.length === 0);
+    check('cancelling again -> 409', (await act({ action: 'cancel', requestId: 'i1' })).status === 409);
+    const late = await continueDecision({ decisionId: info.id, blockItems: [{ requestId: 'i1', item: risk('One') }] }, quick);
+    check('its late answer is dropped, with a note', late.ok && late.outcome.status === 'waiting' && late.warnings.some((x) => x.includes('cancelled')) && (await snap(info)).blockItems.length === 0);
+
+    const w = waitDecision(info.id);
+    await tick();
+    await act(add(risks, 'Vibes'));
+    await w;
+    const reminder = await waitDecision(info.id);
+    check('waiting without delivering it -> a reminder', reminder.outcome.reminder === true && reminder.outcome.newItems[0].requestId === 'i3');
+    await continueDecision({ decisionId: info.id, blockItems: [{ requestId: 'i3', reason: 'Not a risk.' }] }, quick);
+    const st = await snap(info);
+    check('one turned down says why', st.blockItems[0].status === 'declined' && st.blockItems[0].reason === 'Not a risk.');
+
+    for (let i = 0; i < MAX_ADDED_PER_BLOCK; i++) await act(add(risks, `R${i}`));
+    const over = await act(add(risks, 'one more'));
+    check(`more than ${MAX_ADDED_PER_BLOCK} in a block -> 429`, over.status === 429 && over.json.error.startsWith('item limit'), JSON.stringify(over.json));
+    check('another block still takes some', (await act(add(metrics, 'CPU'))).status === 200);
+    const q = (await waitDecision(info.id)).outcome;
+    await continueDecision({ decisionId: info.id, blockItems: q.newItems.map((x) => ({ requestId: x.requestId, reason: 'no' })) }, quick);
+    let last;
+    for (let i = 0; i < MAX_ITEM_REQUESTS; i++) {
+      last = await act(add(risks, `S${i}`));
+      if (last.status !== 200) break;
+      const { outcome } = await waitDecision(info.id);
+      await continueDecision({ decisionId: info.id, blockItems: outcome.newItems.map((x) => ({ requestId: x.requestId, reason: 'no' })) }, quick);
+    }
+    check(`more than ${MAX_ITEM_REQUESTS} requests in all -> 429`, last.status === 429 && last.json.error.includes('request limit'), JSON.stringify(last.json));
+
+    await act({ action: 'remove', target: risks, label: 'Lock-in' });
+    await submit(info, A);
+    const { outcome, decision } = await waitDecision(info.id);
+    check('the decision record hears what was taken off', recordInstructions(decision, outcome).includes('not relevant: Lock-in'));
+  }
+
+  // 18c. on a deep dive, and deciding while the agent works on one
+  {
+    const { run, info, act } = await open();
+    await http('POST', `/api/decisions/${info.id}/dives`, { token: info.token, body: { optionId: A } });
+    await run;
+    const dive = { page: { kind: 'dive', optionId: A }, section: 0, block: 0, kind: 'risks' };
+    const part = { optionId: A, benefits: ['b'], sections: [{ title: 'Risks', blocks: [{ kind: 'risks', data: [risk('Dive risk')] }] }] };
+    await continueDecision({ decisionId: info.id, deepDives: [{ ...part, more: true }] });
+    check('an unfinished deep dive takes items too', (await act(add(dive, 'Extra'))).status === 200);
+    const next = await continueDecision({ decisionId: info.id, deepDives: [{ optionId: A, sections: [{ title: 'More', blocks: [{ kind: 'text', data: { markdown: 'x' } }] }] }] });
+    check('the agent gets it once the deep dive is whole', next.outcome.newItems?.[0]?.at.page.optionId === A);
+    await continueDecision({ decisionId: info.id, blockItems: [{ requestId: 'i1', item: risk('Extra') }] }, quick);
+    const before = (await snap(info)).dives[0].readyAt;
+    await act({ action: 'remove', target: dive, label: 'Extra' });
+    let st = await snap(info);
+    check('added and removed there, without redrawing the deep dive', st.blockItems[0].page.optionId === A && st.blockItems[0].status === 'added' && st.removedItems[0].label === 'Extra' && st.dives[0].readyAt === before);
+    await act({ action: 'restore', target: dive, label: 'Extra' });
+    await continueDecision({ decisionId: info.id, deepDives: [{ ...part, sections: [{ title: 'Intro', blocks: [{ kind: 'text', data: { markdown: 'x' } }] }, ...part.sections] }] }, quick);
+    st = await snap(info);
+    check('items follow their block when the deep dive is replaced', st.blockItems[0].section === 1, JSON.stringify(st.blockItems));
+
+    const w = waitDecision(info.id);
+    await tick();
+    await act(add(risks, 'Too late'));
+    await w;
+    await submit(info, A);
+    const r = await continueDecision({ decisionId: info.id, blockItems: [{ requestId: 'i2', item: risk('Too late') }] });
+    check('an item that comes after the decision -> decided, no error', r.ok && r.outcome.status === 'decided', r.error);
+  }
+}
+
 await stopServer();
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

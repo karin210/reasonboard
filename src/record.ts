@@ -1,4 +1,4 @@
-import type { Outcome, PendingDecision } from './store.js';
+import { removedLabels, type Outcome, type PendingDecision } from './store.js';
 
 // What the agent is told once the developer has chosen: write the decision down in the project (an ADR).
 // reasonBoard writes no files itself. The agent does, because only it can follow the project's conventions.
@@ -35,6 +35,7 @@ function shownInView(d: PendingDecision, optionId: string): string {
     `Cons: ${chosen.cons.join('; ')}`,
     `Effort ${chosen.effort}, risk ${chosen.risk}, reversibility ${chosen.reversibility}`,
     scores.length ? `Main criteria, most important first:\n${scores.join('\n')}` : '',
+    removedLabels(d).length ? `Taken off the page by the developer, as not relevant: ${removedLabels(d).join('; ')}` : '',
     recommended ? `You recommended: ${recommended.name}` : '',
   ]
     .filter(Boolean)

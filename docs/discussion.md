@@ -218,6 +218,7 @@ Any message the developer sent that hasn't been answered yet can be cancelled:
 | Answer length | 6000 characters |
 | Options after revisions | 6 |
 | Options you ask to weigh from the page | 12 per decision, the ones turned down included |
+| Metrics and risks you ask to add | 6 per block, 20 per decision |
 
 ## While the developer decides
 

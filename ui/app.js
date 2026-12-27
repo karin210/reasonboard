@@ -1,7 +1,7 @@
 // reasonBoard decision view.
 import { $, h, s, api, pageUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, weightDots, scoreChip, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
 import { tr, serverText } from './i18n.js';
-import { renderBlock } from './blocks.js';
+import { drawBlock, focusedForm, itemsPending, setupItems, updateItems } from './items.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
 import { enableExport } from './export.js';
@@ -68,6 +68,7 @@ async function boot() {
     renderTopologyTabs();
   });
   wireOptionForm();
+  setupItems({ refresh });
   topoZoom = zoomable($('topo'));
   $('topo-zoom').append(topoZoom.controls);
   bar = createDecisionBar({
@@ -122,7 +123,9 @@ function applySnapshot(data) {
     req: data.request,
   });
   if (first) renderIntro();
+  const typing = focusedForm();
   if (requestChanged) renderDecision();
+  updateItems(data, typing);
   const answered = state.optionRequests.filter((x) => (x.optionId || x.reason) && wasAsked.has(x.requestId));
   if (answered.length) state.optionError = null; // it may have been about one of these ("already being weighed")
   renderOptionRequests();
@@ -497,7 +500,7 @@ function overviewSection(sec, i, builtin, placed) {
   }
   const items = sec.blocks
     .map((b, j) => {
-      const body = b.perOption ? perOptionBlock(b, `${i}.${j}`) : renderBlock(b, b.data);
+      const body = b.perOption ? perOptionBlock(b, i, j) : drawBlock(b, b.data, { section: i, block: j });
       return body ? h('div', { class: `dblock k-${b.kind}` }, b.title ? h('h3', { class: 'dblock-h' }, b.title) : null, body) : null;
     })
     .filter(Boolean);
@@ -514,7 +517,8 @@ function overviewSection(sec, i, builtin, placed) {
 }
 
 // One block per option (and maybe "today"), as tabs. Follows the selected option.
-function perOptionBlock(b, key) {
+function perOptionBlock(b, section, block) {
+  const key = `${section}.${block}`;
   const names = new Map(state.req.options.map((o) => [o.id, o.name]));
   const keys = ['today', ...state.req.options.map((o) => o.id)].filter((k) => b.perOption[k] !== undefined);
   if (!keys.length) return null;
@@ -533,7 +537,7 @@ function perOptionBlock(b, key) {
         )
       )
     );
-    wrap.replaceChildren(tabs, h('div', { class: 'tab-body', role: 'tabpanel' }, renderBlock(b, b.perOption[sel])));
+    wrap.replaceChildren(tabs, h('div', { class: 'tab-body', role: 'tabpanel' }, drawBlock(b, b.perOption[sel], { section, block, tab: sel })));
   };
   const remembered = state.overviewTabs.get(key);
   draw(keys.includes(remembered) ? remembered : keys.includes(state.selected) ? state.selected : keys.find((k) => k !== 'today') ?? keys[0]);
@@ -596,7 +600,7 @@ function showView(key) {
 // ---------- status pill & polling ----------
 function renderStatus() {
   if (state.closed) return; // close() shows the final state
-  const researching = !state.agentWaiting && (state.threads.some((t) => t.state !== 'answered') || state.dives.some((x) => x.status !== 'ready') || openOptionRequests().length > 0);
+  const researching = !state.agentWaiting && (state.threads.some((t) => t.state !== 'answered') || state.dives.some((x) => x.status !== 'ready') || openOptionRequests().length > 0 || itemsPending());
   const slow = state.agentSilent ? 'slow' : null;
   if (state.agentAway) showAway(state.agentSilent);
   else if (researching) showConnection('busy', tr('conn.answering'), '', slow);

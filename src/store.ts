@@ -1,7 +1,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { BLOCKS, MAX_DIVE_BLOCKS, MAX_DIVE_SECTIONS, parseBlockData, validateDive, type BlockKind, type DeepDive, type DeepDiveInput } from './blocks.js';
 import { DEFAULT_ROOT } from './files.js';
-import { DecisionRequest, expandTopology, MAX_OPTIONS, type ContinueDecision, type DeveloperMessage, type MessagePage, type MessageReference, type WithdrawMessage } from './schema.js';
+import { blockAt, follow, labelOf, labelsIn, parseItems, placeOf, sameText, type Place, type Sections } from './items.js';
+import { DecisionRequest, expandTopology, MAX_OPTIONS, type BlockItemAction, type BlockTarget, type ContinueDecision, type DeveloperMessage, type MessagePage, type MessageReference, type WithdrawMessage } from './schema.js';
 
 // In-memory store of open decisions and their discussion threads.
 //
@@ -20,6 +21,8 @@ const SETTLED_GRACE_MS = 10 * 60 * 1000; // keep a settled decision so open tabs
 export const MAX_QUESTIONS = 12; // guardrail: developer messages per decision
 export const MAX_TOPICS = 8; // guardrail: topics (panel tabs) per decision
 export const MAX_SUGGESTION_REQUESTS = 20; // guardrail: context picks the agent writes questions for
+export const MAX_ITEM_REQUESTS = 20; // guardrail: metrics and risks the developer asks to add, in all blocks
+export const MAX_ADDED_PER_BLOCK = 6; // more than this and the block no longer reads at a glance
 export const MAX_OPTION_REQUESTS = 12; // guardrail: options the developer asks to weigh, the ones turned down included
 
 // Where the developer gave the outcome: a click in the view, or an answer in the agent's chat
@@ -59,7 +62,15 @@ export interface OptionAsk {
   requestId: string;
   name: string; // as the developer typed it
 }
-export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; reminder: boolean };
+// The developer wants something added to a block: the agent sends its data, or says why it can't.
+export interface ItemAsk {
+  requestId: string;
+  text: string; // as the developer typed it
+  at: Place;
+  tabs: string[] | null; // the block has a tab per option: these
+  has: string[]; // what the block lists already
+}
+export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; removedItems?: string[]; reminder: boolean };
 export type WaitResult = Outcome | QuestionResult | Released;
 
 export interface Message {
@@ -103,6 +114,15 @@ export interface OptionRequest {
   optionId?: string; // the option the agent added for it
   reason?: string; // or why it can't be one
 }
+export interface ItemRequest {
+  id: string; // "i1", "i2"...
+  at: Place;
+  text: string;
+  delivered: boolean; // has the agent received it?
+  items?: Record<string, unknown>; // the agent's data, by tab ("" when the block has none)
+  reason?: string; // or why there is none
+  withdrawn?: boolean; // the developer cancelled it after the agent received it
+}
 export interface Revision {
   at: number;
   round: number;
@@ -128,6 +148,10 @@ export interface PendingDecision {
   suggestionRequests: SuggestionRequest[];
   suggestionSeq: number;
   optionRequests: OptionRequest[];
+  itemRequests: ItemRequest[];
+  itemSeq: number;
+  removedItems: { at: Place; label: string }[]; // taken off a block by the developer (they can put them back)
+  removedTold: string; // what the agent was last told about those
   catalogSent?: boolean; // the block catalog went out with an earlier deep-dive request
   rounds: number; // question deliveries to the agent
   questionsAsked: number;
@@ -169,6 +193,10 @@ export function createPending(request: DecisionRequest, ttlMs = IDLE_TTL_MS, pro
     suggestionRequests: [],
     suggestionSeq: 0,
     optionRequests: [],
+    itemRequests: [],
+    itemSeq: 0,
+    removedItems: [],
+    removedTold: '[]',
     rounds: 0,
     questionsAsked: 0,
     threadSeq: 0,
@@ -295,10 +323,7 @@ export function addDeveloperMessage(
   t.messages.push(msg);
   d.questionsAsked++;
   touch(d);
-  if (d.waiter) {
-    const q = deliverQueued(d);
-    if (q) d.waiter(q);
-  }
+  wake(d);
   return { threadId: t.id, messageId: msg.id };
 }
 
@@ -348,10 +373,7 @@ export function addDiveRequest(d: PendingDecision, optionId: string): { created:
   if (d.dives.some((x) => x.optionId === optionId)) return { created: false };
   d.dives.push({ optionId, requestedAt: Date.now(), delivered: false });
   touch(d);
-  if (d.waiter) {
-    const q = deliverQueued(d);
-    if (q) d.waiter(q);
-  }
+  wake(d);
   return { created: true };
 }
 
@@ -368,10 +390,7 @@ export function addSuggestionRequest(d: PendingDecision, context: string): { req
   d.suggestionRequests.push(r);
   if (d.suggestionRequests.length > 8) d.suggestionRequests.splice(0, d.suggestionRequests.length - 8);
   touch(d);
-  if (d.waiter) {
-    const q = deliverQueued(d);
-    if (q) d.waiter(q);
-  }
+  wake(d);
   return { requestId: r.id };
 }
 
@@ -389,10 +408,7 @@ export function addOptionRequest(d: PendingDecision, name: string): { requestId:
   const r: OptionRequest = { id: `o${d.optionRequests.length + 1}`, name, at: Date.now(), delivered: false };
   d.optionRequests.push(r);
   touch(d);
-  if (d.waiter) {
-    const q = deliverQueued(d);
-    if (q) d.waiter(q);
-  }
+  wake(d);
   return { requestId: r.id };
 }
 
@@ -400,6 +416,82 @@ export function addOptionRequest(d: PendingDecision, name: string): { requestId:
 export function pendingOptions(d: PendingDecision): OptionAsk[] {
   return d.optionRequests.filter((x) => x.delivered && isOpen(x)).map((x) => ({ requestId: x.id, name: x.name }));
 }
+
+/** Something new for the agent: if it is waiting, its call returns with it. */
+function wake(d: PendingDecision): void {
+  if (!d.waiter) return;
+  const q = deliverQueued(d);
+  if (q) d.waiter(q);
+}
+
+// ---------- items of a block (src/items.ts) ----------
+
+const pageSections = (d: PendingDecision, page: MessagePage): Sections =>
+  (page.kind === 'decision' ? d.request.overview : d.dives.find((x) => x.optionId === page.optionId)?.data?.sections) ?? [];
+const samePage = (a: MessagePage, b: MessagePage) => (a.kind === 'dive' ? a.optionId : '') === (b.kind === 'dive' ? b.optionId : '');
+const sameBlock = (a: BlockTarget, b: BlockTarget) => samePage(a.page, b.page) && a.section === b.section && a.block === b.block;
+const itemOpen = (x: ItemRequest) => !x.items && !x.reason && !x.withdrawn;
+const addedLabels = (x: ItemRequest) => Object.values(x.items ?? {}).map((item) => labelOf(x.at.kind, item));
+
+/** The developer adds to a block (the agent fills it in), cancels that, or takes an item off and puts it back. */
+export function changeBlockItems(d: PendingDecision, a: BlockItemAction): { requestId?: string; restored?: boolean } | { error: string; status: number } {
+  if (d.outcome) return { error: 'decision already closed', status: 409 };
+  if (a.action === 'cancel') {
+    const r = d.itemRequests.find((x) => x.id === a.requestId);
+    if (!r || !itemOpen(r)) return { error: 'nothing left to cancel', status: 409 };
+    if (r.delivered) r.withdrawn = true;
+    else d.itemRequests = d.itemRequests.filter((x) => x !== r);
+    touch(d);
+    return {};
+  }
+  const at = placeOf(pageSections(d, a.target.page), a.target);
+  if (!at) return { error: 'this block changed', status: 409 };
+  const here = d.itemRequests.filter((x) => sameBlock(x.at, at));
+  const labels = [...labelsIn(blockAt(pageSections(d, at.page), at)!), ...here.flatMap(addedLabels)];
+  const wanted = a.action === 'add' ? a.text : a.label;
+  const removed = d.removedItems.find((x) => sameBlock(x.at, at) && sameText(x.label, wanted));
+  const listed = labels.find((l) => sameText(l, wanted));
+
+  if (a.action === 'remove') {
+    if (!listed) return { error: 'not in this block', status: 409 };
+    if (removed) return {};
+    d.removedItems.push({ at, label: listed });
+    touch(d);
+    return {};
+  }
+  // Asking for something they had taken off just puts it back: its data is there.
+  if (removed) {
+    d.removedItems = d.removedItems.filter((x) => x !== removed);
+    touch(d);
+    return { restored: true };
+  }
+  if (a.action === 'restore') return {};
+  if (listed) return { error: 'already in this block', status: 409 };
+  const open = here.filter(itemOpen);
+  if (open.some((x) => sameText(x.text, wanted))) return { error: 'already asked for', status: 409 };
+  const kept = here.filter((x) => x.items && addedLabels(x).some((l) => !d.removedItems.some((r) => sameBlock(r.at, at) && sameText(r.label, l))));
+  if (open.length + kept.length >= MAX_ADDED_PER_BLOCK) return { error: `item limit reached (${MAX_ADDED_PER_BLOCK})`, status: 429 };
+  if (d.itemRequests.length >= MAX_ITEM_REQUESTS) return { error: `item request limit reached (${MAX_ITEM_REQUESTS})`, status: 429 };
+  const r: ItemRequest = { id: `i${++d.itemSeq}`, at, text: wanted, delivered: false };
+  d.itemRequests.push(r);
+  touch(d);
+  wake(d);
+  return { requestId: r.id };
+}
+
+function itemAsk(d: PendingDecision, x: ItemRequest): ItemAsk {
+  const b = blockAt(pageSections(d, x.at.page), x.at)!;
+  const added = d.itemRequests.filter((y) => sameBlock(y.at, x.at)).flatMap(addedLabels);
+  return { requestId: x.id, text: x.text, at: x.at, tabs: b.perOption ? Object.keys(b.perOption) : null, has: [...new Set([...labelsIn(b), ...added])] };
+}
+
+/** Items the agent received but has not answered yet. */
+export function pendingItems(d: PendingDecision): ItemAsk[] {
+  return d.itemRequests.filter((x) => x.delivered && itemOpen(x)).map((x) => itemAsk(d, x));
+}
+
+/** What the developer took off the blocks: a sign of what does not weigh on this choice for them. */
+export const removedLabels = (d: PendingDecision): string[] => [...new Set(d.removedItems.map((x) => x.label))];
 
 /** Suggestion requests the agent received but has not answered yet. */
 export function pendingSuggestions(d: PendingDecision): SuggestionAsk[] {
@@ -436,10 +528,17 @@ function deliverQueued(d: PendingDecision): QuestionResult | null {
   const freshOptions = d.optionRequests.filter((x) => !x.delivered);
   freshOptions.forEach((x) => (x.delivered = true));
   const newOptions = freshOptions.map((x) => ({ requestId: x.id, name: x.name }));
-  if (!questions.length && !dives.length && !suggestions.length && !newOptions.length) return null;
+  if (!questions.length && !dives.length && !suggestions.length && !newOptions.length && !d.itemRequests.some((x) => !x.delivered)) return null;
+  const freshItems = d.itemRequests.filter((x) => !x.delivered);
+  freshItems.forEach((x) => (x.delivered = true));
+  const newItems = freshItems.map((x) => itemAsk(d, x));
+  // Taking something off is no reason to call the agent: it hears of it along with the next thing it is asked.
+  const removedItems = removedLabels(d);
+  const news = JSON.stringify(removedItems) !== d.removedTold;
+  d.removedTold = JSON.stringify(removedItems);
   d.rounds++;
   touch(d);
-  return { status: 'question', questions, dives, suggestions, newOptions, reminder: false };
+  return { status: 'question', questions, dives, suggestions, newOptions, newItems, ...(news ? { removedItems } : {}), reminder: false };
 }
 
 /** Questions the agent received but has not answered yet (cancelled ones excluded). */
@@ -589,7 +688,8 @@ export function applyAgentReply(
   revise: ContinueDecision['revise'],
   deepDives: DeepDiveInput[] = [],
   suggested: ContinueDecision['suggestedQuestions'] = [],
-  weighed: ContinueDecision['weighedOptions'] = []
+  weighed: ContinueDecision['weighedOptions'] = [],
+  blockItems: ContinueDecision['blockItems'] = []
 ): { ok: true; warnings: string[] } | { ok: false; error: string } {
   const warnings: string[] = [];
   const suggestionsIn: { r: SuggestionRequest; questions: string[] }[] = [];
@@ -678,6 +778,7 @@ export function applyAgentReply(
         `invalid deep dive: ${diveErrors.slice(0, 12).join('; ')}\n` +
         [...failedKinds].map((k) => `Format of ${k}: ${BLOCKS[k].spec}`).join('\n'),
     };
+  const newSections = new Map<string, Sections>(); // the deep dives as they will be
   // A part continues the page the agent already started (more: true earlier), and `add` extends a page
   // already shown; the limits hold for the whole page.
   for (const dd of dives) {
@@ -686,6 +787,7 @@ export function applyAgentReply(
     const started = existing && (existing.partial || dd.add) ? existing.data : undefined;
     if (!started && !dd.benefits.length) return { ok: false, error: `deepDives "${dd.optionId}": benefits are required in the first part` };
     const sections = [...(started?.sections ?? []), ...dd.sections];
+    newSections.set(dd.optionId, sections);
     const blocks = sections.flatMap((s) => s.blocks);
     if (sections.length > MAX_DIVE_SECTIONS)
       return { ok: false, error: `deepDives "${dd.optionId}": at most ${MAX_DIVE_SECTIONS} sections in the whole page (${sections.length} with the earlier parts)` };
@@ -694,10 +796,48 @@ export function applyAgentReply(
     if (blocks.filter((b) => b.kind === 'files').length > 1) return { ok: false, error: `deepDives "${dd.optionId}": at most one "files" block in the whole page` };
   }
 
+  // What the developer added or removed stays with its block, also when this reply replaces the page it is on.
+  const sectionsAfter = (page: MessagePage): Sections =>
+    (page.kind === 'decision' ? (next ?? d.request).overview : newSections.get(page.optionId)) ?? pageSections(d, page);
+  const itemsIn: { r: ItemRequest; items?: Record<string, unknown>; reason?: string }[] = [];
+  for (const x of d.outcome ? [] : blockItems) {
+    const r = d.itemRequests.find((y) => y.id === x.requestId);
+    if (!r) {
+      if (Number(x.requestId.slice(1)) > d.itemSeq) return { ok: false, error: `blockItems: unknown requestId "${x.requestId}"` };
+      warnings.push(`The block that ${x.requestId} was for is no longer on the page, so it was not added.`);
+      continue;
+    }
+    if (r.withdrawn) {
+      warnings.push(`The developer cancelled ${x.requestId}, so it was not added. Do not bring it up.`);
+      continue;
+    }
+    if (!itemOpen(r)) continue; // answered already
+    const place = follow(sectionsAfter(r.at.page), r.at);
+    if (!place) {
+      warnings.push(`The block that ${x.requestId} was for is no longer on the page, so it was not added.`);
+      continue;
+    }
+    if (x.reason) {
+      itemsIn.push({ r, reason: x.reason });
+      continue;
+    }
+    const parsed = parseItems(blockAt(sectionsAfter(r.at.page), place)!, r.at.kind, x);
+    if ('error' in parsed) return { ok: false, error: parsed.error };
+    itemsIn.push({ r, items: parsed.items });
+  }
+  const followed = <T extends { at: Place }>(list: T[]): T[] =>
+    list.flatMap((x) => {
+      const at = follow(sectionsAfter(x.at.page), x.at);
+      return at ? [{ ...x, at }] : [];
+    });
+
   // commit
   const now = Date.now();
   for (const { r, questions } of suggestionsIn) r.questions = questions;
   for (const { r, optionId, reason } of weighedIn) Object.assign(r, { delivered: true, optionId, reason });
+  for (const { r, items, reason } of itemsIn) Object.assign(r, { delivered: true, items, reason });
+  d.itemRequests = followed(d.itemRequests);
+  d.removedItems = followed(d.removedItems).filter((x) => !itemsIn.some(({ r }) => sameBlock(r.at, x.at) && addedLabels(r).some((l) => sameText(l, x.label))));
   for (const { more, add, ...dd } of dives) {
     const existing = d.dives.find((x) => x.optionId === dd.optionId);
     const started = existing?.partial || add ? existing?.data : undefined;
@@ -760,6 +900,20 @@ export function snapshot(d: PendingDecision) {
       optionId: x.optionId ?? null,
       reason: x.reason ?? null,
     })),
+    // what the developer added to the blocks and took off them: the page puts it together with the agent's data
+    blockItems: d.itemRequests
+      .filter((x) => !x.withdrawn)
+      .map((x) => ({
+        requestId: x.id,
+        page: x.at.page,
+        section: x.at.section,
+        block: x.at.block,
+        text: x.text,
+        status: x.items ? 'added' : x.reason ? 'declined' : x.delivered ? 'working' : 'queued',
+        items: x.items ?? null,
+        reason: x.reason ?? null,
+      })),
+    removedItems: d.removedItems.map(({ at, label }) => ({ page: at.page, section: at.section, block: at.block, label })),
     dives: d.dives.map((x) => ({
       optionId: x.optionId,
       status: x.data ? (x.partial ? 'partial' : 'ready') : x.delivered ? 'preparing' : 'queued',

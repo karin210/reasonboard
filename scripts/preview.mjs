@@ -83,8 +83,10 @@ for (;;) {
   for (const x of outcome.dives) console.log(`[deep dive] ${x.name}`);
   for (const x of outcome.suggestions ?? []) console.log(`[suggest ${x.requestId}] ${x.context}`);
   for (const x of outcome.newOptions) console.log(`[weigh ${x.requestId}] ${x.name}`);
+  for (const x of outcome.newItems) console.log(`[add ${x.requestId}] ${x.at.kind}: ${x.text}`);
+  if (outcome.removedItems) console.log(`[removed] ${outcome.removedItems.join(', ') || '(nothing any more)'}`);
   // suggestions alone come back quickly (a real agent writes them without research)
-  const onlySuggestions = !outcome.questions.length && !outcome.dives.length && !outcome.newOptions.length;
+  const onlySuggestions = !outcome.questions.length && !outcome.dives.length && !outcome.newOptions.length && !outcome.newItems.length;
   await new Promise((r) => setTimeout(r, onlySuggestions ? 1200 : 2500));
   const answers = outcome.questions.map((q) => {
     const asked = q.text.replace(/^Reference: #\d+\s*$/gm, '').trim() || q.text; // without the picker's "Reference: #N" lines
@@ -136,8 +138,9 @@ for (;;) {
   );
   const weighed = outcome.newOptions.filter((x) => weighedOptions.some((w) => w.requestId === x.requestId && w.optionId)).map((x) => simulatedOption(decision, x));
   if (weighed.length) revise = { ...revise, addOptions: [...(revise?.addOptions ?? []), ...weighed] };
+  const blockItems = outcome.newItems.map(simulatedItem);
   const suggestedQuestions = (outcome.suggestions ?? []).map((x) => simulatedSuggestions(x));
-  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions }) }, { signal: ac.signal });
+  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems }) }, { signal: ac.signal });
   if (!r.ok) {
     console.error('continue failed:', r.error);
     process.exit(1);
@@ -169,6 +172,19 @@ function translator(lang) {
   const walk = (x) =>
     typeof x === 'string' ? x.split('\n').map(line).join('\n') : Array.isArray(x) ? x.map(walk) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, walk(v)])) : x;
   return walk;
+}
+
+// A metric or a risk the developer added, with made-up data. "none" in it shows one being turned down; a risk with
+// "only" in it goes to the first option alone.
+function simulatedItem({ requestId, text, at, tabs }) {
+  if (/\bnone\b/i.test(text)) return { requestId, reason: 'There is nothing to base it on (simulated).' };
+  const entry = (i) =>
+    at.kind === 'metrics'
+      ? { label: text.slice(0, 40), unit: 'MB', today: 120, after: 90 + 45 * i, better: 'lower', note: 'estimate (simulated)' }
+      : { risk: text.slice(0, 80), likelihood: ['low', 'medium', 'high'][i % 3], impact: 'high', mitigation: 'Simulated: a real agent proposes one' };
+  if (!tabs) return { requestId, item: entry(0) };
+  const keys = tabs.filter((k) => k !== 'today');
+  return { requestId, perOption: Object.fromEntries((/\bonly\b/i.test(text) ? keys.slice(0, 1) : keys).map((k, i) => [k, entry(i)])) };
 }
 
 // The option the developer typed, with made-up data. A real agent researches it and judges it like the others.

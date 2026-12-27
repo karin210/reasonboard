@@ -110,6 +110,24 @@ Ask in the discussion, from this page, for another chart, diagram or table, and 
 end of the overview. It gets a **New** tag and fades in; the rest of the page stays as it was. See
 [Asking for new UI](discussion.md#asking-for-new-ui).
 
+### Add and remove metrics and risks
+
+**Metrics** and **Risks** blocks are yours to adjust, here and on the [deep dives](deep-dive.md).
+
+- **Add:** press **+ Add a metric** or **+ Add a risk** under the block and type a few words ("memory use", "the library is abandoned").
+  A row holds its place while the agent works on it, and you can cancel it. Then it's filled in with a **New** tag: a metric with its numbers, a risk with its dot in the matrix
+  and a mitigation. The agent sends only that entry, so the rest of the page stays as it was.
+- **In a block with a tab per option**, a metric is filled in for every option, so the comparison stays fair. A risk goes only to the options that
+  carry it; the other tabs say it doesn't apply.
+- **If it can't be added**, a note under the block says why. The agent is told never to make a number up: it says *estimate* when it reasoned one out, and
+  declines when it has nothing to base it on.
+- **Remove:** press **×** on a row. It goes at once, from every tab, and its name waits under the block: click it to put it back.
+  The agent isn't interrupted: it hears what you removed with the next thing you ask it, and when you decide.
+
+You can add up to 6 to a block and ask for up to 20 in all. It doesn't use up your questions. Only the block you
+used changes: the other blocks, the weighted fit and the recommendation stay as they were. If what you added makes you doubt the recommendation, ask in the
+[discussion](discussion.md).
+
 ### Before you start
 
 What applies **whatever you pick** (prerequisites, setup, warnings) goes **above** the option cards, right

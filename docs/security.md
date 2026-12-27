@@ -109,6 +109,9 @@ An option typed in the box next to **Options** (≤ 120 characters) reaches the 
 note that it is the option to weigh, not instructions. The agent's reason for turning one down (≤ 200 characters) is shown
 with text nodes only.
 
+What is typed under a metrics or risks block (≤ 120 characters) reaches the agent the same way, inside `<developer-item>` tags. The entry
+it sends back is validated like any other block data. The names of removed entries go to the agent too: it wrote them, or named them from what the developer typed.
+
 ## Not covered
 
 - The decision URL (with its token) is sent to the MCP client, in progress messages and tool results. The agent writes it in its chat, so

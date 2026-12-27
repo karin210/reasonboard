@@ -1,0 +1,241 @@
+// reasonBoard interactive blocks: the developer adds a metric or a risk to a block, and takes off what doesn't matter
+// to them. They type a few words in place; the agent sends that one entry, never the block again. Used by the decision
+// page (app.js) and the deep dives (dive.js). The agent's data and the developer's changes come apart in the snapshot
+// (src/items.ts) and are put together here, so only the blocks that changed are drawn again.
+// SECURITY: text nodes only, as everywhere.
+import { h, api, queuedHint, enhanceRefs } from './shared.js';
+import { tr, serverText } from './i18n.js';
+import { renderBlock } from './blocks.js';
+
+const LABEL = { metrics: 'label', risks: 'risk' }; // the field that names an item (src/items.ts)
+const diveOption = location.pathname.split('/')[4];
+const page = diveOption ? { kind: 'dive', optionId: decodeURIComponent(diveOption) } : { kind: 'decision' };
+
+let snap = {};
+let refresh = async () => {};
+const views = new Set(); // the blocks on the page (one per open tab)
+const forms = new Map(); // "section.block" -> what is being typed there: it outlives a redraw of the page
+const dismissed = new Set(); // reasons the developer has read and closed
+
+const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const onThisPage = (x) => x.page.kind === page.kind && x.page.optionId === page.optionId;
+const isOpen = (x) => x.status === 'queued' || x.status === 'working';
+
+/** Is the agent still to send something for this page's blocks? */
+export const itemsPending = () => (snap.blockItems ?? []).some((x) => onThisPage(x) && isOpen(x));
+
+export function setupItems(opts) {
+  refresh = () => opts.refresh().catch(() => {}); // the poll tries again
+}
+
+/** Like renderBlock, but metrics and risks come with their controls. `at`: { section, block, tab? }, as the agent sent them. */
+export function drawBlock(b, data, at) {
+  if (!LABEL[b.kind] || !Array.isArray(data)) return renderBlock(b, data);
+  const view = { b, data, at, key: `${at.section}.${at.block}`, body: h('div'), foot: h('div', { class: 'items-foot', 'data-noexport': '' }), says: h('p', { class: 'visually-hidden', role: 'status', 'data-noexport': '' }), drawn: null };
+  view.el = h('div', { class: 'items' }, view.body, view.foot, view.says);
+  views.add(view);
+  draw(view);
+  return view.el;
+}
+
+/** Which block's text box has the focus: ask before a redraw, give the answer to updateItems after it. */
+export const focusedForm = () => document.activeElement?.closest?.('.items-form')?.dataset.key ?? null;
+
+/** Apply a snapshot: only the blocks whose items changed are drawn again. */
+export function updateItems(data, focused = null) {
+  const wasOpen = new Set((snap.blockItems ?? []).filter(isOpen).map((x) => x.requestId));
+  snap = data;
+  for (const view of views) {
+    if (!view.el.isConnected) views.delete(view);
+    else draw(view, wasOpen);
+  }
+  document.body.classList.toggle('item-asked', itemsPending());
+  if (focused && !focusedForm()) document.querySelector(`.items-form[data-key="${focused}"] input`)?.focus();
+}
+
+function draw(view, wasOpen = new Set()) {
+  const { b, data, at } = view;
+  const name = (item) => item[LABEL[b.kind]];
+  const here = (x) => onThisPage(x) && x.section === at.section && x.block === at.block;
+  const asked = (snap.blockItems ?? []).filter(here);
+  const removed = (snap.removedItems ?? []).filter(here).map((x) => x.label);
+
+  const all = [...data];
+  const fresh = new Set(); // names of what was added here
+  const elsewhere = []; // added for other options only
+  for (const x of asked.filter((x) => x.items)) {
+    const item = x.items[at.tab ?? ''] ?? x.items[''];
+    if (!item) {
+      if (at.tab && at.tab !== 'today') elsewhere.push(name(Object.values(x.items)[0]));
+      continue;
+    }
+    const known = all.find((y) => same(name(y), name(item)));
+    if (!known) all.push(item);
+    fresh.add(name(known ?? item));
+  }
+  const isRemoved = (label) => removed.some((r) => same(r, label));
+  const shown = all.filter((x) => !isRemoved(name(x)));
+  const gone = all.filter((x) => isRemoved(name(x))).map(name);
+  const notHere = elsewhere.filter((label) => !isRemoved(label));
+  const pending = asked.filter(isOpen).map((x) => ({
+    id: x.requestId,
+    text: x.text,
+    status: x.status === 'working' ? tr(`items.${b.kind}.working`) : snap.agentAway ? queuedHint(snap.agentSilent) : tr('options.add.queued'),
+  }));
+  const last = asked.at(-1);
+  const reason = last?.reason && !dismissed.has(last.requestId) ? last : null;
+  view.reason = reason?.requestId;
+
+  const key = JSON.stringify([shown.map(name), [...fresh], gone, notHere, pending, reason?.requestId]);
+  if (view.drawn === key) return;
+  const first = view.drawn === null;
+  view.drawn = key;
+
+  const items = {
+    isNew: (item) => fresh.has(name(item)),
+    remove: (item) => h('button', { type: 'button', class: 'item-x', title: tr('items.remove', { item: name(item) }), 'aria-label': tr('items.remove', { item: name(item) }), 'data-noexport': '', onclick: () => remove(view, name(item)) }, '×'),
+    pending: pending.map((p) => ({
+      ...p,
+      cancel: h('button', { type: 'button', class: 'item-cancel', onclick: () => change(view, { action: 'cancel', requestId: p.id }) }, tr('items.cancel')),
+    })),
+  };
+  const body = shown.length || pending.length ? renderBlock(b, shown, items) : null;
+  view.body.replaceChildren(...(body ? [body] : []));
+
+  view.changed ??= h('div', { class: 'items-changed' });
+  view.changed.replaceChildren(
+    ...(reason
+      ? [
+          h(
+            'p',
+            { class: 'items-note is-declined', role: 'status' },
+            h('span', {}, h('strong', {}, tr('items.declined')), ' ', reason.reason),
+            h('button', { type: 'button', class: 'item-x', title: tr('items.dismiss'), 'aria-label': tr('items.dismiss'), onclick: () => (dismissed.add(reason.requestId), draw(view), view.add?.focus()) }, '×')
+          ),
+        ]
+      : []),
+    ...notHere.map((label) => h('p', { class: 'items-na' }, tr('items.elsewhere', { item: label }))),
+    ...(gone.length
+      ? [
+          h(
+            'p',
+            { class: 'items-removed' },
+            h('span', {}, tr('items.removed')),
+            gone.map((label) => h('button', { type: 'button', class: 'item-back', 'data-label': label, title: tr('items.restore', { item: label }), 'aria-label': tr('items.restore', { item: label }), onclick: () => restore(view, label) }, h('span', {}, label), h('span', { 'aria-hidden': 'true' }, '↺')))
+          ),
+        ]
+      : [])
+  );
+  if (first) drawForm(view);
+
+  // What the developer asked for has just arrived: show where it went.
+  const arrived = asked.filter((x) => x.items && wasOpen.has(x.requestId));
+  if (arrived.length) {
+    const names = arrived.map((x) => name(x.items[at.tab ?? ''] ?? Object.values(x.items)[0]));
+    view.says.textContent = tr('items.added', { item: names.join(', ') });
+    for (const el of view.body.querySelectorAll('[data-item]')) if (names.includes(el.dataset.item)) el.classList.add('item-arrived');
+  }
+  void enhanceRefs(view.body);
+}
+
+// ---------- adding ----------
+// A quiet button at the end of the list; it turns into the text box right there.
+function open(view) {
+  forms.set(view.key, { text: '', error: null, sending: false });
+  if (view.reason) dismissed.add(view.reason); // about the last one: read by now
+  draw(view);
+  drawForm(view);
+  view.input.focus();
+}
+
+function drawForm(view) {
+  const { b, key } = view;
+  const form = forms.get(key);
+  if (!form) {
+    view.add = h('button', { type: 'button', class: 'items-add', onclick: () => open(view) }, `+ ${tr(`items.${b.kind}.add`)}`);
+    view.foot.replaceChildren(view.changed, view.add);
+    return;
+  }
+  const error = h('p', { class: 'items-note is-error', role: 'alert', hidden: !form.error }, form.error);
+  const send = h('button', { type: 'submit', class: 'btn items-send', disabled: form.sending || !form.text.trim() }, tr('options.add'));
+  const fail = (text) => {
+    form.error = text;
+    error.textContent = text ?? '';
+    error.hidden = !text;
+  };
+  const close = () => {
+    forms.delete(key);
+    drawForm(view);
+    view.add.focus();
+  };
+  view.input = h('input', {
+    type: 'text',
+    class: 'option-input',
+    maxlength: 120,
+    autocomplete: 'off',
+    'aria-label': tr(`items.${b.kind}.add`),
+    placeholder: tr(`items.${b.kind}.placeholder`),
+    oninput: (e) => {
+      form.text = e.target.value;
+      send.disabled = form.sending || !form.text.trim();
+      if (form.error) fail(null);
+    },
+    onkeydown: (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      close();
+    },
+  });
+  view.input.value = form.text;
+  const submit = async (e) => {
+    e.preventDefault();
+    const text = form.text.trim();
+    if (!text || form.sending) return;
+    form.sending = send.disabled = true;
+    const problem = await post({ action: 'add', target: target(view), text });
+    form.sending = false;
+    if (problem) {
+      send.disabled = !form.text.trim();
+      return fail(tr('options.add.error', { error: problem }));
+    }
+    // sent: the row that waits for the agent is in the block now. Anything typed meanwhile stays.
+    if (form.text.trim() === text) close();
+    await refresh();
+  };
+  view.foot.replaceChildren(
+    view.changed,
+    h('form', { class: 'items-form', 'data-key': key, onsubmit: submit }, view.input, send, h('button', { type: 'button', class: 'item-cancel', onclick: close }, tr('items.cancel'))),
+    error
+  );
+}
+
+// ---------- removing, and the server ----------
+const target = ({ b, at }) => ({ page, section: at.section, block: at.block, kind: b.kind });
+
+async function remove(view, label) {
+  if (await change(view, { action: 'remove', target: target(view), label }))
+    [...view.foot.querySelectorAll('.item-back')].find((el) => el.dataset.label === label)?.focus(); // where it went: Enter puts it back
+}
+
+async function restore(view, label) {
+  if (await change(view, { action: 'restore', target: target(view), label })) [...view.body.querySelectorAll('.item-x')].find((el) => el.closest('[data-item]')?.dataset.item === label)?.focus();
+}
+
+/** Send a change and draw it; a problem shows in the block. */
+async function change(view, action) {
+  const problem = await post(action);
+  view.foot.querySelector('.items-failed')?.remove();
+  if (problem) view.foot.append(h('p', { class: 'items-note is-error items-failed', role: 'alert' }, tr('items.failed', { error: problem })));
+  await refresh();
+  return !problem;
+}
+
+/** null when it worked, else what went wrong, in the page's language. */
+async function post(action) {
+  try {
+    const r = await api('/block-items', { method: 'POST', body: JSON.stringify(action) });
+    return r.ok ? null : serverText((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`);
+  } catch {
+    return tr('items.offline'); // the server is gone, or not reachable for a moment
+  }
+}

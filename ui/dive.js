@@ -6,7 +6,7 @@
 // SECURITY: all data was written by an LLM: text nodes only, never HTML, never style attributes.
 import { $, h, api, LEVEL, badge, fit, prosCons, weightDots, scoreChip, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
 import { tr } from './i18n.js';
-import { renderBlock } from './blocks.js';
+import { drawBlock, focusedForm, setupItems, updateItems } from './items.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
 import { enableExport } from './export.js';
@@ -35,6 +35,7 @@ async function boot() {
   wireEditorPicker($('editor-select'));
   bar = createDecisionBar({ onSent: () => stop('decided'), onStopped: () => stop('stopped'), onClosed: closed });
   panel = createPanel({ bar: bar.el, refresh: poll, onClosed: closed, examples: diveExamples });
+  setupItems({ refresh: poll });
   apply(data);
   if (state.closed) return;
   await requestDive();
@@ -94,6 +95,7 @@ function apply(data) {
   bar.setOptions(req.options);
   panel?.update(data);
 
+  const typing = focusedForm();
   const dive = (data.dives ?? []).find((x) => x.optionId === optionId);
   if (dive?.status === 'ready' || dive?.status === 'partial') {
     $('preparing').hidden = true;
@@ -109,6 +111,7 @@ function apply(data) {
     $('dive-more').hidden = true;
     renderPreparing(dive, data);
   }
+  updateItems(data, typing);
   renderStatus(dive, data);
   if (data.status !== 'pending') closed(data.status);
 }
@@ -193,8 +196,8 @@ function renderDive(d) {
   sections.slice(from).forEach((sec, k) => {
     const i = from + k;
     const items = sec.blocks
-      .map((b) => {
-        const body = renderBlock(b);
+      .map((b, j) => {
+        const body = drawBlock(b, b.data, { section: i, block: j });
         return body ? h('div', { class: `dblock k-${b.kind}` }, b.title ? h('h3', { class: 'dblock-h' }, b.title) : null, body) : null;
       })
       .filter(Boolean);
@@ -255,6 +258,7 @@ const CLOSED = ['decided', 'cancelled', 'stopped', 'timeout', 'expired', 'gone']
 // The page stops: no more polling, the discussion read-only, nothing left to choose.
 function stop(how = 'closed') {
   state.closed = true;
+  document.body.classList.add('closed'); // what asks the agent for something goes away
   state.timers.forEach(clearInterval);
   panel?.close(); // the discussion stays readable, but read-only
   showConnection('done', tr('conn.closed', { state: tr(`ended.${how}`) }));

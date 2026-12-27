@@ -6,6 +6,7 @@ import {
   createPending,
   getById,
   pendingDives,
+  pendingItems,
   pendingOptions,
   pendingSuggestions,
   todayPaths,
@@ -119,7 +120,7 @@ async function missingFromProject(d: PendingDecision, delivered: NonNullable<Con
 
 /** What the agent received and has not delivered yet, as a reminder: it goes before any more waiting. */
 function stillOpen(d: PendingDecision): QuestionResult | null {
-  const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d) };
+  const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d), newItems: pendingItems(d) };
   return Object.values(open).some((list) => list.length) ? { status: 'question', ...open, reminder: true } : null;
 }
 
@@ -137,7 +138,8 @@ export async function continueDecision(
   const deepDives = input.deepDives ?? [];
   const suggested = input.suggestedQuestions ?? [];
   const weighed = input.weighedOptions ?? [];
-  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed);
+  const blockItems = input.blockItems ?? [];
+  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems);
   if (!applied.ok) return { ok: false, error: `${applied.error}. Nothing was applied; fix it and call continue_decision again.` };
   // Checked alongside the wait (it lists the project's files), so the wait starts at once; its
   // warnings come with this call's result.
@@ -152,16 +154,17 @@ export async function continueDecision(
 
   // Everything the agent received must be delivered before it waits again.
   const open = stillOpen(d);
-  if (open && answers.length === 0 && deepDives.length === 0 && suggested.length === 0 && weighed.length === 0) {
+  if (open && answers.length === 0 && deepDives.length === 0 && suggested.length === 0 && weighed.length === 0 && blockItems.length === 0) {
     const missing = [
       ...open.questions.map((q) => `question ${q.threadId}`),
       ...open.dives.map((x) => `deep dive for "${x.optionId}"`),
       ...open.suggestions.map((x) => `suggested questions for ${x.requestId}`),
       ...open.newOptions.map((x) => `option to weigh ${x.requestId}`),
+      ...open.newItems.map((x) => `item to add ${x.requestId}`),
     ];
     return {
       ok: false,
-      error: `Still open: ${missing.join(', ')}. Call continue_decision with one answer per threadId, one deepDives entry per requested option, and one suggestedQuestions or weighedOptions entry per requestId.`,
+      error: `Still open: ${missing.join(', ')}. Call continue_decision with one answer per threadId, one deepDives entry per requested option, and one suggestedQuestions, weighedOptions or blockItems entry per requestId.`,
     };
   }
   if (open) return { ok: true, outcome: open, decision: d, warnings: await withWarnings() };
