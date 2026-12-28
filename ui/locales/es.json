@@ -148,7 +148,7 @@
   "continue": "continúa",
   "conn.waiting": "Agente conectado · esperándote",
   "conn.waiting.left": "Agente conectado · esperándote · quedan {time}",
-  "conn.waiting.tip": "El agente espera tu respuesta en esta página. Para hablar antes con él en su chat, presiona Esc allí.",
+  "conn.waiting.tip": "El agente espera tu respuesta en esta página. Para hablar antes con él en su chat, presiona Esc allí: si no, puede que no lea lo que escribas hasta que respondas aquí.",
   "conn.answering": "Agente conectado · respondiendo…",
   "conn.working": "Agente conectado · trabajando…",
   "conn.writing": "Agente conectado · escribiendo el resto…",

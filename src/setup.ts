@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { AGENT_IDS, AGENTS, allow, TOOLS, where, type AllowResult, type Launch, type Machine } from './allow.js';
+import { AGENT_IDS, AGENTS, allow, read, TOOLS, where, write, type AllowResult, type Launch, type Machine } from './allow.js';
 
 /** How the agents should start this copy of reasonBoard: through npx when that is how it is running now. */
 export function launchCommand(entry = fileURLToPath(new URL('./index.js', import.meta.url)), platform = process.platform): Launch {
@@ -23,6 +23,7 @@ export interface PlanItem {
   id: string;
   name: string;
   register: boolean;
+  longerWait: boolean; // its limit for reasonBoard's calls is raised, so that one can wait 10 minutes
   allow: AllowResult['status'] | 'skipped';
   file: string; // where the rule goes
   rule: string; // what it says
@@ -38,7 +39,7 @@ export function planSetup(o: SetupOptions = {}): PlanItem[] {
   const w = where(o);
   return AGENTS.filter((a) => (only.length ? only.includes(a.id) : a.installed(w))).map((a) => {
     const register = !a.registered(w);
-    const base = { id: a.id, name: a.name, register, file: a.file(w), rule: a.rule };
+    const base = { id: a.id, name: a.name, register, longerWait: !!a.longerWait && (register || raises(a, w)), file: a.file(w), rule: a.rule };
     const r = allowOne(a.id, o, true);
     if (!o.allowTools) return { ...base, allow: r.status === 'already' ? ('already' as const) : ('skipped' as const) };
     // These keep the rule in the server's own entry, which setup is about to add.
@@ -47,17 +48,30 @@ export function planSetup(o: SetupOptions = {}): PlanItem[] {
   });
 }
 
+/** Would the time limit of an agent that has reasonBoard already change? Not if its settings can't be read. */
+function raises(a: (typeof AGENTS)[number], w: ReturnType<typeof where>): boolean {
+  try {
+    const text = read(a.serverFile(w));
+    return a.longerWait!(text) !== text;
+  } catch {
+    return false;
+  }
+}
+
 const allowOne = (id: string, o: SetupOptions, dryRun: boolean): AllowResult =>
   allow({ home: o.home, env: o.env, platform: o.platform, run: o.run, dryRun, only: [id], startCursorList: !!o.cursorList })[0]!;
 
 export function setup(o: SetupOptions = {}): SetupResult[] {
   const launch = o.launch ?? launchCommand();
   return planSetup(o).map((p) => {
+    const w = where(o);
+    const a = AGENTS.find((x) => x.id === p.id)!;
     try {
-      if (p.register) AGENTS.find((a) => a.id === p.id)!.register(where(o), launch);
+      if (p.register) a.register(w, launch);
+      if (p.longerWait) write(a.serverFile(w), a.longerWait!(read(a.serverFile(w))));
     } catch (e) {
       // Not registered: a rule for it would be left over from nothing.
-      return { ...p, register: false, allow: 'skipped' as const, detail: undefined, error: e instanceof Error ? e.message : String(e) };
+      return { ...p, register: false, longerWait: false, allow: 'skipped' as const, detail: undefined, error: e instanceof Error ? e.message : String(e) };
     }
     if (!o.allowTools) return p;
     const r = allowOne(p.id, o, false);
@@ -70,6 +84,9 @@ const HELP = `Usage: reasonboard setup [agent...] [--yes] [--allow | --no-allow]
 Registers reasonBoard in the coding agents on this machine, for all your projects. It shows what it will change and
 asks first. Then it offers, as a separate and optional question, to let them use reasonBoard's tools without asking
 each time.
+
+Codex and Antigravity end a tool call after a few minutes. There it also raises that limit, for reasonBoard's calls only,
+so the agent checks back every 10 minutes while you decide instead of every 2.5. Each time uses tokens.
 
   agent...     only these: ${AGENT_IDS.join(', ')}
   --yes        don't ask: only register, unless you add --allow
@@ -122,6 +139,7 @@ export async function setupCommand(args: string[], machine: SetupMachine = {}): 
 
   const width = Math.max(...plan.map((p) => p.name.length)) + 2;
   const register = plan.some((p) => p.register);
+  const changes = register || plan.some((p) => p.longerWait);
   // Offered unless the flags settle it. --yes alone doesn't count as a yes to this.
   const offer = !flags.includes('--no-allow') && (!yes || flags.includes('--allow'));
   const rules = plan.filter((p) => p.allow === 'added');
@@ -129,7 +147,8 @@ export async function setupCommand(args: string[], machine: SetupMachine = {}): 
   const pending = plan.filter((p) => p.allow === 'manual' || p.allow === 'error');
 
   console.log('reasonBoard can be registered in these agents:\n');
-  for (const p of plan) console.log(`  ${p.name.padEnd(width)}${p.register ? 'register reasonBoard' : 'already registered'}`);
+  for (const p of plan) console.log(`  ${p.name.padEnd(width)}${p.register ? 'register reasonBoard' : 'already registered'}${p.longerWait ? `${p.register ? ' and' : ':'} raise its time limit for reasonBoard's calls` : ''}`);
+  if (plan.some((p) => p.longerWait)) console.log("\nWith the higher limit, the agent checks back every 10 minutes while you decide, instead of every 2.5. Each time uses tokens.");
 
   const showRules = () => {
     console.log(`\nOptional: let them use reasonBoard's ${TOOLS.length} tools without asking each time. It covers only reasonBoard's tools:\neverything else your agents do is asked as before. This is what would be added:\n`);
@@ -141,7 +160,7 @@ export async function setupCommand(args: string[], machine: SetupMachine = {}): 
     for (const p of pending) console.log(`  ${p.name.padEnd(width)}${p.detail}`);
   };
   const failed = plan.some((p) => p.allow === 'error');
-  if (!register && !(offer && (rules.length || cursor))) {
+  if (!changes && !(offer && (rules.length || cursor))) {
     console.log('\nNothing to change.');
     if (rules.length || cursor) console.log(`Your agents may ask before they use reasonBoard's tools. To allow them: reasonboard allow`);
     showPending();
@@ -161,7 +180,7 @@ export async function setupCommand(args: string[], machine: SetupMachine = {}): 
       return 1;
     }
     try {
-      if (register && !(await t.ask('Register reasonBoard in these agents?'))) {
+      if (changes && !(await t.ask(register ? 'Register reasonBoard in these agents?' : "Raise the time limit for reasonBoard's calls?"))) {
         console.log('Nothing was changed.');
         return 0;
       }
@@ -185,4 +204,4 @@ export async function setupCommand(args: string[], machine: SetupMachine = {}): 
 }
 
 const describeDone = (r: SetupResult) =>
-  [r.register ? 'registered' : 'already registered', r.allow === 'manual' ? `you still need to: ${r.detail}` : r.allow === 'skipped' ? 'may ask before each tool' : 'tools allowed'].join(', ');
+  [r.register ? 'registered' : 'already registered', ...(r.longerWait ? ['time limit raised'] : []), r.allow === 'manual' ? `you still need to: ${r.detail}` : r.allow === 'skipped' ? 'may ask before each tool' : 'tools allowed'].join(', ');

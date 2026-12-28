@@ -46,7 +46,7 @@ if (!ready.ok) {
 
 const ac = new AbortController();
 process.on('SIGINT', () => process.exit(130)); // a cancelled wait leaves the decision open: just quit
-// The HTTP server and heartbeat are unref'd (an MCP server lives as long as its stdin) and there is
+// The HTTP server is unref'd (an MCP server lives as long as its stdin) and there is
 // no timeout by default, so this standalone script must keep the event loop alive itself.
 setInterval(() => {}, 1 << 30);
 

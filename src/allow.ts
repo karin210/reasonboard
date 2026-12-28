@@ -1,5 +1,5 @@
 // The coding agents reasonBoard knows how to set up: where each keeps its settings, how reasonBoard is registered
-// there, the rule that lets it use reasonBoard's tools without asking before every call, and how to take both out. `reasonboard
+// there, the rule that lets it use reasonBoard's tools without asking before every call, how long it lets a call last, and how to take them out. `reasonboard
 // allow` writes the rule where reasonBoard is registered already; `reasonboard setup` (setup.ts) registers it and offers the
 // rule; `reasonboard uninstall` (uninstall.ts) removes both. The developer runs them: a
 // server must not approve itself, so nothing here runs when reasonBoard serves a client.
@@ -61,6 +61,12 @@ interface Agent {
   file: (w: Where) => string;
   /** What the rule says there, for the developer to read before accepting it. */
   rule: string;
+  /**
+   * For a client that ends long calls (src/handoff.ts): the text of its registration with a higher limit for reasonBoard's
+   * calls, and the setting that tells reasonBoard to use it. The same text when the developer set either of them already,
+   * or when reasonBoard isn't registered in it.
+   */
+  longerWait?: (text: string) => string;
   /** The settings file it is registered in. */
   serverFile: (w: Where) => string;
   unregister: {
@@ -200,6 +206,11 @@ const jsonServer = (file: (w: Where) => string, ...paths: JSONPath[]) => {
   };
 };
 
+// Calls that wait 10 minutes. The limit and the setting go together: reasonBoard can't see the limit.
+const WAIT_ENV = 'REASONBOARD_WAIT_SLICE_MS';
+const WAIT_MS = '600000';
+const CALL_SECONDS = 900; // 15 min: room to spare
+
 // ---------- the agents ----------
 const antigravityMcp = (w: Where) => join(w.home, '.gemini', 'config', 'mcp_config.json');
 const cursorMcp = (w: Where) => join(w.home, '.cursor', 'mcp.json');
@@ -236,6 +247,32 @@ function removeCodexTables(text: string): string {
     text = !before ? after : after.trim() ? `${before}${eol}${eol}${after}` : `${before}${eol}`;
   }
 }
+/** reasonBoard's own table in config.toml: where its lines start and end. */
+function codexTable(text: string): { start: number; end: number } | undefined {
+  const head = CODEX_TABLE.exec(text);
+  if (!head) return undefined;
+  const start = head.index + head[0].length;
+  const next = /^[ \t]*\[/m.exec(text.slice(start));
+  return { start, end: next ? start + next.index : text.length };
+}
+const CODEX_ENV = /^[ \t]*\[[ \t]*mcp_servers[ \t]*\.[ \t]*(?:reasonboard|"reasonboard"|'reasonboard')[ \t]*\.[ \t]*env[ \t]*\][ \t]*(?:#.*)?$/m;
+function codexLongerWait(text: string): string {
+  const t = codexTable(text);
+  if (!t) return text;
+  const body = text.slice(t.start, t.end);
+  if (/^[ \t]*tool_timeout_sec[ \t]*=/m.test(body) || text.includes(WAIT_ENV)) return text;
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const adds: [number, string][] = [[t.start, `${eol}tool_timeout_sec = ${CALL_SECONDS}`]];
+  const own = CODEX_ENV.exec(text); // its variables in a table of their own, or on one line
+  const inline = /^[ \t]*env[ \t]*=[ \t]*\{/m.exec(body);
+  if (own) adds.push([own.index + own[0].length, `${eol}${WAIT_ENV} = "${WAIT_MS}"`]);
+  else if (inline) {
+    const i = t.start + inline.index + inline[0].length;
+    adds.push([i, ` ${WAIT_ENV} = "${WAIT_MS}"${/^\s*\}/.test(text.slice(i)) ? ' ' : ','}`]);
+  } else adds[0]![1] += `${eol}env = { ${WAIT_ENV} = "${WAIT_MS}" }`;
+  // the last one first, so the other's place doesn't move
+  return adds.sort((a, b) => b[0] - a[0]).reduce((out, [i, line]) => out.slice(0, i) + line + out.slice(i), text);
+}
 const NOT_IN_FILE = 'reasonBoard is not registered in this file: register it first';
 
 const AGENTS: Agent[] = [
@@ -246,6 +283,11 @@ const AGENTS: Agent[] = [
     registered: (w) => has(antigravityMcp(w), ['mcpServers', 'reasonboard']),
     // eager: otherwise the model sees only the tool's name, not when to use it
     register: (w, l) => addServer(antigravityMcp(w), ['mcpServers'], { ...l, tools: { request_decision: { eager: true } } }),
+    longerWait: (t) => {
+      const server = at(parseJson(t), ['mcpServers', 'reasonboard']);
+      if (!server || server.timeoutSeconds !== undefined || server.env?.[WAIT_ENV] !== undefined) return t;
+      return set(set(t, ['mcpServers', 'reasonboard', 'timeoutSeconds'], CALL_SECONDS), ['mcpServers', 'reasonboard', 'env', WAIT_ENV], WAIT_MS);
+    },
     ...jsonServer(antigravityMcp, ['mcpServers']),
     file: (w) => join(w.home, '.gemini', 'antigravity-cli', 'settings.json'),
     rule: 'mcp(reasonboard/*) in permissions.allow',
@@ -299,6 +341,7 @@ const AGENTS: Agent[] = [
       const table = ['[mcp_servers.reasonboard]', `command = ${JSON.stringify(l.command)}`, `args = [${l.args.map((a) => JSON.stringify(a)).join(', ')}]`, ...(l.command === 'node' ? [] : ['startup_timeout_sec = 60']), ''].join(eol); // npx may download first; Codex allows 10 s
       write(file, text.trim() ? `${text.replace(/\s*$/, '')}${eol}${eol}${table}` : table);
     },
+    longerWait: codexLongerWait,
     registered: (w) => CODEX_TABLE.test(read(codexFile(w))),
     serverFile: codexFile,
     unregister: {
@@ -310,11 +353,9 @@ const AGENTS: Agent[] = [
     rule: 'default_tools_approval_mode = "approve" in [mcp_servers.reasonboard]',
     // TOML: one line in reasonBoard's own table. No parser needed, and the rest of the file isn't touched.
     edit: (t) => {
-      const head = CODEX_TABLE.exec(t);
-      if (!head) return { manual: NOT_IN_FILE };
-      const start = head.index + head[0].length;
-      const next = /^[ \t]*\[/m.exec(t.slice(start));
-      const end = next ? start + next.index : t.length;
+      const table = codexTable(t);
+      if (!table) return { manual: NOT_IN_FILE };
+      const { start, end } = table;
       const body = t.slice(start, end);
       const key = /^([ \t]*default_tools_approval_mode[ \t]*=[ \t]*)(?:"[^"\r\n]*"|'[^'\r\n]*')/m;
       if (key.test(body)) return t.slice(0, start) + body.replace(key, '$1"approve"') + t.slice(end);

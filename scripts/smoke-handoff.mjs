@@ -139,13 +139,17 @@ const check = (name, ok, extra = '') => {
   check('already-cancelled signal returns at once, decision open', outcome.status === 'away' && !decision.outcome);
 }
 
-// 6. Progress: the URL first, then heartbeats
+// 6. Progress: the URL, once
 {
-  const s = start({ heartbeatMs: 40, timeoutMs: 300 });
+  const s = start({ timeoutMs: 300 });
   const info = await s.ready;
   await s.run;
-  check('first progress message contains the URL', s.progress[0]?.includes(info.url) === true, s.progress[0]);
-  check('heartbeats were sent while waiting', s.progress.length >= 3, `${s.progress.length} messages`);
+  check('the only progress message has the URL', s.progress.length === 1 && s.progress[0].includes(info.url), s.progress.join(' | '));
+  const o = start({ signalMs: 40, timeoutMs: 300 }); // opencode
+  await o.run;
+  const sent = o.progress.length;
+  await new Promise((r) => setTimeout(r, 120));
+  check('with the signal, more follow, until the wait ends', sent >= 3 && o.progress.length === sent, `${sent}, then ${o.progress.length}`);
 }
 
 // 6b. The agent gets the link before it waits, to write it in its chat; and again whenever the view is paused
@@ -182,6 +186,49 @@ const check = (name, ok, extra = '') => {
   const run = runDecision(payload, { timeoutMs: 100, progress: () => { throw new Error('boom'); }, onReady: ready });
   await readyP;
   check('progress that throws does not break the wait', (await run).outcome.status === 'timeout');
+}
+
+// 8a. How long a call waits depends on the client, unless the developer set it
+{
+  const { signalMs, waitSliceMs } = await import('../dist/handoff.js');
+  const of = (name, version, env = {}) => waitSliceMs({ name, version }, env);
+  check('10 minutes in Claude Code and opencode', of('claude-code', '2.1.358') === 600_000 && of('opencode', '1.19.6') === 600_000);
+  const signal = (name, version) => signalMs({ name, version });
+  check('only opencode gets the signal: it ends silent calls', signal('opencode', '1.19.6') === 15_000 && [signal('opencode', '1.2.0'), signal('claude-code', '2.1.358'), signal('codex-mcp-client', '0.174.0'), signal('antigravity-client', 'v1.0.0'), signalMs()].every((ms) => ms === undefined));
+  check('under the limit of Codex (5 min) and Antigravity (3 min)', of('codex-mcp-client', '0.174.0') === 150_000 && of('antigravity-client', 'v1.0.0') === 150_000);
+  check('short in older versions, and in a client nobody measured', [of('opencode', '1.2.0'), of('codex-mcp-client', '0.90.1'), of('someone', '9.9.9'), waitSliceMs(undefined, {})].every((ms) => ms === 45_000));
+  check('the setting wins, if it is a time', of('claude-code', '2.1.0', { REASONBOARD_WAIT_SLICE_MS: '9000' }) === 9000 && of('codex-mcp-client', '0.174.0', { REASONBOARD_WAIT_SLICE_MS: '600000' }) === 600_000 && of('x', '1', { REASONBOARD_WAIT_SLICE_MS: '0' }) === 45_000 && of('x', '1', { REASONBOARD_WAIT_SLICE_MS: 'soon' }) === 45_000);
+  check("under Claude Code's own limit, if the developer set one", of('claude-code', '2.1.0', { MCP_TOOL_TIMEOUT: '100000' }) === 75_000);
+}
+
+// 8b. ...and it is recognised however it says its name: once, when it connects, or in every request (protocol 2026-07-28).
+// With Claude Code's own limit at 400 ms a wait ends in 300; not recognised, it would take 45 s.
+for (const each of [false, true]) {
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../dist/index.js', import.meta.url))], { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, REASONBOARD_NO_OPEN: '1', REASONBOARD_WAIT_SLICE_MS: '', MCP_TOOL_TIMEOUT: '400' } });
+  const waiting = new Map();
+  let buf = '';
+  child.stdout.on('data', (c) => {
+    buf += c;
+    for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
+      const m = JSON.parse(buf.slice(0, i));
+      waiting.get(m.id)?.(m.result ?? m.error);
+    }
+  });
+  const clientInfo = { name: 'claude-code', version: '2.1.358' };
+  const _meta = each ? { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': clientInfo, 'io.modelcontextprotocol/clientCapabilities': {} } : undefined;
+  let n = 0;
+  const send = (m) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
+  const call = (method, params) => new Promise((r) => (waiting.set(++n, r), send({ id: n, method, params: { ...params, ...(_meta && { _meta }) } })));
+  if (each) await call('server/discover', {});
+  else {
+    await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo });
+    send({ method: 'notifications/initialized' });
+  }
+  const opened = (await call('tools/call', { name: 'request_decision', arguments: { ...payload, projectRoot: process.cwd() } })).content[0].text;
+  const wait = call('tools/call', { name: 'wait_decision', arguments: { decisionId: /decisionId: (\w+)/.exec(opened)[1] } }).then((r) => r.content[0].text);
+  const said = await Promise.race([wait, new Promise((r) => setTimeout(() => r('nothing in 5 s'), 5_000))]);
+  check(`the client is recognised by its name ${each ? 'in every request' : 'when it connects'}`, said.startsWith('Still waiting'), said.slice(0, 200));
+  child.kill();
 }
 
 // 8. Short waits: "still waiting" after a slice, then the agent calls again
@@ -263,6 +310,15 @@ const presence = (info, tab, focused) => http('GET', `/api/decisions/${info.id}?
 }
 
 // 10. The developer answers in the chat: close_decision
+{
+  const s = start({ sliceMs: 10_000, openMs: 10_000 }); // the wait goes on, in a client that moved it to the background
+  const info = await s.ready;
+  const bad = closeDecision({ decisionId: info.id, optionId: 'redux', developerWords: 'redux' });
+  check('a wrong id in the chat leaves the wait open', !bad.ok && (await http('GET', `/api/decisions/${info.id}`, { token: info.token })).json.agentWaiting === true);
+  const r = closeDecision({ decisionId: info.id, optionId: 'jotai', developerWords: 'jotai, yes' });
+  const { outcome } = await s.run;
+  check('the choice is told once: the open wait only says it was replaced', r.outcome.optionId === 'jotai' && outcome.status === 'away' && outcome.reason === 'replaced', JSON.stringify(outcome));
+}
 {
   const s = start({ sliceMs: 10_000, graceMs: 100, openMs: 100 });
   const info = await s.ready;

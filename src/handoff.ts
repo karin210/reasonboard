@@ -32,10 +32,40 @@ import { tryOpenBrowser } from './open.js';
 // No timeout by default: discussions can take a while. Set REASONBOARD_TIMEOUT_MS to bring one back: the
 // decision settles as "timeout" after the agent has waited that long with no question in between.
 export const DEFAULT_TIMEOUT_MS: number | undefined = Number(process.env.REASONBOARD_TIMEOUT_MS) || undefined;
-const DEFAULT_HEARTBEAT_MS = 15_000;
-// One call waits at most this long, then returns "still waiting" and the agent calls wait_decision
-// again: some clients end a tool call after 60 s (Codex's default).
-export const WAIT_SLICE_MS = Number(process.env.REASONBOARD_WAIT_SLICE_MS) || 45_000;
+// Every client ends a tool call that lasts too long, and the agent would get an error instead of the choice. So a wait
+// ends first, with "still waiting", and the agent calls wait_decision again. Each time, its model reads the whole
+// conversation again, so a wait lasts 10 minutes where the client allows it. Not much longer: Claude Code also ends a
+// call after 30 minutes of silence.
+export const WAIT_SLICE_MS = 45_000; // a client nobody has measured: some allow 60 s
+const LONG_WAIT_MS = 10 * 60_000;
+const MEDIUM_WAIT_MS = 150_000;
+const SIGNAL_MS = 15_000;
+
+type Client = { name: string; version: string }; // MCP's clientInfo
+const atLeast = (client: Client, major: number, minor: number) => {
+  const [a = 0, b = 0] = client.version.split('.').map((n) => parseInt(n, 10) || 0);
+  return a > major || (a === major && b >= minor);
+};
+/** opencode ends a call after 60 s of silence, so there a wait sends a progress message every 15 s. The model never sees it. */
+export const signalMs = (client?: Client) => (client?.name === 'opencode' && atLeast(client, 1, 19) ? SIGNAL_MS : undefined);
+
+/** How long one call may wait in this client. REASONBOARD_WAIT_SLICE_MS decides if it is set. */
+export function waitSliceMs(client?: Client, env: NodeJS.ProcessEnv = process.env): number {
+  const set = Number(env.REASONBOARD_WAIT_SLICE_MS);
+  if (set > 0) return set;
+  switch (client?.name) {
+    case 'claude-code': // some 28 h, unless the developer set a limit of their own
+      return Math.min(LONG_WAIT_MS, (Number(env.MCP_TOOL_TIMEOUT) || Infinity) * 0.75);
+    case 'opencode': // 12 h, with the signal
+      return signalMs(client) ? LONG_WAIT_MS : WAIT_SLICE_MS;
+    case 'codex-mcp-client': // 5 min; older versions, 60 s. `reasonboard setup` raises it (allow.ts)
+      return atLeast(client, 0, 174) ? MEDIUM_WAIT_MS : WAIT_SLICE_MS;
+    case 'antigravity-client': // 3 min. Raised by setup too
+      return MEDIUM_WAIT_MS;
+    default:
+      return WAIT_SLICE_MS;
+  }
+}
 // Off by default (0): the agent keeps waiting wherever the developer is, and they press Esc in their
 // client to talk to it (the agent tells them so before it starts waiting). Set it to end the wait once
 // the developer has been out of the view this long, freeing the agent's chat for them.
@@ -51,8 +81,8 @@ export function formatDuration(ms: number): string {
 export interface WaitOptions {
   signal?: AbortSignal; // aborts when the client cancels the call (Esc): the decision stays open
   timeoutMs?: number;
-  heartbeatMs?: number;
   sliceMs?: number;
+  signalMs?: number; // how often to say that the call is alive; unset: never
   graceMs?: number;
   openMs?: number;
   progress?: (message: string) => void | Promise<void>; // forwarded as MCP progress notifications
@@ -68,27 +98,22 @@ function safeProgress(opts: WaitOptions) {
   };
 }
 
-/** Wait for the developer, sending a heartbeat so the client knows we are alive. */
-async function waitWithProgress(d: PendingDecision, opts: WaitOptions): Promise<WaitResult> {
-  const progress = safeProgress(opts);
+/** Wait for the developer, for as long as one call may last. */
+async function waitForDeveloper(d: PendingDecision, opts: WaitOptions): Promise<WaitResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   if (timeoutMs) d.deadline ??= Date.now() + timeoutMs; // kept across "still waiting" and "away"
-  const heartbeat = setInterval(() => void progress(`Waiting for the developer in the decision view${d.url ? `: ${d.url}` : '...'}`), opts.heartbeatMs ?? DEFAULT_HEARTBEAT_MS);
-  heartbeat.unref();
-  try {
-    const r = await waitForNext(d, {
-      signal: opts.signal,
-      sliceMs: opts.sliceMs ?? WAIT_SLICE_MS,
-      graceMs: opts.graceMs ?? AWAY_GRACE_MS,
-      openMs: opts.openMs ?? OPEN_GRACE_MS,
-    });
-    if (r.status === 'question') d.deadline = undefined; // the developer is active: the clock restarts
-    if (r.status !== 'waiting') console.error(`reasonboard: decision ${d.id} -> ${r.status}${r.status === 'away' ? ` (${r.reason})` : ''}`);
-    if (d.outcome) maybeIdleShutdown();
-    return r;
-  } finally {
-    clearInterval(heartbeat);
-  }
+  const progress = safeProgress(opts);
+  const alive = opts.signalMs ? setInterval(() => void progress('Waiting for the developer in the decision view'), opts.signalMs) : undefined;
+  const r = await waitForNext(d, {
+    signal: opts.signal,
+    sliceMs: opts.sliceMs ?? waitSliceMs(),
+    graceMs: opts.graceMs ?? AWAY_GRACE_MS,
+    openMs: opts.openMs ?? OPEN_GRACE_MS,
+  }).finally(() => clearInterval(alive));
+  if (r.status === 'question') d.deadline = undefined; // the developer is active: the clock restarts
+  if (r.status !== 'waiting') console.error(`reasonboard: decision ${d.id} -> ${r.status}${r.status === 'away' ? ` (${r.reason})` : ''}`);
+  if (d.outcome) maybeIdleShutdown();
+  return r;
 }
 
 /**
@@ -121,7 +146,7 @@ export async function runDecision(
   opts.onReady?.({ id: decision.id, token: decision.token, url });
   console.error(`reasonboard: decision ${decision.id} opened`);
   await safeProgress(opts)(`Decision view opened in the browser. If it did not open, visit: ${url} (to talk to the agent before deciding, press Esc)`);
-  const outcome = await waitWithProgress(decision, opts);
+  const outcome = await waitForDeveloper(decision, opts);
   return { outcome, decision };
 }
 
@@ -215,7 +240,7 @@ export async function continueDecision(
 
   try {
     await safeProgress(opts)('Answer delivered to the decision view.');
-    const outcome = await waitWithProgress(d, opts);
+    const outcome = await waitForDeveloper(d, opts);
     return { ok: true, outcome, decision: d, warnings: await withWarnings() };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -234,7 +259,7 @@ export async function waitDecision(decisionId: string, opts: WaitOptions = {}): 
   const open = stillOpen(d);
   if (!d.outcome && open) return { ok: true, outcome: open, decision: d, warnings: [] };
   try {
-    return { ok: true, outcome: await waitWithProgress(d, opts), decision: d, warnings: [] };
+    return { ok: true, outcome: await waitForDeveloper(d, opts), decision: d, warnings: [] };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

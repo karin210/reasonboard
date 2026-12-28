@@ -12,24 +12,29 @@ import * as z from 'zod/v4';
 import { getById, pendingSections, pendingViews } from './store.js';
 import { VERSION } from './common.js';
 import type { Mockup } from './preview.js';
-import { closeDecision, continueDecision, formatDuration, prepareRequest, runDecision, waitDecision, DEFAULT_TIMEOUT_MS, type WaitOptions } from './handoff.js';
+import { closeDecision, continueDecision, formatDuration, prepareRequest, runDecision, signalMs, waitDecision, waitSliceMs, DEFAULT_TIMEOUT_MS, type WaitOptions } from './handoff.js';
 
 // NOTE: stdout carries the MCP protocol. Never console.log; use console.error.
 
 type Ctx = {
   mcpReq: {
     _meta?: { progressToken?: string | number };
+    envelope?: { 'io.modelcontextprotocol/clientInfo'?: { name: string; version: string } };
     signal: AbortSignal;
     notify: (n: { method: 'notifications/progress'; params: { progressToken: string | number; progress: number; message: string } }) => Promise<void>;
   };
 };
 
 // Progress notifications only work if the client sent a progressToken; `progress` must increase.
-function waitOptions(ctx: Ctx): WaitOptions {
+// The client says who it is in every request (protocol 2026-07-28, as Claude Code does) or once, when it connects.
+function waitOptions(ctx: Ctx, server: McpServer): WaitOptions {
   const progressToken = ctx.mcpReq._meta?.progressToken;
   let tick = 0;
+  const client = ctx.mcpReq.envelope?.['io.modelcontextprotocol/clientInfo'] ?? server.server.getClientVersion();
   return {
     signal: ctx.mcpReq.signal,
+    sliceMs: waitSliceMs(client),
+    signalMs: signalMs(client),
     progress: async (message) => {
       if (progressToken === undefined) return;
       await ctx.mcpReq.notify({ method: 'notifications/progress', params: { progressToken, progress: ++tick, message } });
@@ -66,7 +71,7 @@ export const INSTRUCTIONS =
   "the choice is small and easy to change (naming, a local refactor), the codebase's own patterns already " +
   'settle it, the developer already chose or left it to you, or you already showed that comparison in this task.\n\n' +
   'While a decision view is open and you are not waiting on it (the developer pressed Esc, or wrote to you in chat, or a ' +
-  `result said "away"), end EVERY reply with one line saying so, e.g. "${PAUSED_LINE}" Add the view's link to that line. Call wait_decision only when ` +
+  `result said "away"; a wait that runs in the background still counts as waiting), end EVERY reply with one line saying so, e.g. "${PAUSED_LINE}" Add the view's link to that line. Call wait_decision only when ` +
   'they say continue or ask you to go back to the view.\n\n' +
   'If a reasonBoard tool call fails because the server stopped or disconnected while a decision is open, tell the developer ' +
   'in the chat that the decision view has stopped and ask for their choice there; never assume one.';
@@ -110,7 +115,7 @@ function createServer(): McpServer {
         'already shown in this task. Just before calling it, ' +
         'tell the developer in one short line that you will wait for their answer in the view and that they can press Esc to ' +
         'talk to you here first. It opens the view and returns its link at once: write the link in the chat, then call wait_decision ' +
-        'in the same turn (at most ~45 s per call). That returns their choice, a dismissal, QUESTIONS/deep-dive ' +
+        'in the same turn. It takes as long as they do: that is expected. If your client moves it to the background, it is still waiting: say so in one line and end your turn, without calling it again or doing anything that depends on their choice. It returns their choice, a dismissal, QUESTIONS/deep-dive ' +
         'requests and options to weigh from the view (answer with continue_decision; the view stays open), "still waiting" (call it again), or ' +
         '"away": they never opened the view (or left it, if so configured) and may answer in chat. Research narrowly first, in the project the decision is about (pass its absolute path as projectRoot: your working directory, or the folder the developer named): grep and read only the code the decision touches, ' +
         'not whole docs or journals; at most one or two web lookups. ' +
@@ -129,7 +134,7 @@ function createServer(): McpServer {
       if (!ready.ok) return { content: [{ type: 'text' as const, text: ready.error }], isError: true };
       const fresh = Date.now() - catalogFetchedAt < CATALOG_FRESH_MS;
       const { outcome, decision } = await runDecision(ready.request, {
-        ...waitOptions(ctx as unknown as Ctx),
+        ...waitOptions(ctx as unknown as Ctx, server),
         sliceMs: 0, // don't wait yet: the agent writes the link in its chat first (see `waiting` in describe)
         projectRoot: ready.root,
         onReady: ({ id }) => {
@@ -152,7 +157,7 @@ function createServer(): McpServer {
       annotations: VIEW_ONLY,
     },
     async (input, ctx) => {
-      const r = await continueDecision(input, waitOptions(ctx as unknown as Ctx));
+      const r = await continueDecision(input, waitOptions(ctx as unknown as Ctx, server));
       if (!r.ok) return { content: [{ type: 'text', text: r.error }], isError: true };
       return result(r.decision, r.outcome, r.warnings);
     }
@@ -171,7 +176,7 @@ function createServer(): McpServer {
       annotations: VIEW_ONLY,
     },
     async (input, ctx) => {
-      const r = await waitDecision(input.decisionId, waitOptions(ctx as unknown as Ctx));
+      const r = await waitDecision(input.decisionId, waitOptions(ctx as unknown as Ctx, server));
       if (!r.ok) return { content: [{ type: 'text', text: r.error }], isError: true };
       return result(r.decision, r.outcome, r.warnings);
     }
@@ -562,11 +567,13 @@ function describe(d: PendingDecision, outcome: WaitResult): string {
         );
       }
       return (
-        `Still waiting (decisionId: ${d.id}): the developer is in the view. Call wait_decision now, unless they wrote to you ` +
-        'in chat meanwhile: then the view is paused. Their decision: ask before close_decision. "continue": call wait_decision. ' +
+        `Still waiting (decisionId: ${d.id}): the developer is in the view. Call wait_decision now, also if they wrote in chat while this wait ran in the background and you answered. ` +
+        'Only if a message of theirs is still unanswered, the view is paused. Their decision: ask before close_decision. "continue": call wait_decision. ' +
         `Anything else: answer it, end with one line like "${pausedLine(d)}", and do not wait.`
       );
     case 'away':
+      if (outcome.reason === 'replaced')
+        return `This wait ended because a newer reasonBoard call for the same decision took over (decisionId: ${d.id}). Nothing was decided here and there is nothing to do or say about it: do not call wait_decision because of this.`;
       if (outcome.reason === 'not-opened')
         return (
           `The developer has not looked at the decision view yet (decisionId: ${d.id}); it may not have opened. End your turn now ` +

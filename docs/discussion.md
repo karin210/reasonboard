@@ -133,7 +133,7 @@ element's source and answers with `editElements`: CSS for it alone, or its new m
    `question`.
 3. The agent researches (reads files, checks docs), then calls `continue_decision` with its answers.
 4. The answer appears in the thread, and the agent waits again until the next question, a choice, or a stop.
-   A wait returns "still waiting" every 45 seconds or so and the agent calls `wait_decision` again.
+   After [10 minutes at most](configuration.md#how-long-one-call-waits), a wait returns "still waiting" and the agent calls `wait_decision` again.
 
 The agent keeps going within the same turn when a tool returns, so the developer never has to type in the
 chat between rounds.
@@ -143,8 +143,9 @@ chat between rounds.
 The view isn't the only place to answer. While the agent waits on the view, it keeps waiting wherever you
 are: in the terminal, Slack, another tab. To talk to it in its chat, **press Esc** in the client: the wait
 stops, the decision stays open, and the agent reads what you write. Before it starts waiting, the agent
-says so in one line. (A message typed without Esc is delivered when the current wait returns, within
-about 45 seconds, in clients that deliver messages between tool calls.)
+says so in one line. (A message typed without Esc is delivered when the current wait returns, which can take
+[up to 10 minutes](configuration.md#how-long-one-call-waits). In Claude Code the wait moves to the background after 2 minutes, and
+the chat is free from then on.)
 
 Then, in the chat:
 
@@ -240,7 +241,7 @@ Any message the developer sent that hasn't been answered yet can be cancelled:
 | Topics per decision | 8 |
 | Question length | 2000 characters |
 | Topic title | 80 characters (developer), 60 (agent) |
-| Answer length | 6000 characters |
+| Answer length | 4000 characters |
 | Options after revisions | 6 |
 | Options you ask to weigh from the page | 12 per decision, the ones turned down included |
 | Metrics and risks you ask to add | 6 per block, 20 per decision |

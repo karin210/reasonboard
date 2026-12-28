@@ -41,16 +41,22 @@ sequenceDiagram
     M->>B: open http://127.0.0.1:port/d/<id>?t=<token>
     M-->>A: result: the view's link
     A->>A: writes the link in its chat
+    opt the page opened before all of it was ready
+        A->>M: continue_decision(nextSections), one by one
+        M->>B: each section appears
+    end
     A->>M: wait_decision
-    Note over A,M: the tool call waits (progress heartbeat every 15 s)
+    Note over A,M: the tool call waits
     B->>M: developer asks a question
     M-->>A: result: status "question"
     A->>A: reads code, researches
     A->>M: continue_decision(answers, optional revisions)
     M->>B: answer appears in the thread
-    Note over A,M: waits again, at most ~45 s per call
-    M-->>A: result: status "waiting"
-    A->>M: wait_decision
+    Note over A,M: waits again, up to 10 min per call
+    opt the developer needs longer
+        M-->>A: result: status "waiting"
+        A->>M: wait_decision
+    end
     B->>M: developer clicks an option
     M-->>A: result: status "decided" + the chosen option
 ```
@@ -114,8 +120,8 @@ While a decision is open, the agent is in one of three states:
 | `src/schema.ts` | zod schemas: the decision request, submissions, developer messages, `continue_decision` input |
 | `src/blocks.ts` | The block catalog, for the overview and the deep dives: each kind's schema and the spec the agent is sent, the page structure, validation |
 | `src/common.ts` | Shared schema pieces: ids, change marks, graph checks, project paths |
-| `src/allow.ts` | The coding agents reasonBoard can set up: how reasonBoard is registered in each, and the "don't ask for reasonBoard's tools" rule. `reasonboard allow` adds the rule. Also how to take both out. Only runs from the command line |
-| `src/setup.ts` | `reasonboard setup`: registers reasonBoard in every agent found and, if you accept a second question, adds the rule |
+| `src/allow.ts` | The coding agents reasonBoard can set up: how reasonBoard is registered in each, and the "don't ask for reasonBoard's tools" rule. `reasonboard allow` adds the rule. Also how to raise the time limit of its calls, and how to take it all out. Only runs from the command line |
+| `src/setup.ts` | `reasonboard setup`: registers reasonBoard in every agent found, raises the time limit of its calls where there is one and, if you accept a second question, adds the rule |
 | `src/uninstall.ts` | `reasonboard uninstall`: removes the registration and the rules from every agent, after asking |
 | `src/store.ts` | In-memory decisions, threads, outcomes, limits, waiting logic, revisions |
 | `src/items.ts` | Metrics, risks and criteria the developer adds or removes: finding their block again when a page is resent, and checking the agent's entries |
@@ -126,7 +132,7 @@ While a decision is open, the agent is in one of three states:
 | `src/markup.ts` | Reads a mockup's HTML: finding the element the developer points at, changing it alone, and finding its counterpart in another option |
 | `src/focus.ts` | One component of the mockups on its own page: where it is in each option |
 | `src/record.ts` | What the agent is told after a decision: how to record it in the project, what the view showed, and to ask before building |
-| `src/handoff.ts` | Opens the decision, opens the browser, heartbeats, `continueDecision` rules |
+| `src/handoff.ts` | Checks the request, opens the decision, opens the browser, how long one call waits in each client, `continueDecision` rules |
 | `src/http.ts` | The local HTTP server: routes, security checks, serving the page |
 | `src/open.ts` | Opens the default browser without a shell, on Windows, macOS, Linux and WSL; finds the session variables a client left out |
 | `src/editor.ts` | Which editor project references open (picker, `REASONBOARD_EDITOR`, detection) |
@@ -154,9 +160,9 @@ While a decision is open, the agent is in one of three states:
 
 ## Design choices worth knowing
 
-- **The tool call waits while the developer reads, but never for long.** The agent gets the answer as the
-  tool result, so it can keep going in the same turn with no second message. Each call returns within about
-  45 seconds (some clients end longer calls), and the agent calls again by itself. Esc frees its chat at
+- **The tool call waits while the developer reads.** The agent gets the answer as the
+  tool result, so it can keep going in the same turn with no second message. One call lasts
+  [up to 10 minutes](configuration.md#how-long-one-call-waits), if the client allows it: every new call makes the model read the conversation again. Esc frees its chat at
   once; leaving the view doesn't, unless `REASONBOARD_AWAY_GRACE_MS` is set. Only plain tool calls are used: no background tasks or
   subagents, which not every client has.
 - **The page polls every 2 seconds** instead of using WebSockets. It sends the version it already has

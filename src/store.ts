@@ -44,7 +44,7 @@ export type Outcome =
 
 // Why a wait ended without the developer acting: they left the view, never looked at it, or the
 // agent's call was cancelled (Esc). The decision stays open in all three.
-export type AwayReason = 'left' | 'not-opened' | 'detached';
+export type AwayReason = 'left' | 'not-opened' | 'detached' | 'replaced';
 export type Released = { status: 'waiting' } | { status: 'away'; reason: AwayReason };
 
 /** What a "Reference: #<key>" line points at. A block's place follows it when its page is sent again. */
@@ -777,16 +777,20 @@ export function agentCalled(d: PendingDecision): void {
   if (!d.outcome) expectCall(d, busyMs(d), false); // if this call returns without waiting, the next one is due
 }
 
+/** End the wait that is open, if any, for a newer call that takes over. */
+const endWait = (d: PendingDecision) => d.waiter?.({ status: 'away', reason: 'replaced' });
+
 /**
  * Wait until the developer does something (decides, dismisses, stops, asks), leaves the view, or the
  * slice runs out. Queued questions and an outcome reached while the agent was away return at once.
- * The optional timeout (d.deadline) settles the decision.
+ * The optional timeout (d.deadline) settles the decision. One wait at a time: a newer one takes over, because the older
+ * may be a call that its client moved to the background, or gave up without saying.
  */
 export function waitForNext(d: PendingDecision, t: WaitTiming): Promise<WaitResult> {
   if (d.outcome) return Promise.resolve(d.outcome);
+  endWait(d);
   const queued = deliverQueued(d);
   if (queued) return Promise.resolve(queued);
-  if (d.waiter) return Promise.reject(new Error('another call is already waiting on this decision'));
 
   return new Promise((resolve) => {
     const started = Date.now();
@@ -842,9 +846,11 @@ export function closeFromChat(
 ): { ok: true; outcome: Outcome; already: boolean } | { ok: false; error: string } {
   if (d.outcome) return { ok: true, outcome: d.outcome, already: true };
   const words = c.developerWords.trim();
+  const known = c.declined || d.request.options.some((o) => o.id === c.optionId);
+  if (known) endWait(d); // it would tell the agent the same, a second time
   if (c.declined) settle(d, { status: 'cancelled', via: 'chat', developerWords: words });
   else {
-    if (!d.request.options.some((o) => o.id === c.optionId))
+    if (!known)
       return { ok: false, error: `"${c.optionId}" is not an option id of this decision (${d.request.options.map((o) => o.id).join(', ')})` };
     settle(d, { status: 'decided', optionId: c.optionId!, rationale: c.rationale?.trim() || undefined, decidedAt: Date.now(), via: 'chat', developerWords: words });
   }

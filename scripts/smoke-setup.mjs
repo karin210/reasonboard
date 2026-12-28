@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'jsonc-parser';
-import { allow, remove } from '../dist/allow.js';
+import { AGENTS, allow, remove } from '../dist/allow.js';
 import { planUninstall, uninstall, uninstallCommand } from '../dist/uninstall.js';
 import { launchCommand, planSetup, setup, setupCommand } from '../dist/setup.js';
 
@@ -97,7 +97,7 @@ const AG = '.gemini/antigravity-cli/settings.json';
   check('setup without a terminal or --yes changes nothing', noTty.status === 1 && noTty.stdout.includes('--yes') && h.text('.codex/config.toml') === 'model = "m"\n', noTty.stdout + noTty.stderr);
   const yes = cliRaw('setup', '--yes', '--allow');
   const entry = fileURLToPath(new URL('../dist/index.js', import.meta.url));
-  check('setup --yes --allow end to end: registers this copy of reasonBoard and allows it', yes.status === 0 && h.text('.codex/config.toml') === `model = "m"\n\n[mcp_servers.reasonboard]\ndefault_tools_approval_mode = "approve"\ncommand = "node"\nargs = [${JSON.stringify(entry)}]\n`, h.text('.codex/config.toml') + yes.stdout + yes.stderr);
+  check('setup --yes --allow end to end: registers this copy of reasonBoard and allows it', yes.status === 0 && h.text('.codex/config.toml') === `model = "m"\n\n[mcp_servers.reasonboard]\ndefault_tools_approval_mode = "approve"\ntool_timeout_sec = 900\nenv = { REASONBOARD_WAIT_SLICE_MS = "600000" }\ncommand = "node"\nargs = [${JSON.stringify(entry)}]\n`, h.text('.codex/config.toml') + yes.stdout + yes.stderr);
   check('setup again: nothing to change', cliRaw('setup', '--yes').stdout.includes('Nothing to change'));
   const un = cliRaw('uninstall');
   check('uninstall without a terminal or --yes changes nothing', un.status === 1 && un.stdout.includes('--yes') && h.text('.codex/config.toml').includes('reasonboard'));
@@ -138,7 +138,7 @@ const quiet = async (f) => {
   const yes = await quiet(() => setupCommand([], { ...o, ask: async (q) => (asked.push(q), true) }));
   check('two questions, plus one for the cursor list', yes.code === 0 && asked.length === 3 && asked[2].includes('Cursor'), yes.out);
   check('antigravity: registered (eager) and allowed', h.json('.gemini/config/mcp_config.json').mcpServers.reasonboard.tools.request_decision.eager === true && h.json(AG).permissions.allow[0] === 'mcp(reasonboard/*)');
-  check('codex: a new table with the rule', h.text('.codex/config.toml') === '[mcp_servers.reasonboard]\ndefault_tools_approval_mode = "approve"\ncommand = "node"\nargs = ["/x y/index.js"]\n', h.text('.codex/config.toml'));
+  check('codex: a new table with the rule', h.text('.codex/config.toml') === '[mcp_servers.reasonboard]\ndefault_tools_approval_mode = "approve"\ntool_timeout_sec = 900\nenv = { REASONBOARD_WAIT_SLICE_MS = "600000" }\ncommand = "node"\nargs = ["/x y/index.js"]\n', h.text('.codex/config.toml'));
   check('cursor: the list, once asked', h.json('.cursor/permissions.json').mcpAllowlist[0] === 'reasonboard:*');
   check('zed: registered, comment kept', h.json('.config/zed/settings.json').context_servers.reasonboard.args[0] === '/x y/index.js' && h.text('.config/zed/settings.json').startsWith('// mine'));
   check('opencode 1: under "mcp"', h.json('.config/opencode/opencode.jsonc').mcp.reasonboard.command.join() === 'node,/x y/index.js');
@@ -150,7 +150,7 @@ const quiet = async (f) => {
   const o = { home: h.dir, env: {}, platform: 'linux', launch };
   setup({ ...o, run: () => ({ ok: true, out: '2.1.0' }) });
   check('opencode 2: under "mcp.servers"', h.json('.config/opencode/opencode.json').mcp.servers.reasonboard.type === 'local');
-  check('an existing registration is kept as it is', h.json('.gemini/config/mcp_config.json').mcpServers.reasonboard.command === 'mine');
+  check('an existing registration is kept as it is, with a higher limit', JSON.stringify(h.json('.gemini/config/mcp_config.json').mcpServers.reasonboard) === '{"command":"mine","timeoutSeconds":900,"env":{"REASONBOARD_WAIT_SLICE_MS":"600000"}}', h.text('.gemini/config/mcp_config.json'));
 }
 {
   const h = home({ [AG]: '{}' });
@@ -171,6 +171,29 @@ const quiet = async (f) => {
   const h = home({ '.codex/config.toml': '' });
   setup({ home: h.dir, env: {}, platform: 'linux', launch: { command: 'npx', args: ['-y', 'reasonboard'] }, only: ['codex'] });
   check('codex through npx: time for the first download', h.text('.codex/config.toml').includes('args = ["-y", "reasonboard"]\nstartup_timeout_sec = 60\n'), h.text('.codex/config.toml'));
+}
+{
+  // the time limit of a registration that is there already
+  const codex = AGENTS.find((a) => a.id === 'codex').longerWait;
+  const head = '[mcp_servers.reasonboard]';
+  const limit = `${head}\ntool_timeout_sec = 900`;
+  check('codex: the limit and the setting go together', codex(`${head}\ncommand = "x"\n\n[b]\ny = 1\n`) === `${limit}\nenv = { REASONBOARD_WAIT_SLICE_MS = "600000" }\ncommand = "x"\n\n[b]\ny = 1\n`);
+  check('codex: next to its own variables, on one line', codex(`${head}\nenv = { A = "1" }\n`) === `${limit}\nenv = { REASONBOARD_WAIT_SLICE_MS = "600000", A = "1" }\n`);
+  check('codex: ...or none', codex(`${head}\nenv = {}\n`) === `${limit}\nenv = { REASONBOARD_WAIT_SLICE_MS = "600000" }\n`);
+  check('codex: ...or in a table of their own, after or before it', codex(`${head}\r\nx = 1\r\n[mcp_servers.reasonboard.env]\r\nA = "1"\r\n`) === `${head}\r\ntool_timeout_sec = 900\r\nx = 1\r\n[mcp_servers.reasonboard.env]\r\nREASONBOARD_WAIT_SLICE_MS = "600000"\r\nA = "1"\r\n` && codex(`[mcp_servers.reasonboard.env]\nA = "1"\n${head}\nx = 1\n`) === `[mcp_servers.reasonboard.env]\nREASONBOARD_WAIT_SLICE_MS = "600000"\nA = "1"\n${limit}\nx = 1\n`);
+  const kept = [`${head}\ntool_timeout_sec = 90\n`, `${head}\nenv = { REASONBOARD_WAIT_SLICE_MS = "9000" }\n`, '[mcp_servers.other]\nx = 1\n', codex(`${head}\nx = 1\n`)];
+  check("codex: the developer's own limit stays, and nothing is added twice", kept.every((t) => codex(t) === t));
+
+  const before = `m = 1\n\n${head}\ncommand = "x"\n`;
+  const h = home({ '.codex/config.toml': before });
+  const o = { home: h.dir, env: {}, platform: 'linux', launch };
+  const no = await quiet(() => setupCommand(['--no-allow'], { ...o, ask: async () => false }));
+  check('a registration from before: a no leaves its limit', no.out.includes('raise its time limit') && h.text('.codex/config.toml') === before, no.out);
+  const asked = [];
+  const yes = await quiet(() => setupCommand(['--no-allow'], { ...o, ask: async (q) => (asked.push(q), true) }));
+  check('...and a yes raises it', asked.length === 1 && asked[0].includes('time limit') && yes.out.includes('time limit raised') && h.text('.codex/config.toml').includes('tool_timeout_sec = 900'), yes.out);
+  const other = home({ '.gemini/config/mcp_config.json': '{ broken', [AG]: '{}' });
+  check('settings that can\'t be read: no promise about the limit', !planSetup({ ...o, home: other.dir }).find((p) => p.id === 'antigravity').error && other.text('.gemini/config/mcp_config.json') === '{ broken');
 }
 check('through npx: the package is registered, not the cache path', launchCommand('/home/u/.npm/_npx/ab12/node_modules/reasonboard/dist/index.js', 'linux').args.join(' ') === '-y reasonboard' && launchCommand('C:\\u\\_npx\\ab\\index.js', 'win32').command === 'cmd');
 

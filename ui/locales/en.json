@@ -148,7 +148,7 @@
   "continue": {"text": "continue", "note": "The word the developer types to the agent in its chat to bring it back"},
   "conn.waiting": {"text": "Agent connected · waiting for you", "note": "Status in the top bar. Short, like the other conn.* ones"},
   "conn.waiting.left": {"text": "Agent connected · waiting for you · {time} left", "note": "{time} is minutes:seconds"},
-  "conn.waiting.tip": {"text": "The agent is waiting for your answer on this page. To talk to it in its chat first, press Esc there."},
+  "conn.waiting.tip": {"text": "The agent is waiting for your answer on this page. To talk to it in its chat first, press Esc there: without it, the agent may not read what you write until you answer here."},
   "conn.answering": {"text": "Agent connected · answering…"},
   "conn.working": {"text": "Agent connected · working…"},
   "conn.writing": {"text": "Agent connected · writing the rest…"},

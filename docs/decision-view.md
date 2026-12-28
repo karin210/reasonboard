@@ -14,9 +14,10 @@ The view is in the language you write to the agent in. The page's own text (butt
 
 - **Status pill**: the agent's connection to the page, with a coloured dot.
   - Green, "Agent connected · waiting for you": the agent is waiting on your decision. To talk to it in its
-    chat first, press Esc there.
+    chat first, press Esc there: without it, the agent may not read what you write until you answer on the page. See
+    [How long one call waits](configuration.md#how-long-one-call-waits).
   - Grey (pulsing), "Agent connected · answering…" (or "working…"): the agent is busy with something from
-    the page.
+    the page. "Writing the rest…" means that sections of the page are still [on their way](#the-page-opens-before-all-of-it-is-there).
   - Amber, "Agent paused · not watching this page": the agent isn't waiting on the page (you pressed Esc,
     wrote to it in its chat, or the page didn't get your focus in its first 30 seconds). A strip under the top
     bar says so. A click here is still recorded, and questions asked here wait, until you say **continue** to
@@ -109,6 +110,15 @@ system or how they connect, and otherwise picks something clearer.
 Ask in the discussion, from this page, for another chart, diagram or table, and the agent adds it to the
 end of the overview. It gets a **New** tag and fades in; the rest of the page stays as it was. See
 [Asking for new UI](discussion.md#asking-for-new-ui).
+
+### The page opens before all of it is there
+
+The agent opens the page as soon as it has the options and its recommendation, and sends the other sections one by one. Until each arrives,
+its title holds its place with "The agent is preparing this part". You don't have to wait for them: read the options, ask, or decide.
+
+- A section that arrives fades in where its title was. What you are reading stays as it is.
+- The fit on the cards appears when the comparison arrives.
+- If you decide or stop first, what was missing isn't shown.
 
 ### Add and remove metrics and risks
 

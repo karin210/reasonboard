@@ -178,10 +178,11 @@ const check = (name, ok, extra = '') => {
   const ac = new AbortController();
   const w = continueDecision({ decisionId: info.id, answers: [{ threadId: 't1', answer: 'a' }] }, { signal: ac.signal });
   await tick();
-  const dbl = await continueDecision({ decisionId: info.id, answers: [] });
-  check('second concurrent wait on the same decision -> error', !dbl.ok && dbl.error.includes('already waiting'));
+  const newer = continueDecision({ decisionId: info.id, answers: [] }, { signal: ac.signal });
+  const old = await w;
+  check('a newer wait takes over, and the older one says so', old.ok && old.outcome.status === 'away' && old.outcome.reason === 'replaced' && (await snap(info)).agentWaiting && !(await snap(info)).agentAway);
   ac.abort();
-  const r = await w;
+  const r = await newer;
   check('abort during continue -> away, the decision stays open', r.ok && r.outcome.status === 'away' && !r.decision.outcome);
   await http('POST', `/api/decisions/${info.id}/stop`, { token: info.token, body: {} });
 }

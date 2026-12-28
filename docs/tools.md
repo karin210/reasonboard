@@ -5,8 +5,9 @@ in its chat. `wait_decision` and `continue_decision` **wait** while the develope
 the same kinds of result. `close_decision` records an answer
 the developer gave in the agent's chat. `get_block_catalog` returns the block formats right away.
 
-A wait is short. It ends after about 45 seconds with "still waiting" (the agent calls `wait_decision` again,
-which keeps every call under a client's tool-call timeout: Codex's default is 60 seconds). Leaving the view
+A wait lasts [up to 10 minutes](configuration.md#how-long-one-call-waits), or less where the client allows less. Then it ends with
+"still waiting" and the agent calls `wait_decision` again. If a newer call waits on the same decision, it takes over from the
+older one. Leaving the view
 doesn't end it (unless `REASONBOARD_AWAY_GRACE_MS` is set): to talk to the agent in its chat, the developer presses
 Esc, which the agent tells them before it starts waiting. After that it answers in the chat, ending each
 reply with a line saying the view is paused, until they say "continue". See
@@ -330,8 +331,8 @@ Structured output is planned.
 | Status | What the agent is told |
 |---|---|
 | `question` | The questions (each with its `threadId` and topic, inside `<developer-question>` tags, followed by what its `Reference: #N` lines point at, in `<pointed ref="#N">` tags), the options to weigh (each with its `requestId`, inside `<developer-option>` tags), the metrics and risks to add (each with its `requestId`, its block, and the text inside `<developer-item>` tags), the criteria to add (inside `<developer-criterion>` tags), what the developer removed and the weights they changed since the last time, the requested deep dives and/or the picks to suggest questions for (each with its `requestId`, inside `<pointed>` tags), plus instructions for answering with `continue_decision` |
-| `waiting` | From `request_decision`, always first unless something already happened: the view is open; write its link in the chat, then call `wait_decision`. After that: the developer is still in the view: call `wait_decision`, unless they wrote in chat meanwhile (then the view is paused: see `away`) |
-| `away` | The developer never looked at the view (the result then carries the link), or left it with `REASONBOARD_AWAY_GRACE_MS` set. End the turn with the paused line; when they write: "continue" → `wait_decision`; their decision → ask before `close_decision`; anything else → answer it, end with the paused line, don't wait |
+| `waiting` | From `request_decision`, always first unless something already happened: the view is open; write its link in the chat, then call `wait_decision`. After that: the developer is still in the view: call `wait_decision`, unless they wrote in chat meanwhile and the agent hasn't answered yet (then the view is paused: see `away`) |
+| `away` | The developer never looked at the view (the result then carries the link), or left it with `REASONBOARD_AWAY_GRACE_MS` set. End the turn with the paused line; when they write: "continue" → `wait_decision`; their decision → ask before `close_decision`; anything else → answer it, end with the paused line, don't wait. An older call also gets it when a newer one takes over: there is nothing to do then, the newer one brings the answer |
 | `decided` | The chosen option, the developer's reason if they gave one (in the bar or in chat, inside `<developer-reason>` tags), how many discussion topics were held, and how to [record the decision](decision-view.md#decision-record) in the project, with the chosen option's pros, cons and main criteria as the view last showed them (`src/record.ts`). Last, to [ask before building](decision-view.md#before-building) if the choice changes the project. A choice made in the view: start the reply with one line saying it got it and the view is closed. A choice made in chat says so |
 | `cancelled` | The developer declined in chat (`close_decision` with `declined`). No decision was made: ask them how to proceed, do not assume an option |
 | `stopped` | Stop working on the task, do not make the changes, do not retry; say in one line that it stopped and the view is closed, then end the turn |
@@ -345,7 +346,4 @@ Errors come back with `isError: true` and a message the agent can act on, for ex
 
 ## Progress notifications
 
-If the client sends a `progressToken`, reasonBoard sends `notifications/progress`:
-
-- The first one contains the decision URL, as a fallback if the browser didn't open.
-- After that, a heartbeat every 15 seconds while the agent waits, with the URL too.
+If the client sends a `progressToken`, reasonBoard sends `notifications/progress`: one, with the decision URL, as a fallback if the browser didn't open. Only in OpenCode, which ends a call after 60 seconds of silence, another follows every 15 seconds while the agent waits.

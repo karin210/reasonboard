@@ -67,9 +67,9 @@ runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, a
 |---|---|
 | `scripts/smoke-http.mjs` | Tokens, Host check, CSP, assets, path traversal, expiry, no HTML assignment in the page code, and component previews: their policy, unsafe markup rejected, images only from the project, and options as changes of today's |
 | `scripts/smoke-i18n.mjs` | Every text the UI asks for is in `en.json` and the other way round, each translation has the same keys and placeholders, the English in the HTML matches, and a decision's language reaches the page |
-| `scripts/smoke-setup.mjs` | `reasonboard setup`, `reasonboard allow` and `reasonboard uninstall` on a throwaway home folder: each agent's registration and rule, added and removed, existing settings and comments kept, broken files left alone |
+| `scripts/smoke-setup.mjs` | `reasonboard setup`, `reasonboard allow` and `reasonboard uninstall` on a throwaway home folder: each agent's registration, rule and time limit, added and removed, existing settings and comments kept, broken files left alone |
 | `scripts/smoke-open.mjs` | Which command opens the browser on each OS, run for real against stand-ins on macOS and Linux; the display and editor found when the client passes few variables; the home folder check |
-| `scripts/smoke-handoff.mjs` | Choose, stop, timeout, a cancelled call leaving the view open, progress heartbeats, CSRF checks, first-outcome-wins, short waits ("still waiting"), presence (leaving the view, never looking at it), `close_decision` |
+| `scripts/smoke-handoff.mjs` | Choose, stop, timeout, a cancelled call leaving the view open, the progress message, CSRF checks, first-outcome-wins, how long a call waits in each client and how it is recognised, "still waiting", a newer call taking over, presence (leaving the view, never looking at it), `close_decision` |
 | `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the decision page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
 | `scripts/smoke-parts.mjs` | The decision page in parts, mockups copied from the project's files (JSX, Svelte, Vue, HTML and CSS), and the size of the tools |
 | `scripts/smoke-views.mjs` | Entire views in parts and the reminders of what is left, one element of a mockup changed alone, one component on its own page, and what the agent reads about them |
@@ -87,6 +87,10 @@ Each agent is one entry in `AGENTS` (`src/allow.ts`):
 | `registered` | Whether reasonBoard is already one of its servers |
 | `register` | How to add it. `addServer` covers JSON settings; use the agent's own command if it rewrites its file while running, as Claude Code does |
 | `file`, `edit` | Where the "allow reasonBoard's tools" rule goes, and the file's new text. Return the same text when the rule is there, or `{ manual }` when the developer has to do it |
+| `longerWait` | Only if it ends a call before 10 minutes and lets a server have a limit of its own: its registration with that limit raised, and `REASONBOARD_WAIT_SLICE_MS` at `600000` next to it. Return the same text if the developer set either |
+
+Then find out how long it lets a silent tool call last (if progress messages extend it, see `signalMs`), and add it to `waitSliceMs` (`src/handoff.ts`) by the name it
+gives itself in MCP's `clientInfo`. Measure it with a tool that is slow on purpose: what the documentation says may be old. Without an entry, a call waits 45 seconds.
 
 Use the formats in the agent's own documentation, and allow only reasonBoard: never turn on a global auto-approve.
 Then add a case to `scripts/smoke-setup.mjs`, and the agent to the lists in
@@ -144,7 +148,7 @@ tell whether the agent actually called reasonBoard.
 | `setup` doesn't find an agent | Its command isn't on the PATH and it has no settings folder yet. Start the agent once, or name it: `setup codex` |
 | `setup` says a file is not valid JSON | Fix the file first: reasonBoard leaves it alone rather than risk your settings |
 | The agent still asks after `setup` | Start a new session. If it still asks, one of your own `ask` or `deny` rules, or a company policy, comes first |
-| Your client ends reasonBoard's tool calls with a timeout | Its tool-call limit is below 45 s. Lower `REASONBOARD_WAIT_SLICE_MS` under it |
+| Your client ends reasonBoard's tool calls with a timeout | Its tool-call limit is lower than reasonBoard expects. Set `REASONBOARD_WAIT_SLICE_MS` under it: see [How long one call waits](configuration.md#how-long-one-call-waits) |
 | `npm run preview` fails with a module or import error | Run `npm run build`: the preview runs the compiled code in `dist/` |
 | **Download PNG** saves an `.svg` file instead | The browser refuses to read back a canvas drawn from a `<foreignObject>` (older Safari). The SVG is the same picture: open it in a browser, or use Chrome, Edge or Firefox for PNGs |
 | **Copy as image** shows a red icon | The browser can't put images on the clipboard (no `ClipboardItem`), or the page isn't on `127.0.0.1`/`localhost`. **Download PNG** still works. The cause is in the browser console |
