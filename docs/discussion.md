@@ -40,6 +40,8 @@ browser's element picker works:
 - a click or <kbd>Enter</kbd> adds the element; dragging over text adds just that text;
   <kbd>Esc</kbd>, the button again or a click back in the panel stops without adding anything.
 
+In a [mockup](decision-view.md#component-previews), every element can be picked, as in the page's own. Its zoom and layout buttons keep working while you point, so you can zoom in first.
+
 While you point, clicks on the page do nothing else: no link opens, the diagram
 doesn't pan. Scrolling still works, and the highlight follows what is under the pointer.
 
@@ -61,6 +63,7 @@ usually a few seconds later, they replace the note as chips, under the heading *
 - **−** collapses the suggestions to their heading, and **+** shows them again. They go away once you send the
   message. Or just write your own question under the reference.
 - **×** dismisses the note while the agent is still writing them.
+- **Focus on this component** also shows when you pick an element of a mockup: it [compares only that component](decision-view.md#one-component-on-its-own) in a new tab, at once.
 
 The questions come from the agent through the same loop as everything else, so they work in any client:
 the pick reaches it like a question (`POST /api/decisions/<id>/question-suggestions`), and it answers with
@@ -112,12 +115,16 @@ thread says which block changed, and **Show it** takes you there.
 - **If the change doesn't fit** (that kind of block can't show it, it's over its limits, or nothing in the project backs it), the block stays as it is and
   the agent's answer says what the problem is and what would work instead.
 - The metrics, risks and criteria you [added or took off](decision-view.md) count: the agent sees the block as you do, and what you took off can still be put back.
+- **An element of a mockup changes alone.** Pick one button and ask for another color: the other buttons, and the other options, stay as they are. To change it in every option, say so.
 - A question about a block is just a question: nothing changes. You can also name the block instead of pointing at it.
 
 How it works: the picker sends the block's place with the reference (`target`, `targetOf` in `ui/picker.js`). The agent gets the
 block's address (such as `decision/1.0`), what it shows now (past 12,000 characters, it works from what it last sent) and its format, and answers with `editBlocks` in `continue_decision`
 ([`src/edits.ts`](../src/edits.ts)). If it tries to add a section for a question that points at a block, reasonBoard asks it once
 whether it meant to change that block; a request for something new still goes through.
+
+For an element of a mockup, the reference also says which one (`element`), and the server finds it in the markup the agent sent ([`src/markup.ts`](../src/markup.ts)). The agent gets that
+element's source and answers with `editElements`: CSS for it alone, or its new markup.
 
 ## The loop
 

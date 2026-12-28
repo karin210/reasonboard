@@ -1,0 +1,129 @@
+// reasonBoard page of one component: /d/<decisionId>/focus/<focusId>
+// An element the developer picked inside a mockup, compared on its own across the options. It draws the same mockups as
+// the page it came from, each cut to that element (ui/preview.js), so a change asked for here shows there too. The
+// server finds the element in the options that share its markup; the agent finds it in the rest (src/focus.ts).
+// SECURITY: all data was written by an LLM: text nodes only, never HTML, never style attributes.
+import { $, h, api, decisionId, pageUrl, showBanner, showConnection, showAway, WAITING_TIP, setWorkspace, enhanceRefs, watchPresence } from './shared.js';
+import { tr } from './i18n.js';
+import { blockEl, flashEdited } from './items.js';
+import { previewBlock, updatePreview } from './preview.js';
+import { createPanel } from './panel.js';
+import { createDecisionBar } from './decision-bar.js';
+
+const focusId = location.pathname.split('/')[4];
+const POLL_MS = 2000;
+const state = { snap: null, version: -1, closed: false, timers: [] };
+let panel;
+let bar;
+
+boot();
+
+async function boot() {
+  let data;
+  try {
+    const r = await api();
+    if (r.status === 404) return closed('expired');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    data = await r.json();
+  } catch (e) {
+    return showBanner('err', tr('focus.load.error'), String(e.message ?? e));
+  }
+  setWorkspace(data.workspace);
+  bar = createDecisionBar({ onSent: () => stop('decided'), onStopped: () => stop('stopped'), onClosed: closed });
+  panel = createPanel({ bar: bar.el, refresh: poll, onClosed: closed, examples, focus: { id: focusId, page: pageOf(focusIn(data)) } });
+  apply(data);
+  if (state.closed) return;
+  state.timers.push(setInterval(poll, POLL_MS));
+  watchPresence(poll); // this page counts as "in the view" too
+}
+
+let failures = 0;
+async function poll() {
+  if (state.closed) return;
+  try {
+    const r = await api(`?v=${state.version}`);
+    if (r.status === 404) return closed('expired');
+    const data = await r.json();
+    failures = 0;
+    if (!data.unchanged) apply(data);
+  } catch {
+    if (++failures >= 3) closed('gone'); // one failure can be transient
+  }
+}
+
+const focusIn = (data) => data.focuses?.find((x) => x.id === focusId);
+const address = (at) => /^(?:decision|dive:(.+))\/(\d+)\.(\d+)$/.exec(at ?? '');
+const pageOf = (focus) => {
+  const dive = address(focus?.block)?.[1];
+  return dive ? { kind: 'dive', optionId: dive } : { kind: 'decision' };
+};
+function blockIn(data, at) {
+  const [, dive, i, j] = address(at) ?? [];
+  const sections = dive ? data.dives?.find((x) => x.optionId === dive)?.data?.sections : data.request.overview;
+  return at ? sections?.[i]?.blocks[j] : null;
+}
+
+function apply(data) {
+  state.snap = data;
+  state.version = data.version;
+  setWorkspace(data.workspace);
+  const req = data.request;
+  const focus = focusIn(data);
+  document.title = tr('page.focus.tab', { name: focus?.title ?? '' });
+  $('title').textContent = focus?.title ?? tr('page.focus.unavailable');
+  $('decision-title').textContent = req.title;
+  bar.setOptions(req.options);
+  panel.update(data);
+
+  const block = focus && blockIn(data, focus.block);
+  if (block?.kind === 'preview') draw(block, focus, req.options);
+  else if (!$('content').firstChild) showBanner('warn', tr('focus.gone'), tr('focus.gone.detail'));
+  flashEdited(data);
+  renderStatus(focus, data);
+  if (data.status !== 'pending') closed(data.status);
+}
+
+function draw(block, focus, options) {
+  const { optionId } = pageOf(focus);
+  $('back').replaceChildren(h('a', { href: pageUrl(optionId), target: optionId ? `reasonboard-dive-${decisionId}-${optionId}` : `reasonboard-decision-${decisionId}` }, tr('focus.back')));
+  $('back').hidden = false;
+  const old = $('content').firstChild;
+  if (old?.dataset.at === focus.block && updatePreview(old, block, focus.tabs)) return;
+  const body = previewBlock(block, focus.block, options, focus.tabs);
+  if (body) $('content').replaceChildren(blockEl({ ...block, title: null }, body, focus.block));
+  enhanceRefs($('main'));
+}
+
+function renderStatus(focus, data) {
+  if (data.status !== 'pending') return; // closed() shows the final state
+  const slow = data.agentSilent ? 'slow' : null;
+  if (data.agentAway) showAway(data.agentSilent);
+  else if (focus && !focus.ready) showConnection('busy', tr('conn.preparing'), '', slow);
+  else if (data.agentWaiting) showConnection('waiting', tr('conn.waiting'), WAITING_TIP);
+  else showConnection('busy', tr('conn.working'), '', slow);
+}
+
+const examples = () => {
+  const name = focusIn(state.snap)?.title;
+  return name ? [{ topic: name.slice(0, 80), msg: tr('focus.example', { name }) }] : [];
+};
+
+// ---------- end states ----------
+const CLOSED = ['decided', 'cancelled', 'stopped', 'timeout', 'expired', 'gone']; // closed.* in ui/locales
+function stop(how = 'closed') {
+  state.closed = true;
+  document.body.classList.add('closed');
+  state.timers.forEach(clearInterval);
+  panel?.close();
+  showConnection('done', tr('conn.closed', { state: tr(`ended.${how}`) }));
+}
+
+function closed(status) {
+  if (state.closed) return;
+  stop(status === 'decided' ? 'decided' : 'closed');
+  bar?.close();
+  const why = CLOSED.includes(status) ? status : 'expired';
+  const name = status === 'decided' && state.snap?.request.options.find((o) => o.id === state.snap.decidedOptionId)?.name;
+  showBanner(status === 'decided' ? 'ok' : 'warn', name ? tr('closed.decided.option', { option: name }) : tr(`closed.${why}.title`), status === 'decided' ? '' : tr(`closed.${why}`));
+  if (!state.snap) $('title').textContent = tr('page.focus.unavailable');
+}

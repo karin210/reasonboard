@@ -4,12 +4,15 @@ import {
   applyAgentReply,
   closeFromChat,
   createPending,
+  deliverQueued,
   getById,
   pendingCriteria,
   pendingDives,
+  pendingFocuses,
   pendingItems,
   pendingOptions,
   pendingSuggestions,
+  pendingViews,
   todayPaths,
   unansweredQuestions,
   waitForNext,
@@ -120,10 +123,15 @@ async function missingFromProject(d: PendingDecision, delivered: NonNullable<Par
   ];
 }
 
-/** What the agent received and has not delivered yet, as a reminder: it goes before any more waiting. */
+/**
+ * What the agent received and has not delivered yet, as a reminder: it goes before any more waiting. An entire view that
+ * is still being drawn doesn't hold up the developer: what they asked meanwhile comes along.
+ */
 function stillOpen(d: PendingDecision): QuestionResult | null {
-  const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d), newItems: pendingItems(d), newCriteria: pendingCriteria(d) };
-  return Object.values(open).some((list) => list.length) ? { status: 'question', ...open, reminder: true } : null;
+  const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d), newItems: pendingItems(d), newCriteria: pendingCriteria(d), focuses: pendingFocuses(d) };
+  const views = pendingViews(d);
+  if (!Object.values(open).some((list) => list.length)) return views.length ? (deliverQueued(d) ?? { status: 'question', ...open, views, reminder: true }) : null;
+  return { status: 'question', ...open, views, reminder: true };
 }
 
 /** continue_decision: deliver answers (+ optional revisions), then wait again. */
@@ -142,10 +150,12 @@ export async function continueDecision(
   const weighed = input.weighedOptions ?? [];
   const blockItems = input.blockItems ?? [];
   const editBlocks = input.editBlocks ?? [];
-  const files = await mediaErrors([deepDives, editBlocks, input.revise], d.projectRoot);
+  const { editElements = [], viewSections = [], focusViews = [] } = input;
+  const files = await mediaErrors([deepDives, editBlocks, input.revise, editElements, viewSections], d.projectRoot);
   if (files.length) return { ok: false, error: `${mediaProblem(files)} Nothing was applied; fix it and call continue_decision again.` };
-  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems, editBlocks);
+  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems, editBlocks, { editElements, viewSections, focusViews });
   if (!applied.ok) return { ok: false, error: `${applied.error}. Nothing was applied; fix it and call continue_decision again.` };
+  for (const id of applied.opened) if (d.url) tryOpenBrowser(d.url.replace('?', `/focus/${id}?`)); // the developer asked to see it on its own
   // Checked alongside the wait (it lists the project's files), so the wait starts at once; its
   // warnings come with this call's result.
   const missingP = missingFromProject(d, [...deepDives, ...editBlocks.filter((x) => x.kind === 'files' && x.data).map((x) => ({ sections: [{ blocks: [{ kind: 'files', data: x.data }] }] }))]).catch(() => []);
@@ -159,7 +169,7 @@ export async function continueDecision(
 
   // Everything the agent received must be delivered before it waits again.
   const open = stillOpen(d);
-  if (open && answers.length === 0 && deepDives.length === 0 && suggested.length === 0 && weighed.length === 0 && blockItems.length === 0) {
+  if (open?.reminder && !viewSections.length && !focusViews.length && answers.length === 0 && deepDives.length === 0 && suggested.length === 0 && weighed.length === 0 && blockItems.length === 0) {
     const missing = [
       ...open.questions.map((q) => `question ${q.threadId}`),
       ...open.dives.map((x) => `deep dive for "${x.optionId}"`),
@@ -167,10 +177,12 @@ export async function continueDecision(
       ...open.newOptions.map((x) => `option to weigh ${x.requestId}`),
       ...open.newItems.map((x) => `item to add ${x.requestId}`),
       ...open.newCriteria.map((x) => `criterion to add ${x.requestId}`),
+      ...open.focuses.map((x) => `component on its own ${x.focusId}`),
+      ...open.views.map((x) => `sections of the view ${x.block} (${x.more.join(', ')})`),
     ];
     return {
       ok: false,
-      error: `Still open: ${missing.join(', ')}. Call continue_decision with one answer per threadId, one deepDives entry per requested option, and one suggestedQuestions, weighedOptions or blockItems entry per requestId.`,
+      error: `Still open: ${missing.join(', ')}. Call continue_decision with one answer per threadId, one deepDives entry per requested option, and one suggestedQuestions, weighedOptions or blockItems entry per requestId, one focusViews entry per focusId, and viewSections for the rest of a view.`,
     };
   }
   if (open) return { ok: true, outcome: open, decision: d, warnings: await withWarnings() };

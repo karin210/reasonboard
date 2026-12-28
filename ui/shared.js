@@ -29,7 +29,7 @@ function build(el, attrs, kids) {
 }
 
 // ---------- API ----------
-// Both /d/<id> and /d/<id>/options/<optionId> carry the decision id in the second segment.
+// Every page (/d/<id>, /d/<id>/options/<optionId>, /d/<id>/focus/<focusId>) carries the decision id in the second segment.
 export const decisionId = location.pathname.split('/')[2];
 export const token = new URLSearchParams(location.search).get('t') ?? '';
 export function api(path = '', init = {}) {
@@ -61,6 +61,8 @@ export function watchPresence(report) {
   });
 }
 export const pageUrl = (optionId) => `/d/${decisionId}${optionId ? `/options/${encodeURIComponent(optionId)}` : ''}?t=${encodeURIComponent(token)}`;
+/** The page of one component of the mockups (ui/focus.js). */
+export const focusUrl = (id) => pageUrl().replace('?', `/focus/${encodeURIComponent(id)}?`);
 
 // ---------- markdown (safe subset: headings, lists, paragraphs, **bold**, `code`) ----------
 export function markdown(src) {

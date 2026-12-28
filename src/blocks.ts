@@ -230,15 +230,18 @@ export const BLOCKS = {
   preview: {
     schema: PreviewData,
     spec:
-      'ONE UI component or section (a card, a hero) as it is and as each option leaves it, ONLY when the choice is how it looks (the project is not touched). ' +
-      '"today" is the REAL component, not a drawing of it: read its code and copy ALL of its markup and CSS, with the variables and global styles it uses, its @media rules and real texts ' +
+      'how a UI component, or an ENTIRE VIEW (a page, a screen), is now and as each option leaves it, ONLY when the choice is how it looks (the project is not touched). ' +
+      '"today" is the REAL one, not a drawing of it: read its code and copy ALL of its markup and CSS, with the variables and global styles it uses, its @media rules and real texts ' +
       '(Tailwind or a component library: the CSS it amounts to). Use its real images and logo by their path in the project, in src or url(): "public/hero.jpg". Never redraw, simplify or replace them. ' +
       'Each option sends ONLY what it changes in "today": {"change":".hero__logo{background:none}"}, CSS that comes after today\'s; if its markup changes, also "states" with those states whole. {} = looks like today. ' +
       'If they asked to see one change, that change exactly as asked is the FIRST option and nothing else moves in it; ideas of your own go after it. ' +
-      'width: the px it takes in the app, or "full" if it spans the window (a hero, a header), shown in a real window (1440x900, phone 375x812; vh works). ' +
+      'width: the px it takes in the app, or "full" if it spans the window (a hero, a header), shown in a real window (1440x900, phone 375x812; vh works). The page has zoom, and shows the options side by side or stacked. ' +
       'The page has a Desktop/Phone switch that the @media rules follow, so states are never screen sizes: they are the component\'s own (Default, Error, Sold out), 1-4. ' +
       'No scripts, web files or fixed position. Hover and focus work through CSS; a dark theme goes under ".dark". ' +
-      '"today": {"width":320,"css":".card{...}@media(max-width:600px){...}","states":[{"name":"Default","html":"<article class=\\"card\\"><img src=\\"public/shoe.jpg\\" alt=\\"\\">...</article>"}],"note":"optional"}. Without perOption (a deep dive), send it whole, like "today"',
+      '"today": {"width":320,"css":".card{...}@media(max-width:600px){...}","states":[{"name":"Default","html":"<article class=\\"card\\"><img src=\\"public/shoe.jpg\\" alt=\\"\\">...</article>"}],"note":"optional"}. Without perOption (a deep dive), send it whole, like "today". ' +
+      'AN ENTIRE VIEW goes in ONE preview block, "sections" instead of "states", from top to bottom, ALL of them, footer included, width "full": {"width":"full","css":"the global styles; what a wrapper of the page sets goes on body","sections":[{"name":"Hero","html":"<section>...</section>","css":"its own styles"}],"more":["Benefits","Footer"]}. ' +
+      'Send only the first one or two (what the first screen shows) here, so the developer sees something at once, and name EVERY other one in "more" of "today": you send those next, a few at a time (viewSections in continue_decision). One you cannot draw goes in "leftOut". ' +
+      'An option sends the sections it changes, whole, by the same name, and/or "change"; to drop, move or add some, also "order", the names it shows from top to bottom (coming ones included)',
   },
   wireframes: {
     schema: z
@@ -246,7 +249,7 @@ export const BLOCKS = {
       .min(1)
       .max(3),
     spec:
-      'ONLY when users would see something different: whole screens or flows as boxes (for how one component looks, preview), 1-3 example screens, top-to-bottom blocks (kind header|nav|text|input|button|list|card|image|tabs|form|toast|modal). ' +
+      'ONLY when users would see something different: screens or flows as boxes, for what is where and what happens, not for how it looks (that is preview), 1-3 example screens, top-to-bottom blocks (kind header|nav|text|input|button|list|card|image|tabs|form|toast|modal). ' +
       '[{"screen":"Sign in","before":{"blocks":[{"kind":"input","label":"Email"}]},"after":{"blocks":[{"kind":"button","label":"Passkey","change":"added"}]}}]',
   },
   steps: {
@@ -458,7 +461,7 @@ const PICK_VISUALS =
   'from its trigger to its effect (e.g. add to cart > store > what re-renders), so the tabs differ only where the options do. ' +
   'What it is like to write (API, syntax, query, config): code, the same small piece of this project per option (about 5-20 lines). ' +
   'Who calls whom, and when: sequence. How much: metrics or chart. Where files go: tree. Data shapes: entities. Which parts exist or connect: graph or diagram. ' +
-  'How a UI component looks (design, style, variants, "show me X without Y"): preview, "today" plus what each option changes in it. ' +
+  'How a UI component or an entire view looks (design, style, variants, "show me X without Y"): preview, "today" plus what each option changes in it. ' +
   'Code must show the part that differs in daily use, never installation or setup boilerplate (creating a store, a provider, a client): it looks alike in every option.';
 
 /** Which blocks tend to explain which kind of decision. A hint, not a rule. */
@@ -469,7 +472,7 @@ const ARCHETYPES = [
   'services, infra, deployment, cloud: graph (topology), sequence (request path), metrics or chart (latency, cost at scale), risks',
   'databases, data models, migrations: entities, graph (data flow), steps (migration runbook), metrics, risks',
   'APIs, protocols, integrations: sequence, entities (payloads), table (endpoints), code',
-  'the design of a UI component: preview per option plus "today", then impact (accessibility, consistency, reuse)',
+  'the design of a UI component or of an entire view: preview per option plus "today", then impact (accessibility, consistency, reuse)',
   'UI/UX, frontend flows: wireframes, steps (user journeys), impact',
   'testing, CI/CD, release process: graph (pipeline), steps (procedure), metrics (duration, flakiness), table',
   'data/ML pipelines: graph, metrics (quality, latency, cost), chart, table',

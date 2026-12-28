@@ -1,13 +1,13 @@
 // reasonBoard diagram zoom: the same for every SVG diagram (the architecture diagram, graphs and sequences).
 // A diagram shrinks to its figure's width only while its smallest text stays readable (MIN_TEXT); past
 // that, the figure scrolls. From there it can be zoomed in, or out until all of its width fits.
-// The figure scrolls and pans: drag, scrollbars or arrow keys.
+// The figure scrolls and pans: drag, scrollbars or arrow keys. The previews (ui/preview.js) share its buttons and steps.
 import { h } from './shared.js';
 import { tr } from './i18n.js';
 
 const MIN_TEXT = 11; // px on screen: a diagram's smallest text, unless the developer zooms out
 const ZOOM_MAX = 4;
-const ZOOM_STEP = 1.25;
+export const ZOOM_STEP = 1.25;
 const EPS = 1e-3;
 
 const svgOf = (fig) => fig.querySelector('svg.diagram');
@@ -32,17 +32,33 @@ function widen(fig, svg) {
   block.classList.toggle('wide', natural(svg)[0] * readable + block.clientWidth - inner > column);
 }
 
+/** The −, 100% and + buttons. `by(factor)` and `reset()` do it; `show` says where the zoom is. */
+export function zoomButtons(label, hint, { by, reset }) {
+  const button = (cls, text, name, tip, onclick) => h('button', { type: 'button', class: cls, 'aria-label': name, title: tip, onclick }, text);
+  const out = button('zoom-btn', '−', tr('diagram.zoom.out'), tr('diagram.zoom.out.tip'), () => by(1 / ZOOM_STEP));
+  const level = button('zoom-level', '100%', tr('diagram.zoom.reset'), tr('diagram.zoom.reset.tip'), reset);
+  const into = button('zoom-btn', '+', tr('diagram.zoom.in'), tr('diagram.zoom.in.tip'), () => by(ZOOM_STEP));
+  return {
+    el: h('div', { class: 'zoom-ctl', role: 'group', 'aria-label': label, title: hint, 'data-noexport': '' }, out, level, into),
+    show(scale, { isDefault, canOut, canIn }) {
+      level.textContent = `${Math.round(scale * 100)}%`;
+      level.disabled = isDefault;
+      out.disabled = !canOut;
+      into.disabled = !canIn;
+    },
+  };
+}
+
+/** How much a Ctrl + wheel event (a trackpad pinch comes as one too) zooms. */
+export const wheelFactor = (e) => Math.exp(-e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1) * 0.002);
+
 /**
  * Zoom and pan for the diagram in `fig` (its `svg.diagram`; after replacing it, call `apply`).
  * `view` keeps the zoom (null: the default size, else a scale of the natural size) and the scroll position:
  * pass the same one again when the figure is drawn again. Returns the buttons, for the caller to place.
  */
 export function zoomable(fig, view = { zoom: null, left: null, top: 0 }) {
-  const button = (cls, text, label, tip, onclick) => h('button', { type: 'button', class: cls, 'aria-label': label, title: tip, onclick }, text);
-  const out = button('zoom-btn', '−', tr('diagram.zoom.out'), tr('diagram.zoom.out.tip'), () => zoomBy(1 / ZOOM_STEP));
-  const reset = button('zoom-level', '100%', tr('diagram.zoom.reset'), tr('diagram.zoom.reset.tip'), () => zoomTo(null));
-  const into = button('zoom-btn', '+', tr('diagram.zoom.in'), tr('diagram.zoom.in.tip'), () => zoomBy(ZOOM_STEP));
-  const controls = h('div', { class: 'zoom-ctl', role: 'group', 'aria-label': tr('diagram.zoom.group'), title: tr('diagram.zoom.hint'), 'data-noexport': '' }, out, reset, into);
+  const buttons = zoomButtons(tr('diagram.zoom.group'), tr('diagram.zoom.hint'), { by: (f) => zoomBy(f), reset: () => zoomTo(null) });
   fig.tabIndex = 0; // for the keys below, and the arrow keys
 
   let placed = false; // the remembered scroll position is back
@@ -58,10 +74,7 @@ export function zoomable(fig, view = { zoom: null, left: null, top: 0 }) {
     const zoomed = scale > normal + EPS;
     fig.classList.toggle('is-zoomed', zoomed);
     fig.classList.toggle('can-pan', zoomed || w * scale > inner + 1);
-    reset.textContent = `${Math.round(scale * 100)}%`;
-    reset.disabled = view.zoom == null;
-    out.disabled = scale <= fit + EPS;
-    into.disabled = scale >= ZOOM_MAX - EPS;
+    buttons.show(scale, { isDefault: view.zoom == null, canOut: scale > fit + EPS, canIn: scale < ZOOM_MAX - EPS });
     if (!placed) {
       placed = true;
       const over = fig.scrollWidth - fig.clientWidth;
@@ -105,8 +118,7 @@ export function zoomable(fig, view = { zoom: null, left: null, top: 0 }) {
     (e) => {
       if (!(e.ctrlKey || e.metaKey) || !svgOf(fig)) return;
       e.preventDefault();
-      const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
-      zoomBy(Math.exp(-px * 0.002), { x: e.clientX, y: e.clientY });
+      zoomBy(wheelFactor(e), { x: e.clientX, y: e.clientY });
     },
     { passive: false }
   );
@@ -151,5 +163,5 @@ export function zoomable(fig, view = { zoom: null, left: null, top: 0 }) {
 
   // The default size follows the figure's width. The first call comes when the figure is on the page.
   new ResizeObserver(apply).observe(fig);
-  return { controls, apply };
+  return { controls: buttons.el, apply };
 }

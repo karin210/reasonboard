@@ -7,7 +7,7 @@
 | `npm run build` | Compile `src/` to `dist/` |
 | `npm run dev` | Compile on every change (`tsc --watch`) |
 | `npm run preview -- [payload.json] [--no-open] [--layout=a\|b] [--lang=es]` | Open the decision view without an agent (see below) |
-| `npm test` | Run the six smoke suites |
+| `npm test` | Run the seven smoke suites |
 | `npm run test:package` | Pack the npm package, install it in an empty folder and run it from there (needs the network) |
 | `node dist/index.js setup --dry-run` | Show what `reasonboard setup` would change on this machine, without changing it |
 | `node scripts/call.mjs <payload.json> [tool]` | Start the server, call one tool, print the result |
@@ -19,11 +19,13 @@
 npm run preview -- examples/zustand-to-jotai.json
 npm run preview -- examples/monorepo-vs-split.json
 npm run preview -- examples/product-card-design.json
+npm run preview -- examples/landing-view.json
 ```
 
 The monorepo example also has a composed `overview`, so its decision page shows the agent's own sections
 (per-option tabs, the diagram and the comparison placed among them). The zustand example shows the default, and the product card
 shows [component previews](decision-view.md#component-previews), on the decision page and at the top of each deep dive.
+The landing example is an entire view, which arrives section by section. Point at an element inside a mockup and ask to "change it to teal", or to "focus on it".
 
 This opens the decision view for a payload, with a **simulated agent**:
 
@@ -55,7 +57,7 @@ page**. Changes to `src/` need `npm run build` and a restart of the preview.
 
 ## Tests
 
-`npm test` runs six suites against the built code. Build first. On every push to `main` or `dev`, and on pull requests, GitHub Actions
+`npm test` runs seven suites against the built code. Build first. On every push to `main` or `dev`, and on pull requests, GitHub Actions
 runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, and on Alpine, Debian and Fedora
 (`.github/workflows/test.yml`).
 
@@ -67,6 +69,7 @@ runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, a
 | `scripts/smoke-open.mjs` | Which command opens the browser on each OS, run for real against stand-ins on macOS and Linux; the display and editor found when the client passes few variables; the home folder check |
 | `scripts/smoke-handoff.mjs` | Choose, stop, timeout, a cancelled call leaving the view open, progress heartbeats, CSRF checks, first-outcome-wins, short waits ("still waiting"), presence (leaving the view, never looking at it), `close_decision` |
 | `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the decision page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
+| `scripts/smoke-views.mjs` | Entire views in parts and the reminders of what is left, one element of a mockup changed alone, one component on its own page, and what the agent reads about them |
 
 They play both sides: the developer with raw HTTP requests, like the page, and the agent through the same
 functions the MCP tools use.

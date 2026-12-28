@@ -5,7 +5,7 @@
 // tab to tab; a message sent in one tab makes the other tabs refresh at once (BroadcastChannel).
 // SECURITY: every string from the server was written by an LLM or typed by the developer.
 // Text nodes only (markdown() builds elements, never HTML).
-import { $, h, api, decisionId, markdown, enhanceRefs, pageUrl, queuedHint, helpLink, withHelp } from './shared.js';
+import { $, h, api, decisionId, markdown, enhanceRefs, focusUrl, pageUrl, queuedHint, helpLink, withHelp } from './shared.js';
 import { tr, rich, serverText } from './i18n.js';
 import { startPicking, stopPicking, isPicking, locate, highlight, targetOf, unhighlight } from './picker.js';
 import { showBlock } from './items.js';
@@ -20,9 +20,10 @@ const WIDTH_KEY = 'reasonboard:panel-width'; // the same for every decision
  * @param {() => Promise<void>} o.refresh - re-fetch the snapshot now (the page then calls update)
  * @param {(status: string) => void} o.onClosed - the decision closed or expired while sending
  * @param {(req: object) => {topic: string, msg: string}[]} o.examples - example questions for a new topic
+ * @param {{ id: string, page: object }} [o.focus] - on the page of one component: which, and the page its block is on
  */
-export function createPanel({ bar, refresh, onClosed, examples }) {
-  const data = { threads: [], revisions: [], edits: [], req: null, questionsAsked: 0, maxQuestions: 12, maxTopics: 8, agentAway: false, agentSilent: false, agentWaiting: false, questionSuggestions: [] };
+export function createPanel({ bar, refresh, onClosed, examples, focus = null }) {
+  const data = { threads: [], revisions: [], edits: [], focuses: [], req: null, questionsAsked: 0, maxQuestions: 12, maxTopics: 8, agentAway: false, agentSilent: false, agentWaiting: false, questionSuggestions: [] };
   const ui = { open: false, active: null, sending: false, closed: false, seen: {}, drafts: {}, suggest: null, ...load() };
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel(`reasonboard-${decisionId}`) : null;
   // The context picker's references in the message being written (see "references" below). Declared
@@ -33,8 +34,9 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
   const LOC_KEY = `reasonboard:reflocs:${decisionId}`; // key -> where the picked element is (picker.js `locate`)
   // The page this panel is on, sent with each message: new UI the developer asks for goes on that page.
   const here = (() => {
-    const optionId = location.pathname.split('/')[4];
-    return optionId ? { kind: 'dive', optionId: decodeURIComponent(optionId) } : { kind: 'decision' };
+    if (focus) return focus.page;
+    const [, , , place, optionId] = location.pathname.split('/');
+    return place === 'options' ? { kind: 'dive', optionId: decodeURIComponent(optionId) } : { kind: 'decision' };
   })();
   mount();
 
@@ -376,10 +378,11 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
       onDone: (text, el) => {
         $('pick-btn').setAttribute('aria-pressed', 'false');
         if (!text) return void $('pick-btn').focus();
-        const key = addReference(text, targetOf(el));
+        const target = targetOf(el);
+        const key = addReference(text, target);
         if (!key) return;
         saveLocation(key, el);
-        askForSuggestions(text, key);
+        askForSuggestions(text, key, target);
       },
     });
   }
@@ -389,8 +392,8 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
   // agent is writing questions about it; its answer arrives with a snapshot, as chips under a heading.
   // A chip adds its question to the message; nothing is sent until Send. The chips stay, so another can
   // be added: − folds them under their heading. They go when the message is sent.
-  async function askForSuggestions(context, key) {
-    ui.suggest = { context, key, requestId: null, error: null, collapsed: false };
+  async function askForSuggestions(context, key, target) {
+    ui.suggest = { context, key, target, requestId: null, error: null, collapsed: false };
     renderSuggest();
     try {
       const r = await api('/question-suggestions', { method: 'POST', body: JSON.stringify({ context }) });
@@ -405,6 +408,21 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
       if (ui.suggest?.context === context) ui.suggest.error = tr('suggest.error', { error: serverText(e.message ?? e) });
     }
     renderSuggest();
+  }
+
+  // An element of a mockup can be compared on its own, in a tab that opens at once (ui/focus.js).
+  async function openFocus(target) {
+    const tab = window.open('', '_blank'); // now: after the answer, the browser would block it
+    try {
+      const r = await api('/focus', { method: 'POST', body: JSON.stringify({ target }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+      if (tab) tab.location.replace(focusUrl(j.focusId));
+      else location.assign(focusUrl(j.focusId));
+    } catch (e) {
+      tab?.close();
+      showComposerError(tr('focus.error', { error: serverText(e.message ?? e) }));
+    }
   }
 
   function useSuggestion(text) {
@@ -457,7 +475,8 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
     const chips = ready?.length && !sg.collapsed
       ? h('div', { class: 'suggest-chips' }, ...ready.map((q) => h('button', { type: 'button', class: 'suggest-chip', onclick: () => useSuggestion(q) }, q)))
       : null;
-    box.replaceChildren(h('div', { class: 'suggest-body' }, title, status, chips), button);
+    const alone = sg.target?.element ? h('button', { type: 'button', class: 'suggest-focus', title: tr('focus.open.tip'), onclick: () => openFocus(sg.target) }, tr('focus.open')) : null;
+    box.replaceChildren(h('div', { class: 'suggest-body' }, alone, title, status, chips), button);
   }
 
   // The picked element's key goes at the top of the message, as "Reference: #3", after any references
@@ -603,6 +622,9 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
     data.edits.forEach((x, j) => {
       if (x.threadId === t.id) items.push({ at: x.at, ord: 2e6 + j, el: editNote(x) });
     });
+    data.focuses.forEach((x, j) => {
+      if (x.threadId === t.id) items.push({ at: x.at, ord: 3e6 + j, el: h('li', { class: 'sysnote' }, tr('focus.note', { name: x.title }), ' ', x.id === focus?.id ? null : h('a', { href: focusUrl(x.id), target: `reasonboard-focus-${decisionId}-${x.id}` }, tr('rev.block.show'))) });
+    });
     items.sort((a, b) => a.at - b.at || a.ord - b.ord);
 
     let status = null;
@@ -640,6 +662,13 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
     });
   }
 
+  // The page a message was written on, when it is not the decision page.
+  const whereFrom = (m) => {
+    const own = m.focus && data.focuses.find((x) => x.id === m.focus);
+    if (own) return ` · ${tr('msg.on.focus', { name: own.title })}`;
+    return m.page?.kind === 'dive' ? ` · ${tr('msg.on.dive', { option: optionName(m.page.optionId) })}` : null;
+  };
+
   // `cancelIn`: the thread, when this message can still be cancelled.
   function messageEl(m, cancelIn = null) {
     const time = h('time', { datetime: new Date(m.at).toISOString() }, new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -647,7 +676,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
       return h(
         'li',
         { class: `msg dev${m.withdrawn ? ' withdrawn' : ''}` },
-        h('header', { class: 'msg-meta' }, `${tr('msg.you')} · `, time, m.page?.kind === 'dive' ? ` · ${tr('msg.on.dive', { option: optionName(m.page.optionId) })}` : null, m.withdrawn ? ` · ${tr('msg.cancelled')}` : null),
+        h('header', { class: 'msg-meta' }, `${tr('msg.you')} · `, time, whereFrom(m), m.withdrawn ? ` · ${tr('msg.cancelled')}` : null),
         h(m.withdrawn ? 'del' : 'p', { class: 'msg-body plain' }, withRefs(m)),
         // what its "Reference: #N" lines pointed at; hovering one (or its line above) highlights it
         m.references?.length
@@ -680,7 +709,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
       r.recommendationChanged ? tr('rev.recommendation') : null,
     ].filter(Boolean);
     // On a deep dive, a new option lands on the decision page: say so, with the way there.
-    const there = here.kind === 'dive' && r.added.length ? [' ', ...rich('rev.there', { link: h('a', { href: pageUrl(), target: `reasonboard-decision-${decisionId}` }, tr('rev.there.link')) })] : [];
+    const there = (focus || here.kind === 'dive') && r.added.length ? [' ', ...rich('rev.there', { link: h('a', { href: pageUrl(), target: `reasonboard-decision-${decisionId}` }, tr('rev.there.link')) })] : [];
     return h('li', { class: 'sysnote' }, parts.length ? tr('rev.did', { changes: parts.join(', ') }) : tr('rev.page'), ...there);
   }
 
@@ -690,7 +719,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
     const [id, generic] = block === 'diagram' ? ['topo-h', 'diagram.title'] : ['matrix-h', 'matrix.title'];
     const name = label ?? (document.getElementById(id)?.textContent || tr(generic));
     const dive = block?.match(/^dive:(.+)\//)?.[1];
-    const isHere = here.kind === 'dive' ? here.optionId === dive : !dive;
+    const isHere = focus ? !!block && !!document.querySelector(`[data-at="${CSS.escape(block)}"]`) : here.kind === 'dive' ? here.optionId === dive : !dive;
     const show = !block
       ? null
       : isHere
@@ -776,6 +805,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
       const payload = isNew ? (topic ? { topic, text } : { text }) : { threadId: ui.active, text };
       if (references.length) payload.references = references;
       payload.page = here;
+      if (focus) payload.focus = focus.id;
       const r = await api('/messages', { method: 'POST', body: JSON.stringify(payload) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 409) return onClosed(j.status);
@@ -844,6 +874,7 @@ export function createPanel({ bar, refresh, onClosed, examples }) {
         threads: snap.threads ?? [],
         revisions: snap.revisions ?? [],
         edits: snap.edits ?? [],
+        focuses: snap.focuses ?? [],
         req: snap.request,
         questionsAsked: snap.questionsAsked ?? 0,
         maxQuestions: snap.maxQuestions ?? 12,

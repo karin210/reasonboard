@@ -22,7 +22,7 @@ const holes = (text) => [...new Set(text.match(/\{\w+\}/g))].sort().join();
 
 // ---------- the UI and en.json ----------
 const code = ls('ui').filter((f) => f.endsWith('.js') && f !== 'i18n.js').map((f) => read(`ui/${f}`)).join('\n');
-const html = ['index.html', 'dive.html'].map((f) => read(`ui/${f}`)).join('\n');
+const html = ['index.html', 'dive.html', 'focus.html'].map((f) => read(`ui/${f}`)).join('\n');
 // Every quoted text that looks like a key of a known group, and the start of each key built with a ${value}.
 const groups = new Set(keys.map((k) => k.split('.')[0]));
 const literal = [

@@ -47,7 +47,7 @@ This is a beta: the tools and settings may still change between versions.
   the rest in English. [Adding a language](docs/languages.md#adding-a-language) takes one file.
 - Node.js 20 or later is required, whatever language your project is in.
 - The decision record (ADR) is written by your agent, not by reasonBoard: check it like any other change it makes.
-- Component previews are the agent's copy of your code, for one component or section and not a whole screen: the final result may differ a little, and web fonts aren't loaded.
+- Component and view previews are the agent's copy of your code: the final result may differ a little, and web fonts aren't loaded.
 - Over plain SSH, or without a desktop, the page doesn't open by itself: see
   [Remote machines](docs/configuration.md#macos-linux-wsl-and-remote-machines).
 - On WSL, links to project files don't open an editor on Windows yet.

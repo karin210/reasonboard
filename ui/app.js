@@ -448,6 +448,7 @@ function renderOverview() {
       markNew(el);
       el.classList.add('appear');
       el.style.setProperty('--i', String(step++));
+      el.addEventListener('animationend', () => el.classList.remove('appear'), { once: true });
     }
   }
   state.overviewSeen = new Set(titles);
@@ -575,7 +576,10 @@ function renderStatus() {
   if (state.closed) return; // close() shows the final state
   const researching = !state.agentWaiting && (state.threads.some((t) => t.state !== 'answered') || state.dives.some((x) => x.status !== 'ready') || openOptionRequests().length > 0 || itemsPending());
   const slow = state.agentSilent ? 'slow' : null;
+  // an entire view that comes in parts (src/preview.ts)
+  const drawing = !state.agentWaiting && (state.req.overview ?? []).some((sec) => sec.blocks.some((b) => Object.values(b.perOption ?? { one: b.data }).some((x) => x?.view?.more.length)));
   if (state.agentAway) showAway(state.agentSilent);
+  else if (drawing) showConnection('busy', tr('conn.writing'), '', slow);
   else if (researching) showConnection('busy', tr('conn.answering'), '', slow);
   else if (state.agentWaiting && state.deadline) {
     const left = state.deadline - Date.now();

@@ -134,10 +134,11 @@ What applies **whatever you pick** (prerequisites, setup, warnings) goes **above
 after the recommendation, so you read it before comparing. The agent marks those sections with
 `placement: "before"`. They show one thing for everyone: no per-option tabs, no comparison or diagram.
 
-## Component previews
+## Component and view previews
+<a id="component-previews"></a>
 
-Ask the agent to compare designs of a UI component ("show me two ways to restyle the product card"), or to see one with a change
-("how would the hero look without the logo's grey background?"). The page shows the component as it is **Today** and as each option
+Ask the agent to compare designs of a UI component ("show me two ways to restyle the product card") or of an entire view ("give me two directions for the
+home page"), or to see one with a change ("how would the hero look without the logo's grey background?"). The page shows it as it is **Today** and as each option
 leaves it. Nothing in your project changes.
 
 - **It's your component, not a drawing of it:** the agent copies its markup and styles, and reasonBoard puts in your project's own images.
@@ -145,15 +146,28 @@ leaves it. Nothing in your project changes.
 - **An option that looks like today** isn't drawn twice: its name goes next to **Today**.
 
 - **They are live HTML and CSS:** hover and focus them. **State** switches between the component's own (default, disabled, error…).
-- **Screen width** shows them as on a desktop (a 1440 × 900 window) or a phone (375 × 812), following your styles for each. Sections that span the window, such as a hero, are shown whole. One too wide for its column is scaled down, and says by how much.
+- **Screen width** shows them as on a desktop (a 1440 × 900 window) or a phone (375 × 812), following your styles for each. What spans the window, such as a hero, is shown whole, scaled down to fit.
 - **Theme** appears when the mockups have a dark version.
-- **The buttons apply to every mockup at once,** so you always compare like with like. If one doesn't have the state you picked, it says so.
+- **Side by side** or **Stacked:** by default, phones and small components go in one row and wide views one under the other. A row with many options scrolls sideways.
+- **Zoom** with **−** and **+**, <kbd>Ctrl</kbd> + scroll, or the <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> keys on a mockup, up to 400%. Drag to move around. The number is the real scale; click it to go back.
+- **Full screen** gives them the whole page, with the decision bar and the discussion still at hand. <kbd>Esc</kbd> goes back.
+- **The buttons, the zoom and the scroll position apply to every mockup at once,** so you always compare like with like. If one doesn't have the state you picked, it says so.
 - They can also appear on a [deep dive](deep-dive.md), and [saved as an image](#saving-sections-as-images) as you see them.
-- **To change one,** [point at it](discussion.md#changing-a-block) in the discussion and say what: "make the button smaller". You point at the mockup as a whole, not at a part of it.
+- **To change one,** [point at it](discussion.md#changing-a-block) in the discussion and say what: "make the button smaller". The picker goes inside the mockup: pick one button and only that button changes, only in that option. **Today** doesn't change: it's your project as it is.
+- **An entire view comes in parts:** its first section shows at once and the others join it as the agent draws them. **Still drawing** names the ones to come, and **Not drawn** the ones the agent had to leave out. An option can also drop, add or reorder sections.
 
 The agent copies your code by hand, so the final result may differ a little. Fonts and images from the web (Google Fonts, a CDN) aren't
 loaded: a font shows if it's a file of your project or installed on your computer, and a similar one takes its place if not. Entrance
-animations are shown finished. Previews are for one component or section, not a whole screen: for screens and flows the agent uses wireframes.
+animations are shown finished. For flows, and for what goes where rather than how it looks, the agent uses wireframes.
+
+### One component on its own
+
+Pick an element inside a mockup and press **Focus on this component** in the discussion, or point at it and ask the agent ("let's focus on this component").
+A new tab shows only that component, as it is today and in each option, enlarged, with a line on how it differs. The same buttons work there.
+
+- It's the same decision: the discussion and the decision bar are there too, and a change you ask for shows in the whole mockup as well.
+- reasonBoard finds the component in the other options when its markup is alike. The agent finds it in the rest, and the page says so when an option doesn't have it.
+- Up to 12 per decision. If the browser blocks the tab the agent opens, the link is in the thread.
 
 ## Comparison
 

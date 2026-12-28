@@ -6,9 +6,11 @@
 import { h, api, queuedHint, enhanceRefs } from './shared.js';
 import { tr, serverText } from './i18n.js';
 import { renderBlock } from './blocks.js';
+import { updatePreview } from './preview.js';
 
 const LABEL = { metrics: 'label', risks: 'risk' }; // the field that names an item (src/items.ts)
-const diveOption = location.pathname.split('/')[4];
+const [, , , place, name] = location.pathname.split('/');
+const diveOption = place === 'options' ? name : null;
 const page = diveOption ? { kind: 'dive', optionId: decodeURIComponent(diveOption) } : { kind: 'decision' };
 
 let snap = {};
@@ -72,6 +74,12 @@ export function redrawEdited(sections, prefix, ids, make) {
     sec.blocks.forEach((b, j) => {
       const old = document.querySelector(`.dblock[data-at="${CSS.escape(`${prefix}/${i}.${j}`)}"]`);
       if (!old || drawnAs.get(old) === JSON.stringify(b)) return;
+      // mockups are frames: brought up to date where they are, or every one would load again and lose its place
+      if (b.kind === 'preview' && JSON.parse(drawnAs.get(old)).title === b.title && updatePreview(old, b)) {
+        drawnAs.set(old, JSON.stringify(b));
+        changed = true;
+        return;
+      }
       const fresh = make(b, i, j);
       if (!fresh) return;
       if (old.classList.contains('wide')) fresh.classList.add('wide');

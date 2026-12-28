@@ -128,7 +128,7 @@ const mockupImages = (el) =>
       const root = f.contentDocument?.documentElement;
       const [width, height] = [f.offsetWidth, f.offsetHeight];
       if (!root || !width || !height) return null;
-      const scale = 2;
+      const scale = Math.min(2, MAX_SIDE / height); // an entire view is long
       const svg =
         `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}" viewBox="0 0 ${width} ${height}">` +
         `<foreignObject x="0" y="0" width="${width}" height="${height}">${new XMLSerializer().serializeToString(root)}</foreignObject></svg>`;
@@ -155,7 +155,15 @@ function layout(el, mockups) {
     const img = h('img', { class: f.className, alt: f.title, src: mockups[i] ?? null });
     img.style.cssText = f.style.cssText;
     f.replaceWith(img);
+    // all of the mockup at its default size, whatever the zoom and the scroll position (ui/preview.js)
+    const stage = img.closest('.pv-stage');
+    const whole = JSON.parse(stage?.dataset.whole ?? 'null');
+    if (!whole) return;
+    Object.assign(img.style, { transform: `scale(${whole.scale})`, left: `${whole.left}px`, top: `${whole.top}px` });
+    Object.assign(img.parentElement.style, { width: `${whole.width}px`, height: `${whole.height}px` });
+    Object.assign(stage.style, { height: 'auto', overflow: 'hidden' });
   });
+  for (const n of [clone, ...clone.querySelectorAll('.is-full')]) n.classList.remove('is-full');
   for (const n of clone.querySelectorAll('[data-noexport]')) n.remove();
   clone.classList.add('xp-root');
   clone.style.margin = '0';

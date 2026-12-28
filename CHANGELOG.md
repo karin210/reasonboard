@@ -13,6 +13,12 @@
 - **See a component before building it:** ask the agent to compare designs of a UI component, or how one would look with a change ("the hero without the logo's grey
   background"), and the view shows it as it is today and as each option leaves it. It uses your own code and your project's images, and only what the option changes differs:
   hover, states, phone width and dark theme included. Your project isn't touched.
+- **See an entire view before building it:** ask for designs of a whole page or screen and compare them as mockups. The first section shows at once and the rest
+  come in one by one, with a note of what is still on its way or couldn't be drawn.
+- **Look at the mockups your way:** put them **Side by side** or **Stacked**, zoom in and out, drag to move around, or open them in **Full screen**. All of them move
+  together, section by section, so you always compare the same part.
+- **Point at any element of a mockup:** the context picker now goes inside them. Zoom in, pick a button, ask for another color, and only that button changes, only in that option.
+- **Focus on one component:** press **Focus on this component** after picking it, or ask for it in the discussion, and a new tab compares only that component across the options.
 - **No more Record decision switch:** the agent documents every decision you submit. If you don't want a record for one, tell the agent in its chat before you submit.
 
 ## 0.1.0-beta.4 (2026-12-23)

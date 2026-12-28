@@ -126,7 +126,7 @@ kind (the error then includes the expected format). The agent gets an error that
 
 Full examples: [`examples/zustand-to-jotai.json`](../examples/zustand-to-jotai.json) (frontend state),
 [`examples/monorepo-vs-split.json`](../examples/monorepo-vs-split.json) (repositories and CI) and
-[`examples/product-card-design.json`](../examples/product-card-design.json) (the design of a UI component, with mockups).
+[`examples/product-card-design.json`](../examples/product-card-design.json) (the design of a UI component, with mockups) and [`examples/landing-view.json`](../examples/landing-view.json) (an entire view).
 
 ## `continue_decision`
 
@@ -146,6 +146,9 @@ The agent calls it only after a result with status `question`.
 | `weighedOptions` | ≤ 6 | `{ requestId, optionId }` for an option the developer asked to weigh, added in the same call with `revise.addOptions`; or `{ requestId, reason (≤ 200) }` if it can't be an option, shown to the developer |
 | `blockItems` | ≤ 20 | One entry the developer asked to add to a `metrics` or `risks` block: `{ requestId, item }`; `{ requestId, perOption }` if the block has tabs (a metric needs every option, a risk only those that carry it); or `{ requestId, reason (≤ 200) }` if it can't be added. The page adds it to the block, so the block isn't sent again. A criterion for the comparison (`requestId` starting with `c`) goes in `item`: `{ name, description?, weight, scores: { "<optionId>": { score, note? } } }`, with every option scored |
 | `editBlocks` | ≤ 8 | A block to change in place, because a question asked for it: `{ threadId, block, kind, data }`, sent with the answer to that `threadId`. `block` is the address from the question result (`decision/1.0`, `dive:<optionId>/0.1`, `comparison` or `diagram`); `kind` can't change. `data` is the whole block as it should be; with tabs, `perOption` has only the tabs that change. Optional: `title`, `sectionTitle` |
+| `editElements` | ≤ 12 | One element of a mockup that the developer pointed at, changed alone: `{ threadId, ref, css?, html? }`, sent with the answer to that `threadId`. `ref` is the number of the reference; `css` (≤ 4,000) is what goes inside its rule, with `&` for the element itself; `html` (≤ 12,000) is the whole element as it should be (`""` takes it out). Not in `today` |
+| `viewSections` | ≤ 4 | Sections of an entire view, the next ones or a new version of one: `{ block, perOption \| data, more?, leftOut?, threadId? }`. `more` names the sections still to come after these; `leftOut`, the ones that can't be drawn |
+| `focusViews` | ≤ 4 | One component of the mockups on its own page: `{ focusId \| threadId + ref, title?, perOption: { <tab>: { find? \| missing?, note? (≤ 160) } } }`. `find` is its opening tag in that option, when the server couldn't match it |
 | `suggestedQuestions` | ≤ 4 | `{ requestId, questions (1–2, ≤ 160 chars each) }`: questions the developer might ask about what they pointed at with the context picker. Sent first, without research |
 
 `topic` renames a topic marked *auto-named*. Topics the developer named themselves are never renamed.
@@ -229,7 +232,7 @@ Blocks are named after the **shape** of their data, not a topic, so they cover a
 | `risks` | Likelihood × impact matrix and mitigations | Risks, including the health of anything pulled in |
 | `files` | Today's files from disk next to the agent's changes | The main files that change (≤ 4) |
 | `code` | An illustrative snippet, optionally before/after | API usage, config, queries |
-| `preview` | One UI component or section as it is and as each option leaves it, in `perOption`. `today`: `{ width (40–1200, or "full" if it spans the window), css (≤ 16,000), states: [{ name, html (≤ 8,000) }] (1–4), note? }`, with the component's real markup and styles. Each option: only what it changes, `{ change?: css, states?, note? }` (`{}` looks like today), or a whole mockup. Images and fonts by their path in the project (`public/hero.jpg`; also `/hero.jpg`, as the site serves it), up to 6 MB each; nothing from the web. States aren't screen sizes: the page has a switch. No scripts, event handlers or `className`; the dark theme goes under `.dark` | Only when the choice is how a component looks |
+| `preview` | One UI component, or an entire view, as it is and as each option leaves it, in `perOption`. `today`: `{ width (40–1200, or "full" if it spans the window), css (≤ 24,000), states: [{ name, html (≤ 12,000) }] (1–4), note? }`, with the component's real markup and styles. Each option: only what it changes, `{ change?: css, states?, note? }` (`{}` looks like today), or a whole mockup. Images and fonts by their path in the project (`public/hero.jpg`; also `/hero.jpg`, as the site serves it), up to 6 MB each and 40 per mockup; nothing from the web. An entire view goes in `sections: [{ name, html, css? }]` (1–14) instead of `states`, with `more` (names of the ones to come, sent with `viewSections`) and `leftOut`; an option sends the sections it changes and, to drop, add or move some, `order`. States aren't screen sizes: the page has a switch. No scripts, event handlers or `className`; the dark theme goes under `.dark` | Only when the choice is how a component or a view looks |
 | `wireframes` | 1–3 example screens, before/after | Only when users would see something different |
 | `steps` | Ordered flows, one tab each | User journeys, runbooks, release procedures |
 | `areas` | Which parts of the codebase change, and how much | Code impact |

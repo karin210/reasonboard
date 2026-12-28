@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { checkOverview, DeepDiveInput, Overview } from './blocks.js';
 import { checkGraph, Id, Level } from './common.js';
+import { ElementCss } from './markup.js';
 
 export { DeepDiveInput } from './blocks.js';
 
@@ -216,10 +217,19 @@ export const MessagePage = z.discriminatedUnion('kind', [
 
 const BlockSpot = { page: MessagePage, section: z.number().int().min(0).max(20), block: z.number().int().min(0).max(5) };
 
+// An element inside a mockup, as the page counts them: which tab, which state, which element, and what it was there.
+const PointedElement = z.object({
+  tab: z.string().max(41),
+  state: z.number().int().min(0).max(3),
+  n: z.number().int().min(0).max(20_000),
+  tag: z.string().max(40),
+  cls: z.string().max(2000),
+});
+
 // What the context picker pointed at: the message holds only "Reference: #<key>"; this says what it is.
 // `target`: the part of the view it belongs to, so that a change asked for lands there (src/edits.ts).
 export const ReferenceTarget = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('block'), ...BlockSpot, kind: z.string().max(16) }),
+  z.object({ type: z.literal('block'), ...BlockSpot, kind: z.string().max(16), element: PointedElement.optional() }),
   z.object({ type: z.literal('comparison') }),
   z.object({ type: z.literal('diagram') }),
   z.object({ type: z.literal('option'), optionId: Id }),
@@ -232,6 +242,11 @@ export const MessageReference = z.object({
   target: ReferenceTarget.optional(),
 });
 
+const FocusId = z.string().regex(/^f\d{1,2}$/, 'a focusId from the question result, e.g. "f1"');
+/** The developer opens one element of the mockups on its own. */
+export const FocusRequest = z.object({ target: z.object({ ...BlockSpot, kind: z.literal('preview'), element: PointedElement }) });
+export type FocusTarget = z.infer<typeof FocusRequest>['target'];
+
 export const DeveloperMessage = z
   .object({
     threadId: ThreadId.optional(),
@@ -239,6 +254,7 @@ export const DeveloperMessage = z
     text: z.string().trim().min(1).max(2000),
     references: z.array(MessageReference).max(10).optional(),
     page: MessagePage.optional(),
+    focus: FocusId.optional(), // written on the tab of one component
   })
   .refine((m) => !(m.threadId !== undefined && m.topic !== undefined), {
     message: 'a reply (threadId) cannot set a topic',
@@ -350,6 +366,54 @@ export const ContinueDecision = z.object({
     .max(8)
     .default([])
     .describe('Blocks on the page that the developer asked to change, edited in place'),
+  editElements: z
+    .array(
+      z.object({
+        threadId: ThreadId.describe('The question that asked for it, answered in this same call'),
+        ref: z.string().regex(/^#?\d{1,6}$/).describe('What they pointed at: the number of its reference, e.g. "3"'),
+        css: ElementCss.optional().describe('What goes inside the CSS rule of that element: "background:#0a7;&:hover{background:#085}"'),
+        html: z.string().max(12_000).optional().describe('Or its markup, whole, as it should be ("" takes it out)'),
+      })
+    )
+    .max(12)
+    .default([])
+    .describe('One element of a mockup that the developer pointed at, changed alone'),
+  viewSections: z
+    .array(
+      z.object({
+        block: z.string().max(64).describe('The address of the preview, e.g. "decision/0.0"'),
+        perOption: z.record(z.string(), z.unknown()).optional().describe('{"today"|"<optionId>": {"sections":[...],"change":"css"}}'),
+        data: z.unknown().optional().describe('Or the same without tabs'),
+        more: z.array(z.string().min(1).max(40)).max(14).optional().describe('Names of the sections still to come after these'),
+        leftOut: z.array(z.string().min(1).max(40)).max(14).optional().describe('Sections that cannot be drawn: the page says so'),
+        threadId: ThreadId.optional().describe('If a question asked for this change'),
+      })
+    )
+    .max(4)
+    .default([])
+    .describe('Sections of an entire view: the next ones, or a new version of one'),
+  focusViews: z
+    .array(
+      z.object({
+        focusId: FocusId.optional().describe('One the developer opened'),
+        threadId: ThreadId.optional().describe('Or, to open one they asked for: the question'),
+        ref: z.string().regex(/^#?\d{1,6}$/).optional().describe('and the number of the reference to the element'),
+        title: z.string().trim().min(1).max(48).optional(),
+        perOption: z
+          .record(
+            z.string(),
+            z.object({
+              find: z.string().min(1).max(4000).optional().describe("The element's opening tag there, exactly as in the markup"),
+              missing: z.literal(true).optional().describe('It is not in that option'),
+              note: z.string().trim().min(1).max(160).optional().describe('How this component is there, compared with the others'),
+            })
+          )
+          .default({}),
+      })
+    )
+    .max(4)
+    .default([])
+    .describe('One component of the mockups on its own, compared across the options in its own tab'),
   suggestedQuestions: z
     .array(
       z.object({

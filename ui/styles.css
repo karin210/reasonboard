@@ -597,6 +597,8 @@ del.msg-body { display: block; }
 #msg.on-ref { cursor: pointer; }
 .ref-line { position: absolute; border-bottom: 1px dotted var(--ink); pointer-events: none; } /* the same underline, drawn over the message box */
 .ref-line[hidden] { display: none; }
+.suggest-focus { justify-self: start; padding: 7px 14px; border: 1px solid var(--accent); border-radius: var(--radius-s); background: var(--accent-soft); color: var(--accent-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.suggest-focus:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .suggest-note { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .suggest-note.is-error { color: var(--bad); }
 .suggest-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -682,27 +684,49 @@ body.closed .btn-dive { opacity: 0.8; }
 .ibar.zero .ival { color: var(--muted); padding-left: 8px; }
 .inote { color: var(--muted); font-size: 13px; }
 
-/* component previews (ui/preview.js) */
-.previews { display: grid; gap: 14px; }
-.pv-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+/* previews of components and views (ui/preview.js) */
+.previews { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pv-tools { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 14px; }
 .pv-group { display: inline-flex; max-width: 100%; overflow-x: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--panel); }
+.pv-tools .zoom-ctl { border-color: var(--line-strong); }
 .pv-btn { padding: 6px 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .pv-btn + .pv-btn { border-left: 1px solid var(--line); }
 .pv-btn:hover { color: var(--ink); }
 .pv-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
 .pv-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.pv-grid { display: grid; gap: 18px; align-items: start; }
-.pv { margin: 0; display: grid; gap: 8px; min-width: 0; }
+.pv-news { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--muted); }
+.pv-more { display: inline-flex; align-items: center; gap: 8px; }
+.pv-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+/* Side by side: one row whatever their number; it scrolls when they would get narrower than --pv-min. */
+.is-row > .pv-grid { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(var(--pv-min, 260px), 1fr); overflow-x: auto; scrollbar-width: thin; grid-template-rows: auto auto auto; row-gap: 8px; }
+.is-row .pv { grid-row: 1 / 4; grid-template-rows: subgrid; align-items: start; } /* level with each other, with or without a note */
+.is-row .pv-name { grid-row: 1; }
+.is-row figcaption { grid-row: 2; }
+.is-row .pv > :is(.pv-stage, .pv-missing) { grid-row: 3; }
+.pv { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .pv > .hint { margin: 0; }
-.pv-name { display: flex; justify-content: space-between; gap: 10px; margin: 0; font-size: 14px; font-weight: 600; }
-.pv-scale { font-size: 12px; font-weight: 400; color: var(--faint); }
-.pv-stage { position: relative; height: 160px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+.pv-name { margin: 0; font-size: 14px; font-weight: 600; }
+.pv-stage { position: relative; height: 160px; overflow: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
 .pv-stage[hidden] { display: none; }
+.pv-stage:focus-visible { outline-offset: -2px; }
 .pv.col-sel .pv-stage { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.pv-frame { position: absolute; top: 0; display: block; border: 0; transform-origin: 0 0; background: #fff; }
-.pv-stage.is-phone .pv-frame { box-shadow: 0 0 0 1px var(--line-strong); }
+.pv-canvas { position: relative; margin: 0 auto; overflow: hidden; }
+.pv-frame { position: absolute; top: 0; left: 0; display: block; max-width: none; border: 0; transform-origin: 0 0; background: #fff; }
+.pv-frame.is-loading { visibility: hidden; }
+.pv-stage.is-phone .pv-canvas { box-shadow: 0 0 0 1px var(--line-strong); }
+.pv-stage.is-panning { cursor: grabbing; }
+.pv-missing { display: flex; align-items: center; gap: 8px; padding: 24px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
 .pv-note { margin: 0; }
-html.picking .pv-frame { pointer-events: none; } /* the picker works on this page: it picks the mockup as a whole */
+.pv-probe { position: absolute; visibility: hidden; width: 50px; height: 50px; overflow: scroll; scrollbar-width: thin; }
+html.picking .pv-frame { pointer-events: none; } /* the picker works on this page: it looks into the frame itself (ui/picker.js) */
+/* Full screen: over the page. The decision bar and the discussion stay at hand. */
+.previews.is-full { position: fixed; inset: 0 0 var(--bar-h, 0px) 0; z-index: 9; display: flex; flex-direction: column; padding: 14px 18px; background: var(--bg); }
+.is-full > .pv-grid { flex: 1; min-height: 0; overflow: auto; }
+.is-full > .pv-note { display: none; }
+.is-full.is-row > .pv-grid { grid-template-rows: auto auto minmax(0, 1fr); align-items: stretch; }
+.is-full.is-row .pv-stage { height: auto; min-height: 0; align-self: stretch; }
+html:has(.previews.is-full) { overflow: hidden; }
+@media (min-width: 1100px) { body.panel-open .previews.is-full { right: var(--panel-w); } }
 
 /* wireframes */
 .wire-examples { display: grid; gap: 12px; }
@@ -884,9 +908,9 @@ body.closed .card:not(.is-selected) { opacity: 0.6; }
 .pick-dock:has([aria-pressed="true"]) > * { color: var(--accent-ink); }
 /* The crosshair everywhere but the parts it doesn't pick from (picker.js `exclude`): the discussion
    panel, its button and the decision bar look and work as usual. */
-html.picking, html.picking *:not(.panel, .panel *, .disc-dock, .disc-dock *, .bar, .bar *) { cursor: crosshair !important; }
+html.picking, html.picking *:not(.panel, .panel *, .disc-dock, .disc-dock *, .bar, .bar *, [data-pick-through], [data-pick-through] *) { cursor: crosshair !important; }
 /* No specificity: their own cursors (buttons, text boxes) win, and nothing inherits the crosshair. */
-:where(html.picking .panel, html.picking .disc-dock, html.picking .bar) { cursor: auto; }
+:where(html.picking .panel, html.picking .disc-dock, html.picking .bar, html.picking [data-pick-through]) { cursor: auto; }
 /* The inspector's colours: margin, border, padding, content. Opaque layers, translucent together. */
 .pick-box { position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0.55; }
 .pick-box > div { position: fixed; }

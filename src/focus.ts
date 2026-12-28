@@ -1,0 +1,132 @@
+import { addressOf, mockupsAt, sameBlock } from './edits.js';
+import type { Placed, Spot } from './items.js';
+import { counterpart, drawnAt, nameOf, sourceOf, tagsOf, unmarked, type Locator } from './markup.js';
+import type { Mockup } from './preview.js';
+import type { ContinueDecision } from './schema.js';
+import type { PendingDecision } from './store.js';
+
+// One component of the mockups in a tab of its own: the same mockups, each cut to that component, so a change made in
+// one place shows in both. The server finds the component in the other options when its markup is the same or alike;
+// the agent says where it is in the rest, and how it compares.
+
+export interface Focus {
+  id: string; // "f1", "f2"...
+  at?: Placed<Spot>; // its block; none once that is gone
+  title: string;
+  from: Locator; // the element it was opened from
+  tabs: Record<string, { loc?: Locator; missing?: true; note?: string }>;
+  threadId?: string; // the agent opened it, answering this question
+  delivered: boolean; // has the agent received it?
+  answered: boolean;
+  time: number;
+}
+/** What the agent is asked to complete. */
+export interface FocusAsk {
+  focusId: string;
+  title: string;
+  block: string;
+  from: Locator;
+  source: string;
+  found: string[]; // the tabs where the page shows it already
+  unmatched: string[]; // where the agent has to find it
+}
+
+export const MAX_FOCUSES = 12;
+
+const isThere = (f: Focus, m: Record<string, Mockup>, tab: string) => {
+  const own = f.tabs[tab];
+  const loc = own?.loc ?? (m[f.from.tab] && m[tab] ? counterpart(m[f.from.tab]!, f.from, m[tab]!, tab) : undefined);
+  return loc && drawnAt(m[tab]!, loc);
+};
+const unmatchedIn = (d: PendingDecision, f: Focus) => {
+  const m = mockupsAt(d, f.at);
+  return m ? Object.keys(m).filter((tab) => !f.tabs[tab]?.missing && !isThere(f, m, tab)) : [];
+};
+
+/** A focus on an element, with its counterparts in the other tabs. Undefined if the element is not there any more. */
+export function createFocus(d: PendingDecision, at: Placed<Spot>, from: Locator, o: { title?: string; threadId?: string } = {}): Focus | undefined {
+  const m = mockupsAt(d, at);
+  const here = m?.[from.tab];
+  const source = here && sourceOf(here, from);
+  if (!m || !source) return undefined;
+  const tabs = Object.fromEntries(
+    Object.keys(m).flatMap((tab) => {
+      const loc = tab === from.tab ? from : counterpart(here, from, m[tab]!, tab);
+      return loc ? [[tab, { loc }]] : [];
+    })
+  );
+  return { id: `f${d.focuses.length + 1}`, at, title: o.title ?? nameOf(source), from, tabs, ...(o.threadId ? { threadId: o.threadId } : {}), delivered: false, answered: false, time: Date.now() };
+}
+
+/** The one that is already open for an element. */
+export const focusOn = (d: PendingDecision, at: Spot, from: Locator) =>
+  d.focuses.find((f) => f.at && sameBlock(f.at, at) && Object.values(f.tabs).some((x) => x.loc?.tab === from.tab && x.loc.part === from.part && x.loc.n === from.n));
+
+export function focusAsk(d: PendingDecision, f: Focus): FocusAsk | undefined {
+  const m = mockupsAt(d, f.at);
+  if (!m || !f.at) return undefined;
+  const unmatched = unmatchedIn(d, f);
+  return {
+    focusId: f.id,
+    title: f.title,
+    block: addressOf(f.at),
+    from: f.from,
+    source: (m[f.from.tab] && sourceOf(m[f.from.tab]!, f.from)) ?? f.from.open,
+    found: Object.keys(m).filter((tab) => !unmatched.includes(tab) && !f.tabs[tab]?.missing),
+    unmatched,
+  };
+}
+
+/** What the agent says about a focus, checked: where the component is in each tab, and how it compares. */
+export function completeFocus(d: PendingDecision, f: Focus, entry: ContinueDecision['focusViews'][number]): { focus: Focus } | { error: string } {
+  const where = `focusViews "${entry.focusId ?? `#${entry.ref}`}"`;
+  const m = mockupsAt(d, f.at);
+  if (!m) return { error: `${where}: the preview it was about is no longer on the page` };
+  const tabs = { ...f.tabs };
+  for (const [tab, { find, missing, note }] of Object.entries(entry.perOption ?? {})) {
+    if (!m[tab]) return { error: `${where}: "${tab}" is not a tab of that preview (${Object.keys(m).join(', ')})` };
+    if (find && missing) return { error: `${where}.${tab}: give find or missing, not both` };
+    let loc = tabs[tab]?.loc;
+    if (find) {
+      const hits = findSource(m[tab]!, tab, find.trim());
+      const near = hits.filter((x) => x.part === f.from.part);
+      loc = hits.length === 1 ? hits[0] : near.length === 1 ? near[0] : undefined;
+      if (!loc) return { error: `${where}.${tab}: ${hits.length ? `that is there ${hits.length} times: send more of its markup, from its opening tag on` : 'there is no element that starts like that: copy its opening tag exactly as in the markup'}` };
+    }
+    tabs[tab] = { ...(missing ? { missing } : loc ? { loc } : {}), ...((note ?? tabs[tab]?.note) ? { note: note ?? tabs[tab]!.note } : {}) };
+  }
+  const next: Focus = { ...f, title: entry.title ?? f.title, tabs };
+  const left = unmatchedIn(d, next);
+  if (left.length && f.delivered)
+    return { error: `${where}: say where it is in ${left.map((x) => `"${x}"`).join(', ')} too: {"find":"<its opening tag there>"}, or {"missing":true} if that option does not have it` };
+  return { focus: { ...next, answered: !left.length } };
+}
+
+function findSource(m: Mockup, tab: string, find: string): Locator[] {
+  return m.parts.flatMap((p) => {
+    const tags = tagsOf(p.html);
+    const exact = tags.filter((t) => p.html.startsWith(find, t.start));
+    const same = exact.length ? exact : tags.filter((t) => unmarked(t.open) === find);
+    return same.map((t) => ({ tab, part: p.name, n: t.n, open: unmarked(t.open) }));
+  });
+}
+
+/** What the page draws: which element to cut each mockup to. */
+export function focusView(d: PendingDecision, f: Focus) {
+  const m = mockupsAt(d, f.at);
+  return {
+    id: f.id,
+    title: f.title,
+    block: f.at && m ? addressOf(f.at) : null,
+    from: f.from.tab,
+    threadId: f.threadId ?? null,
+    at: f.time,
+    ready: f.answered,
+    tabs: Object.fromEntries(
+      Object.keys(m ?? {}).map((tab) => {
+        const there = f.tabs[tab]?.missing ? undefined : isThere(f, m!, tab);
+        return [tab, { ...(there ?? {}), status: there ? 'there' : f.tabs[tab]?.missing || f.answered ? 'missing' : 'finding', note: f.tabs[tab]?.note ?? null }];
+      })
+    ),
+  };
+}

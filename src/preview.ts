@@ -1,13 +1,19 @@
+import { createHash } from 'node:crypto';
 import * as z from 'zod/v4';
 import { readProjectMedia } from './files.js';
+import { annotate, editElement, viewHtml, type Locator, type Renumbered } from './markup.js';
 
-// The `preview` block: a mockup of one UI component as each option would make it, so that a design can be judged
-// without touching the project. The only place where markup of the agent's is rendered as HTML, so it never enters the
+// The `preview` block: a mockup of a UI component, or of an entire view, as each option would make it, so that a design
+// can be judged without touching the project. The only place where markup of the agent's is rendered as HTML, so it never enters the
 // page: each mockup is a document of its own (previewDocument), in a sandboxed frame. Its policy lets nothing run and
 // nothing load; the checks below only tell the agent early about what would not show.
 //
 // A mockup is the project's own component, not a drawing of it: its images and fonts are read from the project and put
 // into the document (withMedia), and an option sends only what it changes in today's (PreviewChange).
+//
+// A component comes in `states`. An entire view comes in `sections`, from top to bottom, and in parts: the first ones
+// open the page, `more` names the ones to come, and the agent adds them (addSections). Whatever was sent, what is drawn
+// is a Mockup: whole documents, one per state (a view has one).
 
 const NOT_IN_A_MOCKUP = /<\s*\/?\s*(script|iframe|frame|frameset|object|embed|applet|link|meta|base|html|head|body)\b/i;
 
@@ -17,11 +23,11 @@ const FROM_THE_WEB = /url\(\s*["']?\s*(?:(?!data:)[a-z][a-z0-9+.-]*:|\/\/)/i;
 const Html = z
   .string()
   .min(1)
-  .max(8000)
+  .max(12_000)
   .superRefine((html, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: 'custom', message });
     const tag = NOT_IN_A_MOCKUP.exec(html)?.[1];
-    if (tag) issue(`no <${tag.toLowerCase()}>: only the markup of the component; nothing runs or loads in a mockup`);
+    if (tag) issue(`no <${tag.toLowerCase()}>: only the markup of what you show; nothing runs or loads in a mockup`);
     if (/<[^>]*\sclassName\s*=/.test(html)) issue('HTML, not JSX: class, not className');
     else if (/<[^>]*\son[a-z]+\s*=/i.test(html)) issue('no event handlers: nothing runs in a mockup; show another state in "states"');
     if (/<[^>]*\ssrcset\s*=/i.test(html)) issue('no srcset: give the <img> one src');
@@ -31,7 +37,7 @@ const Html = z
 
 const Css = z
   .string()
-  .max(16_000)
+  .max(24_000)
   .superRefine((css, ctx) => {
     if (/<\s*[/!]/.test(css)) ctx.addIssue({ code: 'custom', message: 'only CSS, no tags' });
     if (/@import/i.test(css)) ctx.addIssue({ code: 'custom', message: "no @import, nothing is loaded: put the CSS here; for a web font, a font stack with a fallback (or @font-face with a font file of the project)" });
@@ -53,8 +59,13 @@ const States = z
   )
   .min(1)
   .max(4);
-const ownNames = (p: { states?: { name: string }[] }, ctx: z.RefinementCtx) => {
-  if (p.states && new Set(p.states.map((s) => s.name)).size !== p.states.length) ctx.addIssue({ code: 'custom', path: ['states'], message: 'each state needs its own name' });
+const MAX_SECTIONS = 14;
+const SectionName = z.string().min(1).max(40);
+const SectionNames = z.array(SectionName).max(MAX_SECTIONS);
+const Sections = z.array(z.object({ name: SectionName, html: Html, css: Css.optional() })).min(1).max(MAX_SECTIONS);
+const ownNames = (p: { states?: { name: string }[]; sections?: { name: string }[] }, ctx: z.RefinementCtx) => {
+  for (const [key, one] of [['states', 'state'], ['sections', 'section']] as const)
+    if (p[key] && new Set(p[key].map((s) => s.name)).size !== p[key].length) ctx.addIssue({ code: 'custom', path: [key], message: `each ${one} needs its own name` });
 };
 const Width = z.union([z.number().int().min(40).max(1200), z.literal('full')], { error: 'the px the component takes (40-1200), or "full" if it spans the window' });
 
@@ -62,52 +73,234 @@ export const PreviewData = z
   .object({
     width: Width,
     css: Css.default(''),
-    states: States,
+    states: States.optional(),
+    sections: Sections.optional(),
+    more: SectionNames.optional(),
+    leftOut: SectionNames.optional(),
     note: z.string().max(140).optional(),
     change: z.undefined({ error: 'change goes without width and css: they come from "today"' }).optional(),
   })
-  .superRefine(ownNames);
+  .superRefine((p, ctx) => {
+    if (!p.states === !p.sections) ctx.addIssue({ code: 'custom', path: ['states'], message: 'give "states" (a component) or "sections" (an entire view), one of them' });
+    if (!p.sections && (p.more || p.leftOut)) ctx.addIssue({ code: 'custom', path: ['more'], message: 'only an entire view, in "sections", comes in parts' });
+    ownNames(p, ctx);
+  });
 export type PreviewData = z.infer<typeof PreviewData>;
 
-/** An option's mockup as the difference from today's: CSS that comes after it, and the states whose markup changes. */
-const PreviewChange = z.strictObject({ change: Css.optional(), states: States.optional(), note: z.string().max(140).optional() }).superRefine(ownNames);
+/** An option's mockup as the difference from today's: CSS that comes after it, and the states or sections whose markup changes. */
+const PreviewChange = z
+  .strictObject({ change: Css.optional(), states: States.optional(), sections: Sections.optional(), order: SectionNames.min(1).optional(), note: z.string().max(140).optional() })
+  .superRefine(ownNames);
 type PreviewChange = z.infer<typeof PreviewChange>;
 
 const isChange = (x: unknown): x is PreviewChange => !!x && typeof x === 'object' && !('width' in x) && !('css' in x);
 /** The shape a tab of a preview block takes: an option may send only what it changes. */
 export const previewTabSchema = (tab: string, data: unknown) => (tab && tab !== 'today' && isChange(data) ? PreviewChange : PreviewData);
 
+const names = (list?: { name: string }[]) => (list ?? []).map((x) => x.name);
+const quoted = (list: string[]) => list.map((x) => `"${x}"`).join(', ');
+
 /** What the tabs of a block must hold together: a change needs a "today" to change. */
 export function previewTabsIssue(tabs: Record<string, unknown>): { tab: string; message: string } | undefined {
   const today = tabs.today as PreviewData | undefined;
   for (const [tab, x] of Object.entries(tabs)) {
     if (tab === 'today' || !isChange(x)) continue;
-    if (!today?.states) return { tab, message: 'this only says what changes in "today", and the block has no "today": send the component as it is now there' };
-    const unknown = x.states?.find((s) => !today.states.some((t) => t.name === s.name));
-    if (unknown) return { tab, message: `"${unknown.name}" is not a state of "today" (${today.states.map((s) => s.name).join(', ')}): every option shows the same states` };
+    const issue = !today
+      ? 'this only says what changes in "today", and the block has no "today": send what it is now there'
+      : today.sections
+        ? viewChangeIssue(today, x)
+        : componentChangeIssue(today, x);
+    if (issue) return { tab, message: issue };
   }
   return undefined;
 }
 
-export type Mockup = PreviewData & { same?: boolean }; // same: nothing differs from today's
+function componentChangeIssue(today: PreviewData, x: PreviewChange): string | undefined {
+  if (x.sections || x.order) return '"today" is a component in states: send "states", not "sections"';
+  const known = names(today.states);
+  const stray = names(x.states).find((n) => !known.includes(n));
+  return stray && `"${stray}" is not a state of "today" (${known.join(', ')}): every option shows the same states`;
+}
+
+function viewChangeIssue(today: PreviewData, x: PreviewChange): string | undefined {
+  if (x.states) return '"today" is an entire view in sections: send "sections", not "states"';
+  const known = [...names(today.sections), ...(today.more ?? []), ...(today.leftOut ?? [])];
+  const own = names(x.sections);
+  if (!x.order) {
+    const stray = own.find((n) => !known.includes(n));
+    return stray && `"${stray}" is not a section of "today" (${known.join(', ')}): for one that only this option has, list in "order" the sections it shows, from top to bottom`;
+  }
+  const unknown = x.order.find((n) => !known.includes(n) && !own.includes(n));
+  if (unknown) return `"${unknown}" in "order" is not a section of "today" (${known.join(', ')}) and is not sent here`;
+  const unplaced = own.find((n) => !x.order!.includes(n));
+  return unplaced && `"${unplaced}" is not in "order"`;
+}
+
+/** What the page draws: whole documents, one per state. `parts`: the agent's own pieces of markup, by name. */
+export interface Mockup {
+  width: PreviewData['width'];
+  css: string;
+  states: { name: string; html: string }[];
+  parts: { name: string; html: string }[];
+  note?: string;
+  same?: boolean; // nothing differs from today's
+  view?: { sections: string[]; more: string[]; leftOut: string[] }; // an entire view, and what of it is not there
+}
+
+const join = (...css: (string | undefined)[]) => css.filter(Boolean).join('\n');
+
+/** What was sent whole, as it is drawn. */
+export function wholePreview(p: PreviewData): Mockup {
+  const { width, note, sections } = p;
+  const base = { width, ...(note ? { note } : {}) };
+  if (!sections) return { ...base, css: p.css ?? '', states: p.states ?? [], parts: p.states ?? [] };
+  const parts = sections.map(({ name, html }) => ({ name, html }));
+  return {
+    ...base,
+    css: join(p.css, ...sections.map((s) => s.css)),
+    states: [{ name: 'View', html: viewHtml(parts) }],
+    parts,
+    view: { sections: names(parts), more: p.more ?? [], leftOut: p.leftOut ?? [] },
+  };
+}
+
+/** An option that only says what it changes, as it is drawn. */
+function changed(today: PreviewData, x: PreviewChange): Mockup {
+  const was = wholePreview(today);
+  const swap = (list: Mockup['parts'], own?: { name: string; html: string }[]) => list.map((p) => own?.find((o) => o.name === p.name) ?? p);
+  const base = { width: was.width, ...(x.note ? { note: x.note } : {}) };
+  if (!was.view) {
+    const states = swap(was.states, x.states);
+    return { ...base, css: join(was.css, x.change), states, parts: states };
+  }
+  const own = (x.sections ?? []).map(({ name, html }) => ({ name, html }));
+  const all = [...swap(was.parts, own), ...own.filter((o) => !was.parts.some((p) => p.name === o.name))];
+  // in "order", a section that is still to come is left out until it does
+  const parts = x.order ? x.order.flatMap((n) => all.find((p) => p.name === n) ?? []) : all;
+  return {
+    ...base,
+    css: join(was.css, x.change, ...(x.sections ?? []).map((s) => s.css)),
+    states: [{ name: 'View', html: viewHtml(parts) }],
+    parts,
+    view: { ...was.view, sections: names(parts) },
+  };
+}
 
 /** Every tab as a whole mockup. The tabs were validated already. */
 export function wholePreviews(tabs: Record<string, unknown>): Record<string, Mockup> {
   const today = tabs.today as PreviewData | undefined;
-  const look = (p: PreviewData) => JSON.stringify([p.width, (p.css ?? '').trim(), p.states.map((s) => [s.name, s.html])]);
+  const look = (p: Mockup) => JSON.stringify([p.width, p.css.trim(), p.states.map((s) => [s.name, s.html])]);
+  const now = today && look(wholePreview(today));
   return Object.fromEntries(
     Object.entries(tabs).flatMap(([tab, x]): [string, Mockup][] => {
-      if (!isChange(x)) return [[tab, tab !== 'today' && today && look(x as PreviewData) === look(today) ? { ...(x as PreviewData), same: true } : (x as PreviewData)]];
-      if (!today) return [];
-      const whole: PreviewData = {
-        width: today.width,
-        css: x.change ? `${today.css ?? ''}\n${x.change}` : (today.css ?? ''),
-        states: today.states.map((s) => x.states?.find((c) => c.name === s.name) ?? s),
-        ...(x.note ? { note: x.note } : {}),
-      };
-      return [[tab, look(whole) === look(today) ? { ...whole, same: true } : whole]];
+      if (isChange(x) && !today) return [];
+      const m = isChange(x) ? changed(today!, x) : wholePreview(x as PreviewData);
+      return [[tab, tab !== 'today' && look(m) === now ? { ...m, same: true } : m]];
     })
   );
+}
+
+/** The mockups of a block, by tab ("" without tabs). */
+export const mockupsOf = (b: { data?: unknown; perOption?: Record<string, unknown> }): Record<string, Mockup> =>
+  b.perOption ? wholePreviews(b.perOption) : { '': wholePreview(b.data as PreviewData) };
+
+/** What the page needs to know of a mockup: its documents come on their own. `rev` changes when they do. */
+export const pageMockup = ({ css, parts, states, ...m }: Mockup) => ({
+  ...m,
+  states: states.map(({ name }) => ({ name })),
+  dark: /\.dark\b/.test(css),
+  rev: createHash('sha1').update(JSON.stringify([m.width, css, states])).digest('hex').slice(0, 12),
+});
+
+// ---------- an entire view, in parts ----------
+
+/** The sections the agent said would follow and has not sent. */
+export const sectionsOwed = (b: { data?: unknown; perOption?: Record<string, unknown> }): string[] => [
+  ...new Set((b.perOption ? Object.values(b.perOption) : [b.data]).flatMap((x) => (x as PreviewData | undefined)?.more ?? [])),
+];
+
+/**
+ * One element of an option's mockup changed, and nothing else on the page: not the other options, nor other elements that
+ * share its classes. An option that only says what it changes gets its own copy of that state or section.
+ */
+export function changeElement(tabs: Record<string, unknown>, loc: Locator, change: { html?: string; css?: string }): { tabs: Record<string, unknown>; renumbered: Renumbered } | { error: string } {
+  if (loc.tab === 'today') return { error: 'it is in "today", which shows the project as it is. Change it in an option instead (ask which, if it is not clear), or fix "today" with editBlocks if it is not like the project' };
+  const m = ('' in tabs ? { '': wholePreview(tabs[''] as PreviewData) } : wholePreviews(tabs))[loc.tab];
+  const part = m?.parts.find((p) => p.name === loc.part);
+  const marks = [...JSON.stringify(tabs).matchAll(/data-rb=\\"e(\d+)/g)].map((x) => Number(x[1]));
+  const r = part && editElement(part.html, loc, change, `e${Math.max(0, ...marks) + 1}`);
+  if (!r) return { error: 'that element is no longer in the mockup: ask the developer to point at it again' };
+  const was = tabs[loc.tab] as PreviewData & PreviewChange;
+  const key = m!.view ? 'sections' : 'states';
+  const list = [...(was[key] ?? [])] as { name: string; html: string }[];
+  const i = list.findIndex((x) => x.name === loc.part);
+  const own = { ...list[i], name: loc.part, html: r.html.trim() || '<!-- -->' };
+  if (i < 0) list.push(own);
+  else list[i] = own;
+  const styles = isChange(was) ? 'change' : 'css';
+  return { tabs: { ...tabs, [loc.tab]: { ...was, [key]: list, ...(r.css ? { [styles]: join(was[styles], r.css) } : {}) } }, renumbered: r.renumbered };
+}
+
+const SectionsPart = z.strictObject({
+  sections: Sections.optional(),
+  change: Css.optional(),
+  css: Css.optional(),
+  order: SectionNames.min(1).optional(),
+  note: z.string().max(140).optional(),
+});
+
+/**
+ * More sections for the views of a block, or new versions of some: a section with a name that is there replaces it.
+ * Returns every tab as it will be; the caller checks them as it does any block.
+ */
+export function addSections(
+  now: { data?: unknown; perOption?: Record<string, unknown> },
+  entry: { data?: unknown; perOption?: Record<string, unknown>; more?: string[]; leftOut?: string[] },
+  optionIds: string[]
+): { tabs: Record<string, unknown> } | { error: string } {
+  const tabs: Record<string, unknown> = { ...(now.perOption ?? { '': now.data }) };
+  const main = 'today' in tabs ? 'today' : Object.keys(tabs)[0]!; // the tab that says what is to come, for all of them
+  if (!(tabs[main] as PreviewData).sections) return { error: 'it shows a component in states, not an entire view: change it with editBlocks' };
+  if (now.perOption && entry.data !== undefined) return { error: `it has a tab per option: send perOption (${Object.keys(tabs).join(', ')})` };
+  if (!now.perOption && entry.perOption) return { error: 'it has no tabs: send data' };
+  const given: [string, unknown][] = entry.perOption ? Object.entries(entry.perOption) : entry.data !== undefined ? [['', entry.data]] : [];
+  if (!given.length && !entry.leftOut?.length) return { error: 'no sections in it' };
+  const owed = sectionsOwed(now);
+  const sent = new Set<string>();
+  for (const [tab, x] of given) {
+    if (tab && tab !== 'today' && !optionIds.includes(tab)) return { error: `"${tab}" is not an option id (or "today")` };
+    const r = SectionsPart.safeParse(x);
+    if (!r.success) return { error: r.error.issues.map((i) => [tab, ...i.path.map(String)].filter(Boolean).join('.') + `: ${i.message}`).join('; ') };
+    const { sections = [], change, css, order, note } = r.data;
+    const was = (tabs[tab] ?? {}) as PreviewData & PreviewChange;
+    if (tab === 'today' && !tabs.today) return { error: 'the block has no "today"' };
+    const list = [...(was.sections ?? [])];
+    for (const s of sections) {
+      sent.add(s.name);
+      const i = list.findIndex((y) => y.name === s.name);
+      if (i < 0) list.push(s);
+      else list[i] = s;
+    }
+    const more = join(change, css);
+    const styles = isChange(was) ? 'change' : 'css';
+    if (order && !isChange(was)) return { error: `${tab || 'data'}: "order" is for an option that only says what it changes` };
+    tabs[tab] = {
+      ...was,
+      ...(list.length ? { sections: list } : {}),
+      ...(more ? { [styles]: join((was as Record<string, unknown>)[styles] as string | undefined, more) } : {}),
+      ...(order ? { order } : {}),
+      ...(note ? { note } : {}),
+    };
+  }
+  const { more = owed.filter((n) => !sent.has(n)) } = entry;
+  const leftOut = [...new Set([...((tabs[main] as PreviewData).leftOut ?? []), ...(entry.leftOut ?? [])])].filter((n) => !sent.has(n));
+  const lost = owed.filter((n) => !sent.has(n) && !more.includes(n) && !leftOut.includes(n));
+  if (lost.length) return { error: `you said that ${quoted(lost)} would follow: send it, keep it in "more", or name it in "leftOut" so that the page says it is not drawn` };
+  for (const [tab, x] of Object.entries(tabs)) {
+    const { more: _, leftOut: __, ...rest } = x as PreviewData;
+    tabs[tab] = tab === main ? { ...rest, ...(more.length ? { more: more.filter((n) => !sent.has(n) && !leftOut.includes(n)) } : {}), ...(leftOut.length ? { leftOut } : {}) } : rest;
+  }
+  return { tabs };
 }
 
 // ---------- the project's images and fonts ----------
@@ -123,31 +316,32 @@ const swapCss = (css: string, to: (ref: string) => string) => css.replace(CSS_UR
 const swapHtml = (html: string, to: (ref: string) => string) =>
   swapCss(html, to).replace(IMAGE_TAG, (tag) => tag.replace(IMAGE_REF, (all, attr: string, ref: string) => (isFile(bare(ref)) ? `${attr}"${to(bare(ref))}"` : all)));
 
-const MAX_MEDIA = 12; // different files in one mockup
+const MAX_MEDIA = 40; // different files in one mockup
 const MAX_MEDIA_CHARS = 24_000_000; // what they add to its document, each as often as it is used
 
-type Parts = { css?: unknown; change?: unknown; states?: unknown };
+type Parts = { css?: unknown; change?: unknown; states?: unknown; sections?: unknown };
 async function readMedia(root: string, p: Parts): Promise<{ to: (ref: string) => string; errors: string[] }> {
   const used: string[] = [];
   const note = (ref: string) => (used.push(ref), '');
-  for (const css of [p.css, p.change]) if (typeof css === 'string') swapCss(css, note);
-  for (const s of Array.isArray(p.states) ? p.states : []) if (typeof s?.html === 'string') swapHtml(s.html, note);
-  const refs = [...new Set(used)];
-  if (refs.length > MAX_MEDIA) return { to: () => 'data:,', errors: [`${refs.length} files in one mockup: at most ${MAX_MEDIA}`] };
+  const pieces = [p.states, p.sections].flatMap((list) => (Array.isArray(list) ? list : []) as { html?: unknown; css?: unknown }[]);
+  for (const css of [p.css, p.change, ...pieces.map((s) => s?.css)]) if (typeof css === 'string') swapCss(css, note);
+  for (const s of pieces) if (typeof s?.html === 'string') swapHtml(s.html, note);
+  const all = [...new Set(used)];
+  const refs = all.slice(0, MAX_MEDIA);
   const found = new Map(await Promise.all(refs.map(async (ref) => [ref, await readProjectMedia(root, ref)] as const)));
   const errors = [...found].flatMap(([ref, r]) => (r.ok ? [] : [`${ref}: ${r.error}`]));
+  if (all.length > MAX_MEDIA) errors.push(`${all.length} files in one mockup: at most ${MAX_MEDIA}`);
   const size = used.reduce((n, ref) => n + (found.get(ref)?.uri?.length ?? 0), 0);
   if (size > MAX_MEDIA_CHARS) errors.push('the images are too heavy together: use fewer, or smaller ones of the project');
   return { to: (ref) => (size > MAX_MEDIA_CHARS ? undefined : found.get(ref)?.uri) ?? 'data:,', errors };
 }
 
 /** One state of a mockup with its files put in. What is not there any more is left out. */
-export async function withMedia(p: PreviewData, state: number, root: string): Promise<PreviewData | undefined> {
+export async function withMedia(p: Pick<Mockup, 'width' | 'css' | 'states'>, state: number, root: string): Promise<Pick<Mockup, 'width' | 'css' | 'states'> | undefined> {
   const s = p.states[state];
   if (!s) return undefined;
-  const css = p.css ?? ''; // direct callers may leave it out
-  const { to } = await readMedia(root, { css, states: [s] });
-  return { ...p, css: swapCss(css, to), states: [{ name: s.name, html: swapHtml(s.html, to) }] };
+  const { to } = await readMedia(root, { css: p.css, states: [s] });
+  return { width: p.width, css: swapCss(p.css, to), states: [{ name: s.name, html: swapHtml(s.html, to) }] };
 }
 
 /** The files that the previews somewhere in `input` (what the agent sent) name and the project does not have. */
@@ -156,7 +350,8 @@ export async function mediaErrors(input: unknown, root: string): Promise<string[
   const visit = (x: unknown): void => {
     if (!x || typeof x !== 'object') return;
     const b = x as { kind?: unknown; data?: unknown; perOption?: unknown };
-    if (b.kind === 'preview') parts.push(...[b.data, ...(b.perOption && typeof b.perOption === 'object' ? Object.values(b.perOption) : [])].filter((p): p is Parts => !!p && typeof p === 'object'));
+    if ('ref' in x) return void parts.push({ states: [x] }); // an element (editElements)
+    if (b.kind === 'preview' || (b.kind === undefined && 'block' in x)) parts.push(...[b.data, ...(b.perOption && typeof b.perOption === 'object' ? Object.values(b.perOption) : [])].filter((p): p is Parts => !!p && typeof p === 'object'));
     else Object.values(x).forEach(visit);
   };
   visit(input);
@@ -183,11 +378,12 @@ const windowHeights = (css: string) =>
     .join('');
 
 /** One state of a mockup, as a document. The page adds the class "dark" to <html> for the dark theme. */
-export function previewDocument(p: PreviewData, state: number, language = 'en'): string | undefined {
+export function previewDocument(p: Pick<Mockup, 'width' | 'css' | 'states'>, state: number, language = 'en'): string | undefined {
   const s = p.states[state];
   if (!s) return undefined;
+  // each element says which one of the source it is, for the context picker (ui/picker.js)
   // links lead nowhere: following one would only empty the frame
-  const html = s.html
+  const html = annotate(s.html)
     .replace(/(<a\b[^>]*?\s(?:xlink:)?href\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/gi, '$1"#"')
     .replace(/\sstyle\s*=\s*("[^"]*"|'[^']*')/gi, windowHeights);
   const full = p.width === 'full';

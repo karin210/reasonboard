@@ -1,10 +1,12 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { BLOCKS, MAX_DIVE_BLOCKS, MAX_DIVE_SECTIONS, parseBlockData, validateDive, type BlockKind, type DeepDive, type DeepDiveInput } from './blocks.js';
 import { DEFAULT_ROOT } from './files.js';
-import { wholePreviews } from './preview.js';
-import { activeCriteria, addressOf, freeId, mapPlaces, pageSections, pointedBlock, prepareEdit, sameBlock, samePage, type PreparedEdit } from './edits.js';
+import { addSections, changeElement, mockupsOf, pageMockup, sectionsOwed } from './preview.js';
+import { completeFocus, createFocus, focusAsk, focusOn, focusView, MAX_FOCUSES, type Focus, type FocusAsk } from './focus.js';
+import { locatorAt, renumber, type Locator, type Renumbered } from './markup.js';
+import { activeCriteria, addressOf, freeId, mapPlaces, mockupsAt, pageSections, pointedBlock, prepareEdit, previewsIn, sameBlock, samePage, tabsAt, type Edit, type PreparedEdit } from './edits.js';
 import { blockAt, follow, labelOf, labelsIn, parseCriterion, parseItems, placeOf, sameText, type Place, type Placed, type Sections, type Spot } from './items.js';
-import { DecisionRequest, expandTopology, MAX_CRITERIA, MAX_OPTIONS, type BlockItemAction, type BlockTarget, type ContinueDecision, type CriteriaAction, type DeveloperMessage, type MessagePage, type ReferenceTarget, type WithdrawMessage } from './schema.js';
+import { DecisionRequest, expandTopology, MAX_CRITERIA, MAX_OPTIONS, type BlockItemAction, type BlockTarget, type ContinueDecision, type CriteriaAction, type DeveloperMessage, type FocusTarget, type MessagePage, type ReferenceTarget, type WithdrawMessage } from './schema.js';
 
 export { activeCriteria };
 
@@ -49,6 +51,7 @@ export interface Reference {
   key: string;
   context: string; // the picker's line: [where] “what it says”
   target?: Exclude<ReferenceTarget, { type: 'block' }> | Placed<Extract<ReferenceTarget, { type: 'block' }>>;
+  element?: Locator; // the element of a mockup in that block
 }
 /** A block the agent changed because the developer asked for it in the discussion. */
 export interface BlockEdit {
@@ -65,6 +68,12 @@ export interface Question {
   text: string;
   references: Reference[]; // what "Reference: #<key>" lines in the text point at
   page?: MessagePage; // where the developer was when they wrote (the latest message)
+  focus?: string; // on the tab of one component
+}
+/** An entire view that is not whole yet: the agent said that these sections would follow. */
+export interface ViewAsk {
+  block: string;
+  more: string[];
 }
 export interface DiveAsk {
   optionId: string;
@@ -93,7 +102,7 @@ export interface CriterionAsk {
   requestId: string;
   text: string; // as the developer typed it
 }
-export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; removedItems?: string[]; weights?: string[]; reminder: boolean };
+export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; focuses: FocusAsk[]; views: ViewAsk[]; removedItems?: string[]; weights?: string[]; reminder: boolean };
 export type WaitResult = Outcome | QuestionResult | Released;
 
 export interface Message {
@@ -105,6 +114,7 @@ export interface Message {
   withdrawn?: boolean; // developer cancelled it after the agent received it
   references?: Reference[]; // developer messages: what its "Reference: #<key>" lines point at
   page?: MessagePage; // developer messages: the page they wrote it on
+  focus?: string; // or the tab of one component (its id)
 }
 export interface Thread {
   id: string; // "t1", "t2"...
@@ -189,6 +199,7 @@ export interface PendingDecision {
   removedItems: { at: Place; label: string }[]; // taken off a block by the developer (they can put them back)
   removedTold: string; // what the agent was last told about those
   edits: BlockEdit[]; // blocks changed from the discussion
+  focuses: Focus[]; // components of the mockups opened on their own (src/focus.ts)
   addedBeside: Set<string>; // messages about a block that the agent was asked about once: change it, or add something new?
   catalogSent?: boolean; // the block catalog went out with an earlier deep-dive request
   rounds: number; // question deliveries to the agent
@@ -241,6 +252,7 @@ export function createPending(request: DecisionRequest, ttlMs = IDLE_TTL_MS, pro
     removedItems: [],
     removedTold: '[]',
     edits: [],
+    focuses: [],
     addedBeside: new Set(),
     rounds: 0,
     questionsAsked: 0,
@@ -365,6 +377,7 @@ export function addDeveloperMessage(
   // A deep dive of an option that is not (or no longer) in the decision counts as the decision page.
   const page = m.page;
   if (page) msg.page = page.kind === 'dive' && !d.request.options.some((o) => o.id === page.optionId) ? { kind: 'decision' } : page;
+  if (m.focus && d.focuses.some((x) => x.id === m.focus)) msg.focus = m.focus;
   t.messages.push(msg);
   d.questionsAsked++;
   touch(d);
@@ -377,9 +390,42 @@ function locate(d: PendingDecision, { target, ...r }: NonNullable<DeveloperMessa
   if (!target) return r;
   if (target.type === 'option') return d.request.options.some((o) => o.id === target.optionId) ? { ...r, target } : r;
   if (target.type !== 'block') return { ...r, target };
-  const at = placeOf(pageSections(d, target.page), target);
-  return at ? { ...r, target: at } : r;
+  const { element, ...block } = target;
+  const at = placeOf(pageSections(d, block.page), block);
+  if (!at) return r;
+  const loc = element && elementAt(d, at, element);
+  return { ...r, target: at, ...(loc ? { element: loc } : {}) };
 }
+
+/** The element of a mockup that the page is pointing at. */
+function elementAt(d: PendingDecision, at: Spot, e: NonNullable<Extract<ReferenceTarget, { type: 'block' }>['element']>): Locator | undefined {
+  const m = mockupsAt(d, at);
+  return m && Object.hasOwn(m, e.tab) ? locatorAt(m[e.tab]!, e.tab, e) : undefined;
+}
+
+/** The developer opens one element of the mockups on its own. Asking for the same one again gives the one there is. */
+export function addFocus(d: PendingDecision, { element, ...target }: FocusTarget): { focus: Focus } | { error: string; status: number } {
+  if (d.outcome) return { error: 'decision already closed', status: 409 };
+  const at = placeOf(pageSections(d, target.page), target);
+  const loc = at && elementAt(d, at, element);
+  const known = at && loc && focusOn(d, at, loc);
+  if (known) return { focus: known };
+  const focus = at && loc && createFocus(d, at, loc);
+  if (!focus) return { error: 'this mockup changed', status: 409 };
+  if (d.focuses.length >= MAX_FOCUSES) return { error: `focus limit reached (${MAX_FOCUSES})`, status: 429 };
+  d.focuses.push(focus);
+  touch(d);
+  wake(d);
+  return { focus };
+}
+
+const focusAsks = (d: PendingDecision, list: Focus[]): FocusAsk[] => list.flatMap((f) => focusAsk(d, f) ?? []);
+/** Components on their own that the agent received but has not completed yet. */
+export const pendingFocuses = (d: PendingDecision): FocusAsk[] => focusAsks(d, d.focuses.filter((f) => f.delivered && !f.answered));
+
+/** Entire views with sections to come. */
+export const pendingViews = (d: PendingDecision): ViewAsk[] =>
+  d.outcome ? [] : previewsIn(d).flatMap(({ address, b }) => (sectionsOwed(b).length ? [{ block: address, more: sectionsOwed(b) }] : []));
 
 /**
  * Cancel a developer message that has not been answered yet.
@@ -613,7 +659,7 @@ export function pendingDives(d: PendingDecision): DiveAsk[] {
 }
 
 /** Hand every not-yet-delivered developer message to the agent, grouped by thread. */
-function deliverQueued(d: PendingDecision): QuestionResult | null {
+export function deliverQueued(d: PendingDecision): QuestionResult | null {
   const questions: Question[] = [];
   for (const t of d.threads) {
     const fresh = t.messages.filter((m) => m.from === 'developer' && !m.delivered && !m.withdrawn);
@@ -626,6 +672,7 @@ function deliverQueued(d: PendingDecision): QuestionResult | null {
       text: fresh.map((m) => m.text).join('\n\n'),
       references: fresh.flatMap((m) => m.references ?? []),
       ...(fresh.at(-1)!.page ? { page: fresh.at(-1)!.page } : {}),
+      ...(fresh.at(-1)!.focus ? { focus: fresh.at(-1)!.focus } : {}),
     });
   }
   const freshDives = d.dives.filter((x) => !x.delivered && !x.data);
@@ -637,7 +684,10 @@ function deliverQueued(d: PendingDecision): QuestionResult | null {
   const freshOptions = d.optionRequests.filter((x) => !x.delivered);
   freshOptions.forEach((x) => (x.delivered = true));
   const newOptions = freshOptions.map((x) => ({ requestId: x.id, name: x.name }));
-  if (!questions.length && !dives.length && !suggestions.length && !newOptions.length && ![...d.itemRequests, ...d.criterionRequests].some((x) => !x.delivered)) return null;
+  if (!questions.length && !dives.length && !suggestions.length && !newOptions.length && ![...d.itemRequests, ...d.criterionRequests, ...d.focuses].some((x) => !x.delivered)) return null;
+  const freshFocuses = d.focuses.filter((x) => !x.delivered);
+  freshFocuses.forEach((x) => (x.delivered = true));
+  const focuses = focusAsks(d, freshFocuses);
   const freshCriteria = d.criterionRequests.filter((x) => !x.delivered);
   freshCriteria.forEach((x) => (x.delivered = true));
   const newCriteria = freshCriteria.map((x) => ({ requestId: x.id, text: x.text }));
@@ -653,7 +703,7 @@ function deliverQueued(d: PendingDecision): QuestionResult | null {
   d.weightsTold = JSON.stringify(weights);
   d.rounds++;
   touch(d);
-  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, ...(news ? { removedItems } : {}), ...(weightNews ? { weights } : {}), reminder: false };
+  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, focuses, views: pendingViews(d), ...(news ? { removedItems } : {}), ...(weightNews ? { weights } : {}), reminder: false };
 }
 
 /** Questions the agent received but has not answered yet (cancelled ones excluded). */
@@ -669,6 +719,7 @@ export function unansweredQuestions(d: PendingDecision): Question[] {
         text: asked.map((m) => m.text).join('\n\n'),
         references: asked.flatMap((m) => m.references ?? []),
         ...(asked.at(-1)?.page ? { page: asked.at(-1)!.page } : {}),
+        ...(asked.at(-1)?.focus ? { focus: asked.at(-1)!.focus } : {}),
       };
     });
 }
@@ -685,6 +736,9 @@ export interface WaitTiming {
 // work this long before the page suggests looking at its terminal. (The variables are for the tests.)
 const REWAIT_MS = Number(process.env.REASONBOARD_REWAIT_MS) || 15_000;
 const BUSY_MS = Number(process.env.REASONBOARD_BUSY_MS) || 60_000;
+
+/** How long the agent may be at it: a section of an entire view, in every option, is a lot to write. */
+const busyMs = (d: PendingDecision) => (pendingViews(d).length ? 4 * BUSY_MS : BUSY_MS);
 
 const callTimers = new WeakMap<PendingDecision, NodeJS.Timeout>();
 
@@ -714,7 +768,7 @@ export function agentCalled(d: PendingDecision): void {
   d.silent = undefined;
   d.away = undefined;
   d.rewaitUntil = undefined;
-  if (!d.outcome) expectCall(d, BUSY_MS, false); // if this call returns without waiting, the next one is due
+  if (!d.outcome) expectCall(d, busyMs(d), false); // if this call returns without waiting, the next one is due
 }
 
 /**
@@ -751,10 +805,11 @@ export function waitForNext(d: PendingDecision, t: WaitTiming): Promise<WaitResu
       t.signal?.removeEventListener('abort', onAbort);
       d.waiter = undefined;
       if (r === release && r.status === 'away') d.away = r.reason;
-      if (r === release && r.status === 'waiting') {
+      if (r === release && r.status === 'waiting' && pendingViews(d).length) expectCall(d, busyMs(d), false); // it was told to send the rest of the view
+      else if (r === release && r.status === 'waiting') {
         d.rewaitUntil = Date.now() + REWAIT_MS;
         expectCall(d, REWAIT_MS, true);
-      } else if (r.status === 'question') expectCall(d, BUSY_MS, false);
+      } else if (r.status === 'question') expectCall(d, busyMs(d), false);
       else clearTimeout(callTimers.get(d)); // it's over, or the agent was told to stop waiting
       touch(d);
       resolve(r);
@@ -805,8 +860,9 @@ export function applyAgentReply(
   suggested: ContinueDecision['suggestedQuestions'] = [],
   weighed: ContinueDecision['weighedOptions'] = [],
   blockItems: ContinueDecision['blockItems'] = [],
-  editBlocks: ContinueDecision['editBlocks'] = []
-): { ok: true; warnings: string[] } | { ok: false; error: string } {
+  editBlocks: ContinueDecision['editBlocks'] = [],
+  { editElements = [], viewSections = [], focusViews = [] }: Partial<Pick<ContinueDecision, 'editElements' | 'viewSections' | 'focusViews'>> = {}
+): { ok: true; warnings: string[]; opened: string[] } | { ok: false; error: string } {
   const warnings: string[] = [];
   const suggestionsIn: { r: SuggestionRequest; questions: string[] }[] = [];
   for (const sq of suggested) {
@@ -966,17 +1022,103 @@ export function applyAgentReply(
   // Blocks changed in place, each with the answer to the question that asked for it.
   const edits: PreparedEdit[] = [];
   const whole = (dd: DeepDive) => !dd.add && !d.dives.find((x) => x.optionId === dd.optionId)?.partial; // sends the page again
-  if (editBlocks.length && d.outcome) warnings.push('The decision is already closed, so the blocks were not changed.');
+  if ((editBlocks.length || editElements.length || viewSections.length || focusViews.length) && d.outcome) warnings.push('The decision is already closed, so the blocks were not changed.');
+  // The change comes with the answer to the question that asked for it: null if so, false if that question was cancelled.
+  const unanswered = (threadId: string, what: string): string | false | null => {
+    if (accepted.some(({ t }) => t.id === threadId)) return null;
+    if (!answers.some((a) => a.threadId === threadId)) return `${what}: send the answer to ${threadId} in the same call, saying what changed`;
+    warnings.push(`So ${what.replace(/^\w+ /, '')} was not changed either.`);
+    return false;
+  };
+  // Everything that changes a block goes into one edit of it: the block, an element of its mockups, sections of a view.
+  const wanted = new Map<string, Edit & { renumbered: Renumbered[] }>();
   for (const e of d.outcome ? [] : editBlocks) {
-    if (!accepted.some(({ t }) => t.id === e.threadId)) {
-      if (!answers.some((a) => a.threadId === e.threadId)) return { ok: false, error: `editBlocks "${e.block}": send the answer to ${e.threadId} in the same call, saying what changed` };
-      warnings.push(`So "${e.block}" was not changed either.`); // the question was cancelled
+    const problem = unanswered(e.threadId, `editBlocks "${e.block}"`);
+    if (problem) return { ok: false, error: problem };
+    if (problem === false) continue;
+    if (wanted.has(e.block)) return { ok: false, error: `editBlocks: "${e.block}" is there twice; send it once, with every change` };
+    wanted.set(e.block, { ...e, renumbered: [] });
+  }
+  const change = (address: string, threadId: string, tabs: Record<string, unknown>, renumbered: Renumbered[] = []) => {
+    const w = wanted.get(address);
+    wanted.set(address, {
+      ...(w ?? { threadId, block: address, kind: 'preview' }),
+      threadId: w?.threadId || threadId,
+      ...('' in tabs ? { data: tabs[''] } : { perOption: tabs }),
+      renumbered: [...(w?.renumbered ?? []), ...renumbered],
+    });
+  };
+  const tabsNow = (address: string) => {
+    const now = tabsAt(d, address);
+    const w = wanted.get(address);
+    return now && { ...now, ...(w?.perOption ?? (w?.data === undefined ? {} : { '': w.data })) };
+  };
+  for (const e of d.outcome ? [] : editElements) {
+    const what = `editElements "#${refKey(e.ref)}"`;
+    const problem = unanswered(e.threadId, what);
+    if (problem) return { ok: false, error: problem };
+    if (problem === false) continue;
+    const r = referenceOf(d, e.threadId, e.ref);
+    const address = r && pointedBlock(d, r);
+    const tabs = address && tabsNow(address);
+    if (!r?.element || !tabs) return { ok: false, error: `${what}: that reference is not an element of a mockup${r ? '; change the block with editBlocks' : ''}` };
+    if (e.css === undefined && e.html === undefined) return { ok: false, error: `${what}: nothing to change; send css or html` };
+    const loc = (wanted.get(address)?.renumbered ?? []).reduce<Locator | undefined>((l, x) => l && renumber(l, x), r.element);
+    const x = loc ? changeElement(tabs, loc, e) : { error: 'another change in this call takes it out' };
+    if ('error' in x) return { ok: false, error: `${what}: ${x.error}` };
+    change(address, e.threadId, x.tabs, [x.renumbered]);
+  }
+  for (const e of d.outcome ? [] : viewSections) {
+    const what = `viewSections "${e.block}"`;
+    const problem = e.threadId ? unanswered(e.threadId, what) : null;
+    if (problem) return { ok: false, error: problem };
+    if (problem === false) continue;
+    const tabs = tabsNow(e.block);
+    if (!tabs) return { ok: false, error: `${what}: there is no preview there. The previews on the page: ${previewsIn(d).map((x) => x.address).join(', ') || 'none'}` };
+    const x = addSections('' in tabs ? { data: tabs[''] } : { perOption: tabs }, e, [...optionIds]);
+    if ('error' in x) return { ok: false, error: `${what}: ${x.error}` };
+    change(e.block, e.threadId ?? '', x.tabs);
+  }
+  for (const e of wanted.values()) {
+    const r = prepareEdit(d, e, next ?? d.request, (page) => (page.kind === 'decision' ? !!revise?.overview : dives.some((dd) => dd.optionId === page.optionId && whole(dd))));
+    if ('error' in r) {
+      const sent = editBlocks.some((x) => x.block === e.block) ? 'editBlocks' : viewSections.some((x) => x.block === e.block) ? 'viewSections' : 'editElements'; // name what the agent sent
+      return { ok: false, error: r.error.replace(/^editBlocks/, sent) };
+    }
+    edits.push(r);
+  }
+
+  // One component on its own: completing what the developer opened, or opening what they asked for.
+  const focusIn: Focus[] = [];
+  const opened: string[] = [];
+  for (const e of d.outcome ? [] : focusViews) {
+    if (!e.focusId === !(e.threadId && e.ref)) return { ok: false, error: 'focusViews: give focusId, or threadId and ref' };
+    let f = e.focusId ? d.focuses.find((x) => x.id === e.focusId) : undefined;
+    if (e.focusId && !f) return { ok: false, error: `focusViews: unknown focusId "${e.focusId}"` };
+    if (!f) {
+      const problem = unanswered(e.threadId!, `focusViews "#${refKey(e.ref!)}"`);
+      if (problem) return { ok: false, error: problem };
+      if (problem === false) continue;
+      const r = referenceOf(d, e.threadId!, e.ref!);
+      const at = r?.target?.type === 'block' ? r.target : undefined;
+      if (!r?.element || !at) return { ok: false, error: `focusViews "#${refKey(e.ref!)}": that reference is not an element of a mockup: ask the developer to point at the component inside one` };
+      f = focusOn(d, at, r.element) ?? createFocus(d, at, r.element, { title: e.title });
+      if (!f) return { ok: false, error: `focusViews "#${refKey(e.ref!)}": that element is no longer in the mockup` };
+      if (!d.focuses.includes(f)) {
+        if (d.focuses.length + opened.length >= MAX_FOCUSES) return { ok: false, error: `focusViews: at most ${MAX_FOCUSES} components on their own` };
+        f = { ...f, id: `f${d.focuses.length + opened.length + 1}` };
+      }
+      f = { ...f, threadId: e.threadId };
+      if (!opened.includes(f.id)) opened.push(f.id);
+    }
+    if (!f.at) {
+      warnings.push(`The preview that ${f.id} was about is no longer on the page.`);
+      focusIn.push({ ...f, answered: true });
       continue;
     }
-    if (edits.some((x) => x.address === e.block)) return { ok: false, error: `editBlocks: "${e.block}" is there twice; send it once, with every change` };
-    const r = prepareEdit(d, e, next ?? d.request, (page) => (page.kind === 'decision' ? !!revise?.overview : dives.some((dd) => dd.optionId === page.optionId && whole(dd))));
+    const r = completeFocus(d, f, e);
     if ('error' in r) return { ok: false, error: r.error };
-    edits.push(r);
+    focusIn.push({ ...r.focus, delivered: true, time: opened.includes(f.id) ? Date.now() : f.time });
   }
   // Pointing at a block and getting another one next to it is the likely mistake: asked about once, then it is the agent's call.
   const addsBlocks = !!revise?.addOverview?.length || (!!revise?.overview && !added.length) || dives.some((dd) => dd.add || (whole(dd) && d.dives.some((x) => x.optionId === dd.optionId && x.data)));
@@ -1027,9 +1169,15 @@ export function applyAgentReply(
     });
   }
   // Not a revision either: the page draws only these blocks again.
+  for (const f of focusIn) {
+    const i = d.focuses.findIndex((x) => x.id === f.id);
+    if (i < 0) d.focuses.push(f);
+    else d.focuses[i] = { ...f, at: d.focuses[i]!.at };
+  }
   for (const x of edits) {
     x.commit();
-    d.edits.push({ at: x.at, ...(x.at ? {} : { builtin: x.address }), label: x.label, threadId: x.threadId, time: now });
+    relocate(d, x, wanted.get(x.address)!.renumbered);
+    if (x.threadId) d.edits.push({ at: x.at, ...(x.at ? {} : { builtin: x.address }), label: x.label, threadId: x.threadId, time: now });
   }
   // Not a revision: only the comparison changes, and the page draws only that again.
   for (const { r, criterion, reason } of criteriaIn) {
@@ -1050,7 +1198,33 @@ export function applyAgentReply(
     };
   }
   touch(d);
-  return { ok: true, warnings };
+  return { ok: true, warnings, opened };
+}
+
+const refKey = (ref: string) => ref.replace(/^#/, '');
+/** What "Reference: #<key>" points at, first in the thread that asked. */
+const referenceOf = (d: PendingDecision, threadId: string, ref: string): Reference | undefined =>
+  [...d.threads]
+    .sort((a, b) => Number(b.id === threadId) - Number(a.id === threadId))
+    .flatMap((t) => t.messages.flatMap((m) => m.references ?? []))
+    .find((r) => r.key === refKey(ref));
+
+/** Elements pointed at or opened on their own, after others in the same mockup were changed. */
+function relocate(d: PendingDecision, { address }: PreparedEdit, changes: Renumbered[]): void {
+  if (!changes.length) return;
+  const move = (loc: Locator | undefined) => changes.reduce<Locator | undefined>((l, x) => l && renumber(l, x), loc);
+  for (const t of d.threads)
+    for (const m of t.messages)
+      m.references = m.references?.map((r) => (r.element && r.target?.type === 'block' && addressOf(r.target) === address ? { ...r, element: move(r.element) } : r));
+  d.focuses = d.focuses.map((f) =>
+    f.at && addressOf(f.at) === address
+      ? {
+          ...f,
+          from: move(f.from) ?? f.from,
+          tabs: Object.fromEntries(Object.entries(f.tabs).map(([tab, { loc, ...x }]) => [tab, { ...x, ...(loc && (move(loc) ? { loc: move(loc) } : { missing: true as const })) }])),
+        }
+      : f
+  );
 }
 
 /** What the page receives. */
@@ -1111,8 +1285,9 @@ export function snapshot(d: PendingDecision) {
       optionId: x.optionId,
       status: x.data ? (x.partial ? 'partial' : 'ready') : x.delivered ? 'preparing' : 'queued',
       readyAt: x.readyAt ?? null,
-      data: x.data ?? null,
+      data: x.data ? { ...x.data, sections: x.data.sections.map((sec) => ({ ...sec, blocks: sec.blocks.map((b) => (b.kind === 'preview' ? { ...b, data: pageMockup(mockupsOf(b)['']!) } : b)) })) } : null,
     })),
+    focuses: d.focuses.map((f) => focusView(d, f)),
   };
 }
 
@@ -1125,7 +1300,7 @@ function pageRequest(r: DecisionRequest) {
       ...sec,
       blocks: sec.blocks.map((b) => ({
         ...b,
-        data: b.data === undefined ? undefined : parseBlockData(b.kind, b.data),
+        data: b.data === undefined ? undefined : b.kind === 'preview' ? pageMockup(mockupsOf({ data: parseBlockData(b.kind, b.data) })['']!) : parseBlockData(b.kind, b.data),
         perOption: b.perOption ? parsedTabs(b.kind, b.perOption) : undefined,
       })),
     })),
@@ -1134,7 +1309,7 @@ function pageRequest(r: DecisionRequest) {
 
 function parsedTabs(kind: string, perOption: Record<string, unknown>) {
   const tabs = Object.fromEntries(Object.entries(perOption).map(([k, v]) => [k, parseBlockData(kind, v, k)]));
-  return kind === 'preview' ? wholePreviews(tabs) : tabs;
+  return kind === 'preview' ? Object.fromEntries(Object.entries(mockupsOf({ perOption: tabs })).map(([k, m]) => [k, pageMockup(m)])) : tabs;
 }
 
 /** The "today" paths of the files a deep dive (or a part of one) shows: what it edits, moves or removes. */

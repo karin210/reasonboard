@@ -6,6 +6,7 @@
 // UI files are read per request: edit ui/* and just reload the page.
 // Deep dives are simulated in two page layouts that between them show every block kind. Options
 // alternate between them (a real agent builds each page for its option); force one with --layout=a|b.
+// An entire view (examples/landing-view.json) arrives as a real agent sends it: its first section, then the rest.
 // --lang=es plays an agent that writes in Spanish: the default example and the simulated answers are translated
 // with preview.es.json (another payload stays as it is; other languages only change the page's own text).
 // Usage: npm run preview -- [payload.json] [--no-open] [--layout=a|b] [--lang=es]
@@ -27,7 +28,9 @@ const { createInterface } = await import('node:readline');
 // The examples leave projectRoot out (it is machine-specific): this folder stands in for it.
 const language = args.find((a) => a.startsWith('--lang='))?.slice(7);
 const translate = translator(language);
-const parsed = DecisionRequest.safeParse({ projectRoot: process.cwd(), ...translate(JSON.parse(readFileSync(file, 'utf8'))), ...(language && { language }) });
+const payload = translate(JSON.parse(readFileSync(file, 'utf8')));
+const rest = holdBack(payload); // the sections of an entire view that come later: block address -> what is left to send
+const parsed = DecisionRequest.safeParse({ projectRoot: process.cwd(), ...payload, ...(language && { language }) });
 if (!parsed.success) {
   console.error('Invalid payload:\n' + parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n'));
   process.exit(1);
@@ -42,6 +45,7 @@ setInterval(() => {}, 1 << 30);
 let { outcome, decision } = await runDecision(parsed.data, {
   projectRoot: parsed.data.projectRoot,
   signal: ac.signal,
+  sliceMs: rest.size ? 0 : undefined, // as the server does: the rest of the view goes before any waiting
   onReady: ({ url }) => console.log(`\nDecision view: ${url}\n(Ctrl+C to quit)\n`),
 });
 
@@ -87,6 +91,8 @@ for (;;) {
   for (const x of outcome.newOptions) console.log(`[weigh ${x.requestId}] ${x.name}`);
   for (const x of outcome.newItems) console.log(`[add ${x.requestId}] ${x.at.kind}: ${x.text}`);
   for (const x of outcome.newCriteria) console.log(`[criterion ${x.requestId}] ${x.text}`);
+  for (const x of outcome.focuses) console.log(`[focus ${x.focusId}] ${x.title}: find it in ${x.unmatched.join(', ') || '(nowhere: it is all there)'}`);
+  for (const x of outcome.views) console.log(`[view ${x.block}] still to send: ${x.more.join(', ')}`);
   if (outcome.weights) console.log(`[weights] ${outcome.weights.join('; ') || "(back to the agent's)"}`);
   if (outcome.removedItems) console.log(`[removed] ${outcome.removedItems.join(', ') || '(nothing any more)'}`);
   // suggestions alone come back quickly (a real agent writes them without research)
@@ -125,11 +131,28 @@ for (;;) {
   });
   // Demo of changes in place: "change", "add"... about a block pointed at changes that block. "impossible" shows one that can't be done.
   const editBlocks = [];
+  const editElements = [];
+  const focusViews = outcome.focuses.map((x) => ({ focusId: x.focusId, perOption: Object.fromEntries([...x.found.map((k, i) => [k, { note: `What it is like here, ${i + 1} (simulated)` }]), ...x.unmatched.map((k) => [k, { missing: true }])]) }));
   const aboutBlocks = new Set(); // threads answered here
   for (const q of outcome.questions) {
     const block = (q.references ?? []).map((r) => pointedBlock(decision, r)).find(Boolean);
     const asked = q.text.replace(/^Reference: #\d+\s*$/gm, '').trim();
     const a = answers.find((x) => x.threadId === q.threadId);
+    // An element of a mockup: "focus" opens it on its own; "change" gives it the first color named in the message.
+    const element = q.references?.find((r) => r.element);
+    if (element && /\b(focus|enf[oó]ca|c[eé]ntr)/i.test(asked)) {
+      aboutBlocks.add(q.threadId);
+      focusViews.push({ threadId: q.threadId, ref: element.key, perOption: {} });
+      a.answer = 'I opened it on its own (simulated).';
+      continue;
+    }
+    if (element && element.element.tab !== 'today' && /\b(change|make|cambia|haz)\b/i.test(asked)) {
+      aboutBlocks.add(q.threadId);
+      const color = /\b(red|green|blue|orange|purple|black|teal|gold)\b/i.exec(asked)?.[1] ?? 'teal';
+      editElements.push({ threadId: q.threadId, ref: element.key, css: `background:${color};border-color:${color};color:#fff` });
+      a.answer = `Done: only that element changed, to ${color} (simulated).`;
+      continue;
+    }
     if (!block || !/\b(change|add|remove|edit|cambia|a[ñn]ade|quita|edita)\b/i.test(asked)) continue;
     aboutBlocks.add(q.threadId);
     if (/\b(impossible|imposible)\b/i.test(asked)) {
@@ -160,8 +183,11 @@ for (;;) {
   const weighed = outcome.newOptions.filter((x) => weighedOptions.some((w) => w.requestId === x.requestId && w.optionId)).map((x) => simulatedOption(decision, x));
   if (weighed.length) revise = { ...revise, addOptions: [...(revise?.addOptions ?? []), ...weighed] };
   const blockItems = [...outcome.newItems.map(simulatedItem), ...outcome.newCriteria.map((x) => simulatedCriterion(decision, x))];
+  // The next section of an entire view, one per turn.
+  const viewSections = outcome.views.map(({ block }) => rest.get(block)?.shift()).filter(Boolean);
+  if (viewSections.length) await new Promise((r) => setTimeout(r, 1500));
   const suggestedQuestions = (outcome.suggestions ?? []).map((x) => simulatedSuggestions(x));
-  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks }) }, { signal: ac.signal });
+  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks, editElements, focusViews }), viewSections }, { signal: ac.signal });
   if (!r.ok) {
     console.error('continue failed:', r.error);
     process.exit(1);
@@ -171,6 +197,27 @@ for (;;) {
 console.log('Outcome:', JSON.stringify(outcome, null, 2));
 // Like the MCP server (which serves 30 s more), stay up a moment so open pages can show the outcome.
 setTimeout(() => process.exit(0), 6000);
+
+// Keeps the first section of every entire view, and returns what a real agent would send after it, a section at a time.
+function holdBack(payload) {
+  const rest = new Map();
+  (payload.overview ?? []).forEach((sec, i) =>
+    sec.blocks.forEach(({ kind, perOption }, j) => {
+      const names = kind === 'preview' ? (perOption?.today?.sections?.slice(1).map((x) => x.name) ?? []) : [];
+      if (!names.length || perOption.today.more) return;
+      const later = (x, name) => x.sections?.filter((y) => y.name === name) ?? [];
+      const parts = names.map((name, k) => ({
+        block: `decision/${i}.${j}`,
+        perOption: Object.fromEntries(Object.entries(perOption).map(([tab, x]) => [tab, { sections: later(x, name) }]).filter(([, x]) => x.sections.length)),
+        more: names.slice(k + 1),
+      }));
+      for (const x of Object.values(perOption)) if (x.sections) x.sections = x.sections.filter((y) => !names.includes(y.name));
+      perOption.today.more = names;
+      rest.set(`decision/${i}.${j}`, parts);
+    })
+  );
+  return rest;
+}
 
 // Plays an agent that writes in `lang`: every text found in preview.<lang>.json, line by line, is replaced.
 // "{a}" in an entry stands for anything, translated in turn; what has no entry stays as it is (code, ids, names).
@@ -453,8 +500,8 @@ function simulatedDeepDive(decision, optionId) {
     .filter((sec) => sec.blocks.length);
   // a decision about how a component looks: its page starts with that option's mockup
   const mockup = decision.request.overview?.flatMap((sec) => sec.blocks).find((b) => b.kind === 'preview')?.perOption;
-  const { same, ...whole } = (mockup && wholePreviews(mockup)[optionId]) ?? {};
-  if (whole.width) sections.unshift({ title: 'The component', blocks: [{ kind: 'preview', data: whole }] });
+  const { width, css, states, view } = (mockup && wholePreviews(mockup)[optionId]) ?? {};
+  if (width && !view) sections.unshift({ title: 'The component', blocks: [{ kind: 'preview', data: { width, css, states } }] });
   return { optionId, benefits: chips.length ? chips : ['Simpler code'], sections };
 }
 

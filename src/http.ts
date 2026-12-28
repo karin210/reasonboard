@@ -2,15 +2,16 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
-import { DecisionSubmission, DeveloperMessage, BlockItemAction, CriteriaAction, DiveRequest, OptionRequest, QuestionSuggestionRequest, WithdrawMessage } from './schema.js';
+import { DecisionSubmission, DeveloperMessage, BlockItemAction, CriteriaAction, DiveRequest, FocusRequest, OptionRequest, QuestionSuggestionRequest, WithdrawMessage } from './schema.js';
 import { isSymbolName, listProjectFiles, readProjectFile, resolveSymbols } from './files.js';
 import { blockContent } from './edits.js';
-import { PREVIEW_CSP, previewDocument, withMedia, type PreviewData } from './preview.js';
+import { PREVIEW_CSP, previewDocument, withMedia, type Mockup } from './preview.js';
 import { currentEditor, isEditorId, setEditor } from './editor.js';
 import {
   bumpAll,
   addDeveloperMessage,
   addDiveRequest,
+  addFocus,
   addOptionRequest,
   changeBlockItems,
   changeCriteria,
@@ -89,11 +90,12 @@ const MAX_BODY = 64 * 1024;
 const ID = '([a-f0-9]{16})';
 const PAGE_ROUTE = new RegExp(`^/d/${ID}$`);
 const DIVE_ROUTE = new RegExp(`^/d/${ID}/options/([a-z0-9][a-z0-9-]{0,40})$`);
+const FOCUS_ROUTE = new RegExp(`^/d/${ID}/focus/(f\\d{1,2})$`);
 const PREVIEW_ROUTE = new RegExp(`^/d/${ID}/preview$`);
 const API_ROUTE = new RegExp(`^/api/decisions/${ID}$`);
 const TREE_ROUTE = new RegExp(`^/api/decisions/${ID}/tree$`);
 const FILE_ROUTE = new RegExp(`^/api/decisions/${ID}/file$`);
-const ACTION_ROUTE = new RegExp(`^/api/decisions/${ID}/(submit|stop|messages|withdraw|dives|options|block-items|criteria|question-suggestions|editor|resolve)$`);
+const ACTION_ROUTE = new RegExp(`^/api/decisions/${ID}/(submit|stop|messages|withdraw|dives|focus|options|block-items|criteria|question-suggestions|editor|resolve)$`);
 const PRESENCE = /^([A-Za-z0-9_-]{8,40}):([01])$/;
 
 // The view lives in ui/ (package root, next to dist/). Only these exact names are served: no path
@@ -107,6 +109,7 @@ const ASSETS: Record<string, string> = {
   'blocks.js': 'text/javascript; charset=utf-8',
   'decision-bar.js': 'text/javascript; charset=utf-8',
   'dive.js': 'text/javascript; charset=utf-8',
+  'focus.js': 'text/javascript; charset=utf-8',
   'export.js': 'text/javascript; charset=utf-8',
   'i18n.js': 'text/javascript; charset=utf-8',
   'items.js': 'text/javascript; charset=utf-8',
@@ -123,7 +126,7 @@ const ASSETS: Record<string, string> = {
 // The page's own text, one catalog per language: adding a language is adding its file.
 const LOCALES = readdirSync(new URL('locales/', UI_DIR)).flatMap((f) => (f.endsWith('.json') ? [f.slice(0, -5)] : []));
 for (const code of LOCALES) ASSETS[`locales/${code}.json`] = 'application/json; charset=utf-8';
-const UI_FILES = ['index.html', 'dive.html', ...Object.keys(ASSETS)];
+const UI_FILES = ['index.html', 'dive.html', 'focus.html', ...Object.keys(ASSETS)];
 const uiCache = new Map(UI_FILES.map((name) => [name, readFileSync(new URL(name, UI_DIR))]));
 const uiFile = async (name: string) => (UI_LIVE ? readFile(new URL(name, UI_DIR)) : uiCache.get(name)!);
 
@@ -175,14 +178,23 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 200, 'text/html; charset=utf-8', html, { 'Content-Security-Policy': PAGE_CSP });
   }
 
-  // A mockup of a component, for the frame it is shown in: a document of its own, that can run and load nothing.
+  // One component of the mockups on its own, across the options.
+  const focus = FOCUS_ROUTE.exec(url.pathname);
+  if (focus) {
+    if (!isGet) return methodNotAllowed('GET');
+    const d = getAuthorized(focus[1]!, url.searchParams.get('t'));
+    if (!d?.focuses.some((x) => x.id === focus[2])) return notFound(res);
+    return send(res, 200, 'text/html; charset=utf-8', await pageHtml('focus.html', d.request.language), { 'Content-Security-Policy': PAGE_CSP });
+  }
+
+  // A mockup, for the frame it is shown in: a document of its own, that can run and load nothing.
   const preview = PREVIEW_ROUTE.exec(url.pathname);
   if (preview) {
     if (!isGet) return methodNotAllowed('GET');
     const q = url.searchParams;
     const d = getAuthorized(preview[1]!, q.get('t'));
     const block = d && blockContent(d, q.get('at') ?? '', q.get('tab') ?? '');
-    const mockup = block?.kind === 'preview' ? await withMedia(block.data as PreviewData, Number(q.get('state')), d!.projectRoot) : undefined;
+    const mockup = block?.kind === 'preview' ? await withMedia(block.data as Mockup, Number(q.get('state')), d!.projectRoot) : undefined;
     const html = mockup && previewDocument(mockup, 0, d!.request.language);
     if (html === undefined) return notFound(res);
     return send(res, 200, 'text/html; charset=utf-8', html, { 'Content-Security-Policy': PREVIEW_CSP, 'X-Frame-Options': 'SAMEORIGIN' });
@@ -240,7 +252,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   return notFound(res);
 }
 
-type Action = 'submit' | 'stop' | 'messages' | 'withdraw' | 'dives' | 'options' | 'block-items' | 'criteria' | 'question-suggestions' | 'editor' | 'resolve';
+type Action = 'submit' | 'stop' | 'messages' | 'withdraw' | 'dives' | 'focus' | 'options' | 'block-items' | 'criteria' | 'question-suggestions' | 'editor' | 'resolve';
 
 // What the page needs to build "open in editor" links: the decision's own project.
 const workspace = (d: PendingDecision) => ({ root: d.projectRoot.replace(/\\/g, '/'), editor: currentEditor().id });
@@ -296,6 +308,15 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, d: Pendin
     const r = addDiveRequest(d, r0.data.optionId);
     if ('error' in r) return sendJson(res, r.status, { error: r.error });
     return sendJson(res, 200, { ok: true, ...r });
+  }
+
+  // An element of a mockup in a tab of its own: the page draws it at once, and the agent completes it.
+  if (kind === 'focus') {
+    const f = FocusRequest.safeParse(body.value);
+    if (!f.success) return sendJson(res, 400, { error: 'invalid focus request' });
+    const r = addFocus(d, f.data.target);
+    if ('error' in r) return sendJson(res, r.status, { error: r.error });
+    return sendJson(res, 200, { ok: true, focusId: r.focus.id });
   }
 
   // Another option the developer wants on the page: the agent weighs it like the others.

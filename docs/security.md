@@ -124,10 +124,12 @@ The mockups are the one place where HTML written by the agent is rendered. It ne
 - **Its policy lets nothing run or load:** no scripts, network or forms, only its own styles and the images and fonts written into it as `data:` (`PREVIEW_CSP`, `src/preview.ts`).
   The sandbox forbids scripts too, so neither depends on the other.
 - **Images and fonts come only from the project.** The server reads the files a mockup names and writes them into it (`readProjectMedia`, `src/files.ts`): only image and
-  font files, inside the project once links are resolved, none that looks like a secrets file, at most 6 MB each and 12 per mockup.
-- **`allow-same-origin`** is there so that the page can measure a mockup's height. Without scripts, it gives the mockup itself no access to anything.
+  font files, inside the project once links are resolved, none that looks like a secrets file, at most 6 MB each and 40 per mockup.
+- **`allow-same-origin`** is there so that the page can measure a mockup, zoom and scroll it, and see which element you point at. It only reads it. Without scripts, it gives the mockup itself no access to anything.
 - **It can't go elsewhere:** links are made to lead nowhere, and the page's `frame-src 'self'` stops a frame from opening another site.
 - The checks on the markup (no `<script>`, handlers, web addresses…) are there to tell the agent early. The protection is the policy.
+- **A change to one element** (`editElements`) is checked like any other markup or CSS, and its CSS can't close its own rule to reach other elements.
+- **The page of one component** (`/d/<id>/focus/<focusId>`) has the same token, policy and rules as the decision page.
 
 ## Not covered
 

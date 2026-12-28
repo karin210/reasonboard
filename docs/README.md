@@ -25,7 +25,7 @@ developer ──asks──▶ agent ──request_decision──▶ reasonBoard 
 | **UI on demand** | Ask in the discussion for a new chart, diagram or table and it's added to the page you're on: a deep dive (about that option) or the decision page. Ask to assess another option, or type it next to the **Options** heading, and it's added to the decision page. New parts are tagged **New** and fade in. |
 | **Your metrics and risks** | Add a metric or a risk you care about to its block and the agent fills it in; take off what doesn't matter to you. |
 | **Changes in place** | Point at a block in the discussion and ask for a change: the agent edits that block, or says why it can't. |
-| **Component previews** | Compare designs of a UI component as live mockups, side by side with today's, before changing any code. |
+| **Component and view previews** | Compare designs of a UI component, or of an entire page, as live mockups next to today's, before changing any code. Zoom in, point at any element and ask for a change to it alone, or compare one component in a tab of its own. |
 | **Your priorities** | Set how much each criterion matters to you and recalculate the totals. Remove criteria, or add yours for the agent to score. |
 | **Sections as images** | Copy any section or block (a table, a chart, a diagram…) to the clipboard as a PNG, or download it, to paste into a chat, a PR or a document. |
 | **Deep dive** | Open any option in its own tab. The agent composes the page from 17 block kinds (graphs, trees, sequence diagrams, data models, metrics, code, wireframes, risks…) to fit the decision, from frontend state to CI, infra, data or embedded. The same decision bar sits at the bottom, so you can decide from there. |

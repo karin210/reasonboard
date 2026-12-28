@@ -37,7 +37,7 @@ const js = await get('/assets/app.js');
 check('app.js served as javascript', js.status === 200 && js.headers['content-type'].startsWith('text/javascript'));
 check('styles.css served as css', (await get('/assets/styles.css')).headers['content-type']?.startsWith('text/css') === true);
 check('app.js never uses innerHTML', !/\.(innerHTML|outerHTML)\s*[+]?=|insertAdjacentHTML\s*\(|document\.write\s*\(|setAttribute\(\s*['"]style/.test(js.body));
-for (const name of ['shared.js', 'dive.js', 'blocks.js', 'panel.js', 'export.js', 'items.js', 'matrix.js', 'preview.js', 'picker.js', 'decision-bar.js', 'i18n.js', 'zoom.js']) {
+for (const name of ['shared.js', 'dive.js', 'focus.js', 'blocks.js', 'panel.js', 'export.js', 'items.js', 'matrix.js', 'preview.js', 'picker.js', 'decision-bar.js', 'i18n.js', 'zoom.js']) {
   const a = await get(`/assets/${name}`);
   check(`${name} served as javascript, no HTML assignment`, a.status === 200 && a.headers['content-type'].startsWith('text/javascript') && !/\.(innerHTML|outerHTML)\s*[+]?=|insertAdjacentHTML\s*\(|document\.write\s*\(|setAttribute\(\s*['"]style/.test(a.body));
 }
@@ -98,7 +98,7 @@ check('path traversal -> 404', (await get('/d/../../etc/passwd')).status === 404
   check('mockup: images of the project, as the code names them -> accepted', why('<img src="public/a.png"><img src=/a.png>', 'b{background:url("/a.png")}') === '');
   check('mockup: tags in the CSS -> rejected', why('<b>a</b>', 'b{}</style><script>x</script>').includes('only CSS'));
   check('mockup: ordinary markup, inline SVG and data: images -> accepted', why('<header><button disabled>on = off</button><svg><use href="#a"/></svg><img src="data:image/png;base64,AA=="></header>', 'b{background:url(data:image/png;base64,AA==);fill:url(#g)}') === '');
-  check('mockup: links lead nowhere', previewDocument({ width: 300, css: '', states: [{ name: 'a', html: '<a class="x" href="https://evil.example/">a</a><a href=/cart>b</a>' }] }, 0).includes('<a class="x" href="#">a</a><a href="#">b</a>'));
+  check('mockup: links lead nowhere', previewDocument({ width: 300, css: '', states: [{ name: 'a', html: '<a class="x" href="https://evil.example/">a</a><a href=/cart>b</a>' }] }, 0).includes('<a data-rb-n="0" class="x" href="#">a</a><a data-rb-n="1" href="#">b</a>'));
 }
 
 // A mockup is the project's own component: its images are read from the project, and an option sends only its change

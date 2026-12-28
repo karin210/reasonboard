@@ -1,0 +1,148 @@
+{
+  "title": "Choose the direction for the home page",
+  "context": "The home page explains the shop well, but most visitors leave before they reach a product.\n\nBoth options keep the texts and the route; they change what comes first and how it looks.",
+  "criteria": [
+    {
+      "id": "sales",
+      "name": "Gets people to a product",
+      "weight": 5
+    },
+    {
+      "id": "brand",
+      "name": "Feels like the shop",
+      "weight": 3
+    },
+    {
+      "id": "change",
+      "name": "Small change to the markup",
+      "weight": 2
+    }
+  ],
+  "options": [
+    {
+      "id": "warm",
+      "name": "Warm and direct",
+      "summary": "The same page with a photo next to the title, a solid button and prices that stand out.",
+      "pros": [
+        "The first button says what it costs",
+        "Only the hero changes its markup"
+      ],
+      "cons": [
+        "The hero needs a real photo"
+      ],
+      "effort": "low",
+      "risk": "low",
+      "reversibility": "easy",
+      "scores": [
+        {
+          "criterionId": "sales",
+          "score": 4
+        },
+        {
+          "criterionId": "brand",
+          "score": 5
+        },
+        {
+          "criterionId": "change",
+          "score": 4
+        }
+      ]
+    },
+    {
+      "id": "night",
+      "name": "After dark",
+      "summary": "A dark page that opens with the products, right under a short title.",
+      "pros": [
+        "Products show on the first screen"
+      ],
+      "cons": [
+        "A bigger change of tone",
+        "The review section goes away"
+      ],
+      "effort": "medium",
+      "risk": "medium",
+      "reversibility": "easy",
+      "scores": [
+        {
+          "criterionId": "sales",
+          "score": 5
+        },
+        {
+          "criterionId": "brand",
+          "score": 3
+        },
+        {
+          "criterionId": "change",
+          "score": 3
+        }
+      ]
+    }
+  ],
+  "recommendation": {
+    "optionId": "warm",
+    "rationale": "It fixes the first screen, which is where people leave, and keeps the tone of the shop."
+  },
+  "overview": [
+    {
+      "title": "The home page",
+      "blocks": [
+        {
+          "kind": "preview",
+          "perOption": {
+            "today": {
+              "width": "full",
+              "css": "*{box-sizing:border-box}body{margin:0;font:16px/1.55 Georgia,serif;color:#2a211b;background:#fbf8f3}.wrap{max-width:1120px;margin:0 auto;padding:0 32px}h1,h2,h3{line-height:1.15;margin:0}h2{font-size:32px;margin-bottom:28px}p{margin:0}.btn{display:inline-block;padding:12px 22px;border:1px solid #2a211b;border-radius:4px;background:none;color:inherit;font:inherit;cursor:pointer}",
+              "sections": [
+                {
+                  "name": "Hero",
+                  "html": "<header class=\"nav\"><div class=\"wrap nav-in\"><b class=\"logo\">Tostado</b><nav><a href=\"#\">Coffee</a><a href=\"#\">Subscriptions</a><a href=\"#\">Our farms</a></nav></div></header><section class=\"hero\"><div class=\"wrap\"><h1>Coffee roasted the day you order it</h1><p class=\"lede\">Single-origin beans from six farms, sent the same afternoon.</p><button class=\"btn cta\" type=\"button\">Shop the coffee</button></div></section>",
+                  "css": ".nav{border-bottom:1px solid #e6ddd0}.nav-in{display:flex;align-items:center;gap:32px;height:68px}.logo{font-size:22px}.nav nav{display:flex;gap:22px;margin-left:auto}.nav a{color:inherit;text-decoration:none;font-size:15px}.hero{padding:88px 0;text-align:center}.hero h1{font-size:46px}.lede{margin:16px 0 28px;color:#6d5f53}@media(max-width:600px){.wrap{padding:0 18px}.nav nav{display:none}.hero{padding:52px 0}.hero h1{font-size:32px}}"
+                },
+                {
+                  "name": "Products",
+                  "html": "<section class=\"products\"><div class=\"wrap\"><h2>This week's roast</h2><ul class=\"grid\"><li class=\"card\"><span class=\"bag\" aria-hidden=\"true\"><svg width=\"44\" height=\"56\" viewBox=\"0 0 44 56\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M6 12h32v40H6zM6 12l4-8h24l4 8\"/><circle cx=\"22\" cy=\"32\" r=\"7\"/></svg></span><h3>Huila</h3><p class=\"notes\">Red apple, panela</p><p class=\"price\">$14</p><button class=\"btn add\" type=\"button\">Add to cart</button></li><li class=\"card\"><span class=\"bag\" aria-hidden=\"true\"><svg width=\"44\" height=\"56\" viewBox=\"0 0 44 56\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M6 12h32v40H6zM6 12l4-8h24l4 8\"/><circle cx=\"22\" cy=\"32\" r=\"7\"/></svg></span><h3>Yirgacheffe</h3><p class=\"notes\">Jasmine, lemon</p><p class=\"price\">$16</p><button class=\"btn add\" type=\"button\">Add to cart</button></li><li class=\"card\"><span class=\"bag\" aria-hidden=\"true\"><svg width=\"44\" height=\"56\" viewBox=\"0 0 44 56\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M6 12h32v40H6zM6 12l4-8h24l4 8\"/><circle cx=\"22\" cy=\"32\" r=\"7\"/></svg></span><h3>Antigua</h3><p class=\"notes\">Cocoa, orange</p><p class=\"price\">$15</p><button class=\"btn add\" type=\"button\">Add to cart</button></li></ul></div></section>",
+                  "css": ".products{padding:64px 0;background:#fff}.grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:24px}.card{padding:22px;border:1px solid #e6ddd0;border-radius:6px}.bag{display:grid;place-items:center;height:140px;margin-bottom:16px;background:#f3ece1;color:#8a6b4f}.card h3{font-size:20px}.notes{color:#6d5f53}.price{margin:10px 0 14px}@media(max-width:600px){.grid{grid-template-columns:1fr}}"
+                },
+                {
+                  "name": "Benefits",
+                  "html": "<section class=\"benefits\"><div class=\"wrap\"><h2>Why it tastes better</h2><div class=\"three\"><div><h3>Roasted to order</h3><p>Nothing waits on a shelf.</p></div><div><h3>Paid fairly</h3><p>Twice the market price, to the farm.</p></div><div><h3>Free returns</h3><p>If you don't like it, the next bag is on us.</p></div></div></div></section>",
+                  "css": ".benefits{padding:64px 0}.three{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}.three h3{font-size:20px;margin-bottom:6px}.three p{color:#6d5f53}@media(max-width:600px){.three{grid-template-columns:1fr}}"
+                },
+                {
+                  "name": "Reviews",
+                  "html": "<section class=\"reviews\"><div class=\"wrap\"><h2>What people say</h2><blockquote>“I stopped buying coffee at the supermarket the first week.”</blockquote><p class=\"who\">Marta, subscriber since 2023</p></div></section>",
+                  "css": ".reviews{padding:64px 0;text-align:center;background:#f3ece1}.reviews blockquote{margin:0 auto;max-width:640px;font-size:24px}.who{margin-top:14px;color:#6d5f53}"
+                },
+                {
+                  "name": "Footer",
+                  "html": "<footer class=\"foot\"><div class=\"wrap foot-in\"><b>Tostado</b><p>Calle Mayor 12 · open every day</p><form class=\"news\"><input type=\"email\" placeholder=\"Your email\" aria-label=\"Your email\"><button class=\"btn\" type=\"button\">Join</button></form></div></footer>",
+                  "css": ".foot{padding:36px 0;border-top:1px solid #e6ddd0}.foot-in{display:flex;flex-wrap:wrap;align-items:center;gap:20px}.news{display:flex;gap:8px;margin-left:auto}.news input{padding:10px 12px;border:1px solid #cfc3b2;border-radius:4px;font:inherit}@media(max-width:600px){.news{margin-left:0}}"
+                }
+              ]
+            },
+            "warm": {
+              "note": "The hero sells: photo, price, solid button",
+              "change": ".btn{border-color:#b4532a}.buy,.add{background:#b4532a;color:#fff}.price{font-size:20px;font-weight:700}.split{text-align:left;padding:56px 0}.split-in{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}.photo{height:340px;border-radius:10px;background:linear-gradient(135deg,#c98a5b,#5a3420)}@media(max-width:600px){.split-in{grid-template-columns:1fr}.photo{height:200px}}",
+              "sections": [
+                {
+                  "name": "Hero",
+                  "html": "<header class=\"nav\"><div class=\"wrap nav-in\"><b class=\"logo\">Tostado</b><nav><a href=\"#\">Coffee</a><a href=\"#\">Subscriptions</a><a href=\"#\">Our farms</a></nav></div></header><section class=\"hero split\"><div class=\"wrap split-in\"><div><h1>Coffee roasted the day you order it</h1><p class=\"lede\">Single-origin beans from six farms, sent the same afternoon.</p><button class=\"btn buy\" type=\"button\">Shop from $14</button></div><div class=\"photo\" aria-hidden=\"true\"></div></div></section>"
+                }
+              ]
+            },
+            "night": {
+              "note": "Dark, with the products first and no reviews",
+              "change": "body{background:#15110e;color:#f3e9dc}.nav,.foot{border-color:#3a3029}.hero{padding:40px 0}.hero h1{font-size:34px}.products{background:none;padding-top:24px}.card{border-color:#3a3029;background:#1f1915}.bag{background:#2a221c;color:#e0a36b}.lede,.notes,.three p,.who{color:#b9a998}.btn{border-color:#e0a36b;color:#e0a36b}",
+              "order": [
+                "Hero",
+                "Products",
+                "Benefits",
+                "Footer"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

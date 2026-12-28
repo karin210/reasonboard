@@ -120,7 +120,9 @@ While a decision is open, the agent is in one of three states:
 | `src/store.ts` | In-memory decisions, threads, outcomes, limits, waiting logic, revisions |
 | `src/items.ts` | Metrics, risks and criteria the developer adds or removes: finding their block again when a page is resent, and checking the agent's entries |
 | `src/edits.ts` | Blocks changed in place from the discussion: a block's address, what it shows now, and checking the agent's edit |
-| `src/preview.ts` | Component previews: what a mockup may contain, an option's change on top of today's, the project's images in it, its document and its security policy |
+| `src/preview.ts` | Component and view previews: what a mockup may contain, a view's sections in parts, an option's change on top of today's, the project's images in it, its document and its security policy |
+| `src/markup.ts` | Reads a mockup's HTML: finding the element the developer points at, changing it alone, and finding its counterpart in another option |
+| `src/focus.ts` | One component of the mockups on its own page: where it is in each option |
 | `src/record.ts` | What the agent is told after a decision: how to record it in the project, what the view showed, and to ask before building |
 | `src/handoff.ts` | Opens the decision, opens the browser, heartbeats, `continueDecision` rules |
 | `src/http.ts` | The local HTTP server: routes, security checks, serving the page |
@@ -129,17 +131,18 @@ While a decision is open, the agent is in one of three states:
 | `src/files.ts` | Read-only project access: the file tree, the current content of files a deep dive lists, symbol definitions for editor links, and the images and fonts of component previews, with the safety checks |
 | `ui/index.html` | Decision page skeleton |
 | `ui/dive.html` | Deep-dive page skeleton |
-| `ui/shared.js` | Shared by both pages: DOM helpers, API client, Markdown, the graph renderer and layout |
+| `ui/focus.html`, `ui/focus.js` | The page of one component: the same mockups, each cut to it |
+| `ui/shared.js` | Shared by every page: DOM helpers, API client, Markdown, the graph renderer and layout |
 | `ui/i18n.js`, `ui/locales/*.json` | The page's own text, one catalog per language; `en.json` is the source, with notes for translators. See [Languages](languages.md) |
 | `ui/app.js` | The decision page: cards, overview, matrix, diagram |
 | `ui/decision-bar.js` | The decision bar, the same on every page: optional reason, choice, **Submit decision** and **Stop task**; the choice and the reason follow you between tabs |
 | `ui/panel.js` | The discussion panel, the same on every page; keeps your place across pages and tabs |
-| `ui/picker.js` | The panel's context picker: point at the page like the browser inspector, and a line saying where and what lands in the message |
+| `ui/picker.js` | The panel's context picker: point at the page like the browser inspector, and a line saying where and what lands in the message. It goes inside the mockups too |
 | `ui/items.js` | Metrics and risks: what the developer adds and removes, put together with the agent's data |
-| `ui/preview.js` | Component previews: each mockup in a sandboxed frame, with its state, width and theme |
+| `ui/preview.js` | Component and view previews: each mockup in a sandboxed frame, with the buttons, zoom and scroll they share |
 | `ui/matrix.js` | The comparison: the table, the weights and the totals |
 | `ui/export.js` | Copy or download any section (or block) as a PNG image |
-| `ui/zoom.js` | The size of every diagram: a minimum text size, zoom and pan |
+| `ui/zoom.js` | The size of every diagram: a minimum text size, zoom and pan. Its zoom buttons are the mockups' too |
 | `ui/blocks.js` | One renderer per block kind, shared by the decision page's overview and the deep dives |
 | `ui/dive.js` | The deep-dive page: draws the sections the agent built for the option |
 | `ui/styles.css` | Styles, light and dark. The colours, corners and fonts are the website's |

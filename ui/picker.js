@@ -6,12 +6,47 @@
 // are left alone: no highlight there, and they work as usual. What is added is a line the
 // agent can place: where on the page (section, block, tab, table row and column, diagram node) and
 // what it says.
+// A mockup is a document of its own in a frame (ui/preview.js). The picker looks into it, so every element of a
+// component or a view can be picked too: what is under the pointer there, measured in this page's pixels.
 // SECURITY: the page text is LLM-written: it is only read (textContent) and shown with text nodes.
-import { h } from './shared.js';
+import { h, SVG_NS } from './shared.js';
 import { tr } from './i18n.js';
+import { sectionOf } from './preview.js';
 
 const MAX_QUOTE = 300;
 let active = null; // the running picker, if any
+
+// ---------- into the mockups ----------
+// Their elements belong to another document: `instanceof` doesn't work on them, and their sizes are the mockup's own.
+const isElement = (n) => n?.nodeType === Node.ELEMENT_NODE;
+const frameOf = (n) => (n.ownerDocument === document ? null : n.ownerDocument?.defaultView?.frameElement ?? null);
+const stageOf = (n) => frameOf(n)?.closest('.pv-stage') ?? null;
+const mockupOf = (stage) => stage.querySelector('.pv-frame:not(.is-loading)')?.contentDocument?.getElementById('component') ?? null;
+const zoomOf = (frame) => frame.getBoundingClientRect().width / frame.offsetWidth || 1;
+
+/** Where an element is on this page, wherever it lives. `k`: how much its own pixels are scaled. */
+function rectOf(el) {
+  const r = el.getBoundingClientRect();
+  const frame = frameOf(el);
+  if (!frame) return { left: r.left, top: r.top, width: r.width, height: r.height, k: 1 };
+  const f = frame.getBoundingClientRect();
+  const k = zoomOf(frame);
+  return { left: f.left + r.left * k, top: f.top + r.top * k, width: r.width * k, height: r.height * k, k };
+}
+
+/** The element at a point of the page: over a mockup, the one in it. */
+function elementAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const stage = el?.closest('.pv-stage');
+  const frame = stage?.querySelector('.pv-frame:not(.is-loading)');
+  if (!frame) return el;
+  const root = mockupOf(stage);
+  const r = frame.getBoundingClientRect();
+  const k = zoomOf(frame);
+  const inner = el === stage ? null : frame.contentDocument?.elementFromPoint((x - r.left) / k, (y - r.top) / k);
+  if (!inner || inner === root || !root?.contains(inner)) return stage; // between its elements: the mockup
+  return inner.closest('svg') ?? inner; // an icon is one thing
+}
 
 export const isPicking = () => !!active;
 export const stopPicking = () => active?.stop(null);
@@ -25,19 +60,20 @@ export function startPicking({ exclude, onDone }) {
   if (active) active.stop(null);
   const ui = buildUi();
   const outside = (n) => n instanceof Node && exclude.some((x) => x.contains(n));
-  const own = (n) => n instanceof Node && (ui.root.contains(n) || outside(n));
+  const tools = (n) => n instanceof Element && !!n.closest('[data-pick-through]'); // zoom in, then pick: its buttons work meanwhile
+  const own = (n) => n instanceof Node && (ui.root.contains(n) || outside(n) || tools(n));
   let cur = null;
   let trail = null; // the deepest element of the current path: → walks back down it after ←
   let pointer = null; // last pointer position, to re-pick under it after a scroll
   let dragging = false;
 
   const pickable = (n) =>
-    n instanceof Element && n !== document.documentElement && document.body.contains(n) && !own(n) && !/^(script|style|title|defs|desc)$/i.test(n.localName) && n.getClientRects().length > 0;
+    isElement(n) && n !== document.documentElement && n.isConnected && !own(n) && !n.classList.contains('pv-canvas') && !/^(script|style|title|defs|desc)$/i.test(n.localName) && n.getClientRects().length > 0;
 
   function set(el) {
     if (el === cur) return void draw();
     cur = el;
-    if (el && (!trail || !el.contains(trail))) trail = el;
+    if (el && (!trail || !holds(el, trail))) trail = el;
     draw();
   }
 
@@ -49,22 +85,25 @@ export function startPicking({ exclude, onDone }) {
 
   // ---------- keys: the Elements panel's tree navigation ----------
   // → goes back down the path you came up first, as the Elements panel re-expands it.
-  const firstChild = (n) => [...n.children].find((c) => pickable(c) && c.contains(trail)) ?? [...n.children].find(pickable);
+  // The children of a mockup's place on the page are the mockup's own elements.
+  const holds = (n, x) => n.contains(x) || (!!stageOf(x) && n.contains(stageOf(x)));
+  const childrenOf = (n) => (n.matches('.pv-stage') ? [...(mockupOf(n)?.children ?? [])] : frameOf(n) && n.localName === 'svg' ? [] : [...n.children]);
+  const firstChild = (n) => childrenOf(n).find((c) => pickable(c) && holds(c, trail)) ?? childrenOf(n).find(pickable);
   const prevNode = (n) => {
     for (let s = n.previousElementSibling; s; s = s.previousElementSibling) if (pickable(s)) return s;
     return parentOf(n);
   };
   const nextNode = (n) => {
-    for (let a = n; a && a !== document.body; a = a.parentElement)
+    for (let a = n; a && a !== document.body; a = parentOf(a))
       for (let s = a.nextElementSibling; s; s = s.nextElementSibling) if (pickable(s)) return s;
     return null;
   };
-  const parentOf = (n) => (n.parentElement && n.parentElement !== document.documentElement ? n.parentElement : null);
+  const parentOf = (n) => (frameOf(n) && n.parentElement === mockupOf(stageOf(n)) ? stageOf(n) : n.parentElement && n.parentElement !== document.documentElement ? n.parentElement : null);
 
   function onKey(e) {
     const go = { ArrowLeft: parentOf, ArrowRight: firstChild, ArrowUp: prevNode, ArrowDown: nextNode }[e.key];
     if (!go && e.key !== 'Enter' && e.key !== 'Escape') return;
-    if (e.key !== 'Escape' && e.target instanceof Element && e.target.matches('input, textarea, select')) return;
+    if (e.key !== 'Escape' && e.target instanceof Element && (e.target.matches('input, textarea, select') || tools(e.target))) return;
     e.preventDefault();
     e.stopPropagation(); // Esc must not close the panel, arrows must not move the page or the panel
     if (e.key === 'Escape') return stop(null);
@@ -80,12 +119,12 @@ export function startPicking({ exclude, onDone }) {
   // ---------- pointer: hover picks, click adds; the page's own handlers never see these ----------
   // Over an excluded part, nothing is highlighted: it looks and works as usual.
   const under = (x, y) => {
-    const el = document.elementFromPoint(x, y);
+    const el = elementAt(x, y);
     return el && !own(el) ? el : null;
   };
   function onMove(e) {
     pointer = { x: e.clientX, y: e.clientY };
-    if (outside(e.target)) return set(null);
+    if (outside(e.target) || tools(e.target)) return set(null);
     dragging = (e.buttons & 1) === 1;
     set(under(e.clientX, e.clientY) ?? cur);
   }
@@ -115,7 +154,7 @@ export function startPicking({ exclude, onDone }) {
   const onScroll = () => {
     if (!pointer || dragging) return draw();
     const at = document.elementFromPoint(pointer.x, pointer.y);
-    set(outside(at) ? null : under(pointer.x, pointer.y) ?? cur);
+    set(outside(at) || tools(at) ? null : under(pointer.x, pointer.y) ?? cur);
   };
 
   const listeners = [
@@ -168,11 +207,14 @@ function buildUi() {
 
 // The four boxes of the inspector's highlight. Sizes go through the CSSOM (the CSP).
 function boxes(el, ui) {
-  const r = el.getBoundingClientRect();
+  const r = rectOf(el);
   const cs = getComputedStyle(el);
-  const px = (p) => parseFloat(cs.getPropertyValue(p)) || 0;
+  const px = (p) => (parseFloat(cs.getPropertyValue(p)) || 0) * r.k;
+  // of a mockup, only what shows of it
+  const view = stageOf(el)?.getBoundingClientRect();
+  ui.box.style.clipPath = view ? `inset(${Math.max(0, view.top)}px ${Math.max(0, innerWidth - view.right)}px ${Math.max(0, innerHeight - view.bottom)}px ${Math.max(0, view.left)}px)` : '';
   const side = (p) => ({ t: px(`${p}-top${p === 'border' ? '-width' : ''}`), r: px(`${p}-right${p === 'border' ? '-width' : ''}`), b: px(`${p}-bottom${p === 'border' ? '-width' : ''}`), l: px(`${p}-left${p === 'border' ? '-width' : ''}`) });
-  const isSvg = el instanceof SVGElement && el.localName !== 'svg';
+  const isSvg = el.namespaceURI === SVG_NS && el.localName !== 'svg';
   const m = isSvg ? { t: 0, r: 0, b: 0, l: 0 } : side('margin');
   const bd = isSvg ? { t: 0, r: 0, b: 0, l: 0 } : side('border');
   const pd = isSvg ? { t: 0, r: 0, b: 0, l: 0 } : side('padding');
@@ -195,6 +237,11 @@ function boxes(el, ui) {
 
 /** @returns {{ page: string, root: string, path: number[], text: string }} */
 export function locate(el) {
+  const frame = frameOf(el);
+  if (frame) {
+    const { at } = frame.closest('[data-at]').dataset;
+    return { mockup: { at, tab: frame.closest('.pv').dataset.tab, state: frame.dataset.state, n: el.dataset.rbN }, text: clip(textOf(el), 80) };
+  }
   const path = [];
   let n = el;
   for (; n && n !== document.body && !n.id; n = n.parentElement) path.unshift([...n.parentElement.children].indexOf(n));
@@ -203,6 +250,13 @@ export function locate(el) {
 
 /** The element a `locate()` result points at, if it is on this page and still shows the same text. */
 export function relocate(loc) {
+  if (loc?.mockup) {
+    const { at, tab, state, n } = loc.mockup; // the tab of one component shows the same mockups as the page it is from
+    const stage = document.querySelector(`[data-at="${CSS.escape(at)}"] .pv[data-tab="${CSS.escape(tab)}"] .pv-stage`);
+    const frame = stage?.querySelector(`.pv-frame:not(.is-loading)[data-state="${CSS.escape(state)}"]`);
+    const el = frame?.contentDocument?.querySelector(`[data-rb-n="${CSS.escape(n)}"]`);
+    return el && el.getClientRects().length > 0 && clip(textOf(el), 80) === loc.text ? el : null;
+  }
   if (!loc || loc.page !== location.pathname) return null;
   let n = loc.root ? document.getElementById(loc.root) : document.body;
   for (const i of loc.path ?? []) n = n?.children[i];
@@ -229,8 +283,10 @@ export function highlight(loc) {
   const ui = buildUi();
   document.body.append(ui.root);
   lit = { loc, ui, timer: setInterval(redrawLit, 500) };
-  const r = el.getBoundingClientRect();
-  if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) el.scrollIntoView({ block: 'center', inline: 'nearest' }); // not under the sticky top bar
+  const r = rectOf(el);
+  const view = stageOf(el)?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const [top, bottom] = [Math.max(0, view.top), Math.min(innerHeight, view.bottom)];
+  if (r.top + r.height < top || r.top > bottom || r.left + r.width < view.left || r.left > view.right) el.scrollIntoView({ block: 'center', inline: 'nearest' }); // not under the sticky top bar
   redrawLit();
   window.addEventListener('scroll', redrawLit, { capture: true, passive: true });
   window.addEventListener('resize', redrawLit);
@@ -251,13 +307,25 @@ const squash = (t) => (t ?? '').replace(/\s+/g, ' ').trim();
 const clip = (t, n = MAX_QUOTE) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 // SVG text without the <title> tooltips (a diagram node's title is in `describe` already).
 const textOf = (el) =>
-  squash(el instanceof HTMLElement ? el.innerText : el?.localName === 'text' ? el.textContent : [...(el?.querySelectorAll('text') ?? [])].map((t) => t.textContent).join(' '));
+  squash(el && 'innerText' in el ? el.innerText : el?.localName === 'text' ? el.textContent : [...(el?.querySelectorAll('text') ?? [])].map((t) => t.textContent).join(' '));
 const q = (t) => `“${clip(t, 80)}”`;
 
 /** Where on the page an element is, in the words of the page: section › block › tab › row... */
 export function describe(el) {
   const parts = [];
   const add = (p) => p && !parts.includes(p) && parts.push(p);
+  const frame = frameOf(el);
+  if (frame) {
+    // an element of a mockup: where the mockup is, which one it is, and the element as its code names it
+    add(describe(frame.closest('.pv')).where);
+    if (frame.dataset.stateName) add(frame.dataset.stateName);
+    if (frame.closest('.is-phone')) add(tr('preview.phone'));
+    add(sectionOf(el));
+    const cls = [...el.classList].filter((c) => /^[\w-]+$/.test(c)).slice(0, 2);
+    add(`<${[el.localName, ...cls].join('.')}>`);
+    return { where: parts.join(' › ') };
+  }
+  if (document.body.classList.contains('focus-page')) add(tr('pick.focus', { quote: q(textOf(document.getElementById('title'))) }));
   if (document.body.classList.contains('dive-page')) add(tr('pick.dive', { quote: q(textOf(document.getElementById('title'))) }));
 
   const card = el.closest('.card');
@@ -313,6 +381,13 @@ function* ancestors(el) {
 
 /** The part of the view an element belongs to, so that a change asked for in the message lands there (null: none). */
 export function targetOf(el) {
+  const frame = frameOf(el);
+  if (frame) {
+    const block = targetOf(frame);
+    if (block?.type !== 'block') return block;
+    const element = { tab: frame.closest('.pv').dataset.tab, state: Number(frame.dataset.state), n: Number(el.dataset.rbN), tag: el.localName, cls: (el.getAttribute('class') ?? '').slice(0, 2000) };
+    return { ...block, element };
+  }
   const inSection = el.closest('section.block')?.querySelectorAll('.dblock[data-at]') ?? [];
   const block = el.closest('[data-at]') ?? (inSection.length === 1 ? inSection[0] : null); // a section's title stands for its only block
   if (block) {

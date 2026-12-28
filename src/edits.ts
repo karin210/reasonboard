@@ -2,7 +2,7 @@ import * as z from 'zod/v4';
 import { BLOCKS, blockSchema, BUILTIN_KINDS, type BlockKind } from './blocks.js';
 import { formatIssues, Id } from './common.js';
 import { blockAt, isItemKind, labelOf, placeOf, sameText, type ItemKind, type Place, type Placed, type Sections, type Spot } from './items.js';
-import { previewTabsIssue, wholePreviews } from './preview.js';
+import { mockupsOf, previewTabsIssue, type Mockup } from './preview.js';
 import { CriterionItem, DecisionRequest, MAX_CRITERIA, type ContinueDecision, type MessagePage } from './schema.js';
 import type { PendingDecision, Reference } from './store.js';
 
@@ -10,7 +10,7 @@ import type { PendingDecision, Reference } from './store.js';
 // block again, whole, with editBlocks. It keeps its place and its kind, and the page draws only that block again.
 // A block is named by its address: "decision/1.0" (section 1, block 0), "dive:jotai/0.1", "comparison" or "diagram".
 
-type Edit = ContinueDecision['editBlocks'][number];
+export type Edit = ContinueDecision['editBlocks'][number];
 
 export const pageSections = (d: PendingDecision, page: MessagePage): Sections =>
   (page.kind === 'decision' ? d.request.overview : d.dives.find((x) => x.optionId === page.optionId)?.data?.sections) ?? [];
@@ -97,9 +97,31 @@ export function blockContent(d: PendingDecision, address: string, tab: string): 
   const at = parseAddress(address);
   const b = at && pageSections(d, at.page)[at.section]?.blocks[at.block];
   if (!b) return undefined;
-  const tabs = b.kind === 'preview' && b.perOption ? wholePreviews(b.perOption) : b.perOption;
+  if (b.kind === 'preview') {
+    const m = mockupsOf(b);
+    return Object.hasOwn(m, tab) ? { kind: b.kind, data: m[tab] } : undefined;
+  }
+  const tabs = b.perOption;
   const data = tabs ? (Object.hasOwn(tabs, tab) ? tabs[tab] : undefined) : b.data;
   return data === undefined ? undefined : { kind: b.kind, data };
+}
+
+/** The mockups of a preview, by tab. */
+export function mockupsAt(d: PendingDecision, at: Omit<Spot, 'kind'> | undefined): Record<string, Mockup> | undefined {
+  const b = at && blockAt(pageSections(d, at.page), at);
+  return b?.kind === 'preview' ? mockupsOf(b) : undefined;
+}
+
+/** The previews of the decision, wherever they are: their address and what they hold. */
+export const previewsIn = (d: PendingDecision) =>
+  [{ kind: 'decision' as const }, ...d.dives.map((x) => ({ kind: 'dive' as const, optionId: x.optionId }))].flatMap((page) =>
+    pageSections(d, page).flatMap((sec, section) => sec.blocks.flatMap((b, block) => (b.kind === 'preview' ? [{ address: addressOf({ page, section, block }), b }] : [])))
+  );
+
+/** What a block holds, by tab ("" without tabs), for a change to one piece of it. */
+export function tabsAt(d: PendingDecision, address: string): Record<string, unknown> | undefined {
+  const now = currentData(d, address);
+  return now?.kind === 'preview' ? (now.perOption ?? { '': now.data }) : undefined;
 }
 
 const MAX_CURRENT = 12_000; // characters: past this, the agent works from what it sent
@@ -284,6 +306,7 @@ export function mapPlaces(d: PendingDecision, fn: <T extends Placed<Spot>>(p: T)
   d.itemRequests = move(d.itemRequests);
   d.removedItems = move(d.removedItems);
   d.edits = d.edits.map((x) => (x.at ? { ...x, at: fn(x.at) } : x));
+  d.focuses = d.focuses.map((x) => (x.at ? { ...x, at: fn(x.at) } : x));
   for (const t of d.threads)
     for (const m of t.messages) if (m.references?.some((r) => r.target?.type === 'block')) m.references = m.references.map((r) => (r.target?.type === 'block' ? { ...r, target: fn(r.target) } : r));
 }
