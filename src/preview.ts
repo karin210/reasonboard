@@ -23,7 +23,7 @@ const FROM_THE_WEB = /url\(\s*["']?\s*(?:(?!data:)[a-z][a-z0-9+.-]*:|\/\/)/i;
 const Html = z
   .string()
   .min(1)
-  .max(12_000)
+  .max(60_000) // copied from the project (src/source.ts), it is as long as it is there
   .superRefine((html, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: 'custom', message });
     const tag = NOT_IN_A_MOCKUP.exec(html)?.[1];
@@ -37,7 +37,7 @@ const Html = z
 
 const Css = z
   .string()
-  .max(24_000)
+  .max(400_000)
   .superRefine((css, ctx) => {
     if (/<\s*[/!]/.test(css)) ctx.addIssue({ code: 'custom', message: 'only CSS, no tags' });
     if (/@import/i.test(css)) ctx.addIssue({ code: 'custom', message: "no @import, nothing is loaded: put the CSS here; for a web font, a font stack with a fallback (or @font-face with a font file of the project)" });

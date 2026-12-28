@@ -217,8 +217,8 @@ const MAX_MEDIA_BYTES = 6_000_000;
 // Code names an image as the site serves it ("/hero.jpg", "~/assets/hero.jpg"): these are the folders that stands for.
 const MEDIA_ROOTS = ['', 'public/', 'static/', 'src/', 'app/'];
 
-/** An image or a font of the project as a data: URI, by its path in the project or the one its code uses. */
-export async function readProjectMedia(root: string, ref: string): Promise<{ ok: true; uri: string } | { ok: false; error: string; uri?: undefined }> {
+/** Where an image or a font of the project is, by its path in the project or the one its code uses. */
+async function locateMedia(root: string, ref: string): Promise<{ ok: true; rel: string; real: string; size: number; type: string } | { ok: false; error: string }> {
   let rel = ref.replace(/[?#].*$/s, '');
   try {
     rel = decodeURIComponent(rel);
@@ -235,10 +235,30 @@ export async function readProjectMedia(root: string, ref: string): Promise<{ ok:
       if (f.status === 403) error = f.error;
       continue;
     }
-    if (f.size > MAX_MEDIA_BYTES) return { ok: false, error: `too heavy (${(f.size / 1e6).toFixed(1)} MB, at most ${MAX_MEDIA_BYTES / 1e6} MB)` };
     // the real file's name counts too: a link called x.png does not make anything else an image
     if (isSecretPath(f.real.replace(/\\/g, '/')) || !MEDIA_TYPES[path.extname(f.real).slice(1).toLowerCase()]) return { ok: false, error: 'not an image or a font' };
-    return { ok: true, uri: `data:${type};base64,${(await readFile(f.real)).toString('base64')}` };
+    return { ok: true, rel: base + rel, real: f.real, size: f.size, type };
   }
   return { ok: false, error };
+}
+
+export const mediaPath = async (root: string, ref: string): Promise<string | undefined> => {
+  const f = await locateMedia(root, ref);
+  return f.ok ? f.rel : undefined;
+};
+
+/** An image or a font of the project as a data: URI. */
+export async function readProjectMedia(root: string, ref: string): Promise<{ ok: true; uri: string } | { ok: false; error: string; uri?: undefined }> {
+  const f = await locateMedia(root, ref);
+  if (!f.ok) return f;
+  if (f.size > MAX_MEDIA_BYTES) return { ok: false, error: `too heavy (${(f.size / 1e6).toFixed(1)} MB, at most ${MAX_MEDIA_BYTES / 1e6} MB)` };
+  return { ok: true, uri: `data:${f.type};base64,${(await readFile(f.real)).toString('base64')}` };
+}
+
+// Where build tools leave the stylesheet that the browser gets (Vite, Next, SvelteKit, Laravel, Astro...).
+const BUILT_CSS = ['dist', 'dist/assets', 'dist/_astro', 'build', 'build/assets', 'build/static/css', 'build/_app/immutable/assets', '.svelte-kit/output/client/_app/immutable/assets', '.next/static/css', 'public/build/assets', 'public/build', 'out/_next/static/css'];
+/** Built stylesheets of the project, for one that is written in something else (Tailwind, Sass). */
+export async function cssNear(root: string): Promise<string[]> {
+  const lists = await Promise.all(BUILT_CSS.map(async (dir) => (await readdir(path.join(root, dir)).catch(() => [])).filter((f) => f.endsWith('.css')).map((f) => `${dir}/${f}`)));
+  return lists.flat().slice(0, 4);
 }

@@ -27,6 +27,8 @@ The monorepo example also has a composed `overview`, so its decision page shows 
 shows [component previews](decision-view.md#component-previews), on the decision page and at the top of each deep dive.
 The landing example is an entire view, which arrives section by section. Point at an element inside a mockup and ask to "change it to teal", or to "focus on it".
 
+Add `--parts` to open the page first, with the options and the recommendation, and get its sections one by one, as a real agent sends them.
+
 This opens the decision view for a payload, with a **simulated agent**:
 
 - Questions get a canned answer after about 2.5 seconds.
@@ -69,6 +71,7 @@ runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, a
 | `scripts/smoke-open.mjs` | Which command opens the browser on each OS, run for real against stand-ins on macOS and Linux; the display and editor found when the client passes few variables; the home folder check |
 | `scripts/smoke-handoff.mjs` | Choose, stop, timeout, a cancelled call leaving the view open, progress heartbeats, CSRF checks, first-outcome-wins, short waits ("still waiting"), presence (leaving the view, never looking at it), `close_decision` |
 | `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the decision page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
+| `scripts/smoke-parts.mjs` | The decision page in parts, mockups copied from the project's files (JSX, Svelte, Vue, HTML and CSS), and the size of the tools |
 | `scripts/smoke-views.mjs` | Entire views in parts and the reminders of what is left, one element of a mockup changed alone, one component on its own page, and what the agent reads about them |
 
 They play both sides: the developer with raw HTTP requests, like the page, and the agent through the same

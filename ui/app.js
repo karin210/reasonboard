@@ -39,6 +39,7 @@ const state = {
   showDropped: true, // draw connections that exist today but not in the option
   overviewTabs: new Map(), // overview block key -> the tab shown (an option id or "today")
   overviewDraws: [], // per-option overview blocks: { keys, draw(key) }, to follow the selection
+  sectionsDrawn: 0, // how many overview sections are on the page
   overviewSeen: null, // the overview section titles shown so far: later ones were added during the discussion
   diagramTitle: null, // the overview section title the agent gave the diagram
   optionSending: false, // an option typed on the page is on its way to the server
@@ -133,6 +134,7 @@ function applySnapshot(data) {
       state.overviewSeen = new Set((state.req.overview ?? []).map((sec) => sec.title));
       enableExport($('main'));
     }
+    addSections();
     if (diagramKey() !== state.diagramDrawn) renderTopologyTabs();
   }
   if (renderMatrix(data)) {
@@ -430,6 +432,7 @@ function renderOverview() {
   const before = [];
   state.overviewDraws = [];
   state.diagramTitle = null;
+  state.sectionsDrawn = state.req.overview?.length ?? 0;
   $('matrix-h').textContent = tr('matrix.title');
   const nodes = (state.req.overview ?? []).map((sec, i) => {
     const node = overviewSection(sec, i, builtin, placed);
@@ -439,7 +442,7 @@ function renderOverview() {
   state.showDiagram = placed.includes('diagram') || state.req.showDiagram;
   const rest = Object.keys(builtin).filter((k) => !placed.includes(k)).map((k) => builtin[k]);
   $('preface').replaceChildren(...before);
-  $('overview').replaceChildren(...nodes.filter(Boolean), ...rest);
+  $('overview').replaceChildren(...nodes.filter(Boolean), ...comingSections(), ...rest);
   // Sections the agent added during the discussion (asked for on this page): marked New, and they fade in.
   const titles = (state.req.overview ?? []).map((sec) => sec.title);
   if (state.overviewSeen) {
@@ -451,7 +454,58 @@ function renderOverview() {
       el.addEventListener('animationend', () => el.classList.remove('appear'), { once: true });
     }
   }
-  state.overviewSeen = new Set(titles);
+  state.overviewSeen = new Set([...titles, ...(state.req.more ?? [])]); // one that was on its way is not new
+}
+
+// The page opens before the agent has written all of it: these are the sections it said would follow.
+function comingSections() {
+  const titles = state.req.more ?? [];
+  state.comingDrawn = JSON.stringify(titles);
+  return titles.map((title, i) =>
+    h(
+      'section',
+      { class: 'section-coming', 'data-noexport': '' },
+      h('h2', {}, title),
+      i ? null : h('p', { class: 'card-asked-status', role: 'status' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', {}, tr('overview.coming'))),
+      i ? null : h('ul', { class: 'skeleton', 'aria-hidden': 'true' }, h('li'), h('li'))
+    )
+  );
+}
+
+// Sections that arrived since the page was drawn: only they are added, so what the developer is reading stays as it is.
+function addSections() {
+  const all = state.req.overview ?? [];
+  const from = state.sectionsDrawn;
+  if (all.length <= from && JSON.stringify(state.req.more ?? []) === state.comingDrawn) return;
+  state.sectionsDrawn = all.length;
+  const builtin = { comparison: $('matrix-block'), diagram: $('topo-block') };
+  const placed = [];
+  const fresh = all.slice(from).flatMap((sec, k) => {
+    const node = overviewSection(sec, from + k, builtin, placed);
+    if (node && sec.placement === 'before') $('preface').append(node);
+    return node ? [{ sec, node }] : [];
+  });
+  const old = [...document.querySelectorAll('.section-coming')];
+  const below = fresh.filter((x) => x.sec.placement !== 'before').map((x) => x.node);
+  const next = [...below, ...comingSections()];
+  // where the placeholders were; without any, after the sections and before a comparison that has no place of its own
+  if (old.length) old[0].before(...next);
+  else {
+    const last = [...$('overview').children].filter((n) => !next.includes(n) && n.classList.contains('dsec')).at(-1);
+    if (last) last.after(...next);
+    else $('overview').prepend(...next);
+  }
+  for (const el of old) el.remove();
+  state.showDiagram = placed.includes('diagram') || state.req.showDiagram || state.showDiagram;
+  if (placed.includes('diagram') || !state.req.more?.length) renderTopologyTabs();
+  fresh.forEach(({ sec, node }, i) => {
+    state.overviewSeen.add(sec.title);
+    node.classList.add('appear');
+    node.style.setProperty('--i', String(i));
+    node.addEventListener('animationend', () => node.classList.remove('appear'), { once: true });
+  });
+  applySelection();
+  enableExport($('main'));
 }
 
 // A "New" tag next to a section's title: the agent added it during the discussion.
@@ -576,8 +630,8 @@ function renderStatus() {
   if (state.closed) return; // close() shows the final state
   const researching = !state.agentWaiting && (state.threads.some((t) => t.state !== 'answered') || state.dives.some((x) => x.status !== 'ready') || openOptionRequests().length > 0 || itemsPending());
   const slow = state.agentSilent ? 'slow' : null;
-  // an entire view that comes in parts (src/preview.ts)
-  const drawing = !state.agentWaiting && (state.req.overview ?? []).some((sec) => sec.blocks.some((b) => Object.values(b.perOption ?? { one: b.data }).some((x) => x?.view?.more.length)));
+  // the page (src/sections.ts) or an entire view (src/preview.ts) comes in parts
+  const drawing = !state.agentWaiting && (state.req.more?.length > 0 || (state.req.overview ?? []).some((sec) => sec.blocks.some((b) => Object.values(b.perOption ?? { one: b.data }).some((x) => x?.view?.more.length))));
   if (state.agentAway) showAway(state.agentSilent);
   else if (drawing) showConnection('busy', tr('conn.writing'), '', slow);
   else if (researching) showConnection('busy', tr('conn.answering'), '', slow);

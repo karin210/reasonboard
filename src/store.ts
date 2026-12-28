@@ -6,6 +6,7 @@ import { completeFocus, createFocus, focusAsk, focusOn, focusView, MAX_FOCUSES, 
 import { locatorAt, renumber, type Locator, type Renumbered } from './markup.js';
 import { activeCriteria, addressOf, freeId, mapPlaces, mockupsAt, pageSections, pointedBlock, prepareEdit, previewsIn, sameBlock, samePage, tabsAt, type Edit, type PreparedEdit } from './edits.js';
 import { blockAt, follow, labelOf, labelsIn, parseCriterion, parseItems, placeOf, sameText, type Place, type Placed, type Sections, type Spot } from './items.js';
+import { addPageSections } from './sections.js';
 import { DecisionRequest, expandTopology, MAX_CRITERIA, MAX_OPTIONS, type BlockItemAction, type BlockTarget, type ContinueDecision, type CriteriaAction, type DeveloperMessage, type FocusTarget, type MessagePage, type ReferenceTarget, type WithdrawMessage } from './schema.js';
 
 export { activeCriteria };
@@ -102,7 +103,7 @@ export interface CriterionAsk {
   requestId: string;
   text: string; // as the developer typed it
 }
-export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; focuses: FocusAsk[]; views: ViewAsk[]; removedItems?: string[]; weights?: string[]; reminder: boolean };
+export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; focuses: FocusAsk[]; views: ViewAsk[]; sections: string[]; removedItems?: string[]; weights?: string[]; reminder: boolean };
 export type WaitResult = Outcome | QuestionResult | Released;
 
 export interface Message {
@@ -222,7 +223,7 @@ export interface PendingDecision {
 const pending = new Map<string, PendingDecision>();
 
 /** Without a section of the agent's below the cards, a diagram it sent is shown anyway; otherwise only where it is placed. */
-const showsDiagram = (overview: DecisionRequest['overview']) => !overview?.some((sec) => sec.placement !== 'before');
+const showsDiagram = ({ overview, more }: Pick<DecisionRequest, 'overview' | 'more'>) => !more?.length && !overview?.some((sec) => sec.placement !== 'before');
 
 export function createPending(request: DecisionRequest, ttlMs = IDLE_TTL_MS, projectRoot = DEFAULT_ROOT): PendingDecision {
   sweep();
@@ -232,7 +233,7 @@ export function createPending(request: DecisionRequest, ttlMs = IDLE_TTL_MS, pro
     token: randomBytes(24).toString('base64url'),
     request,
     originalRequest: request,
-    showDiagram: showsDiagram(request.overview),
+    showDiagram: showsDiagram(request),
     projectRoot,
     createdAt: now,
     expiresAt: now + ttlMs,
@@ -426,6 +427,11 @@ export const pendingFocuses = (d: PendingDecision): FocusAsk[] => focusAsks(d, d
 /** Entire views with sections to come. */
 export const pendingViews = (d: PendingDecision): ViewAsk[] =>
   d.outcome ? [] : previewsIn(d).flatMap(({ address, b }) => (sectionsOwed(b).length ? [{ block: address, more: sectionsOwed(b) }] : []));
+
+/** Sections of the decision page that the agent said would follow. */
+export const pendingSections = (d: PendingDecision): string[] => (d.outcome ? [] : (d.request.more ?? []));
+/** The page, or a view in it, is still being written: the agent sends the rest before it waits. */
+const isPartial = (d: PendingDecision) => !!pendingSections(d).length || !!pendingViews(d).length;
 
 /**
  * Cancel a developer message that has not been answered yet.
@@ -703,7 +709,7 @@ export function deliverQueued(d: PendingDecision): QuestionResult | null {
   d.weightsTold = JSON.stringify(weights);
   d.rounds++;
   touch(d);
-  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, focuses, views: pendingViews(d), ...(news ? { removedItems } : {}), ...(weightNews ? { weights } : {}), reminder: false };
+  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, focuses, views: pendingViews(d), sections: pendingSections(d), ...(news ? { removedItems } : {}), ...(weightNews ? { weights } : {}), reminder: false };
 }
 
 /** Questions the agent received but has not answered yet (cancelled ones excluded). */
@@ -738,7 +744,7 @@ const REWAIT_MS = Number(process.env.REASONBOARD_REWAIT_MS) || 15_000;
 const BUSY_MS = Number(process.env.REASONBOARD_BUSY_MS) || 60_000;
 
 /** How long the agent may be at it: a section of an entire view, in every option, is a lot to write. */
-const busyMs = (d: PendingDecision) => (pendingViews(d).length ? 4 * BUSY_MS : BUSY_MS);
+const busyMs = (d: PendingDecision) => (isPartial(d) ? 4 * BUSY_MS : BUSY_MS);
 
 const callTimers = new WeakMap<PendingDecision, NodeJS.Timeout>();
 
@@ -805,7 +811,7 @@ export function waitForNext(d: PendingDecision, t: WaitTiming): Promise<WaitResu
       t.signal?.removeEventListener('abort', onAbort);
       d.waiter = undefined;
       if (r === release && r.status === 'away') d.away = r.reason;
-      if (r === release && r.status === 'waiting' && pendingViews(d).length) expectCall(d, busyMs(d), false); // it was told to send the rest of the view
+      if (r === release && r.status === 'waiting' && isPartial(d)) expectCall(d, busyMs(d), false); // it was told to send the rest
       else if (r === release && r.status === 'waiting') {
         d.rewaitUntil = Date.now() + REWAIT_MS;
         expectCall(d, REWAIT_MS, true);
@@ -861,7 +867,7 @@ export function applyAgentReply(
   weighed: ContinueDecision['weighedOptions'] = [],
   blockItems: ContinueDecision['blockItems'] = [],
   editBlocks: ContinueDecision['editBlocks'] = [],
-  { editElements = [], viewSections = [], focusViews = [] }: Partial<Pick<ContinueDecision, 'editElements' | 'viewSections' | 'focusViews'>> = {}
+  { editElements = [], viewSections = [], focusViews = [], nextSections }: Partial<Pick<ContinueDecision, 'editElements' | 'viewSections' | 'focusViews' | 'nextSections'>> = {}
 ): { ok: true; warnings: string[]; opened: string[] } | { ok: false; error: string } {
   const warnings: string[] = [];
   const suggestionsIn: { r: SuggestionRequest; questions: string[] }[] = [];
@@ -926,7 +932,16 @@ export function applyAgentReply(
     added = revise.addOptions.map((o) => o.id);
   }
 
-  const optionIds = new Set((next ?? d.request).options.map((o) => o.id));
+  // The next sections of the page: not a revision, the page adds them to what it shows.
+  let arrived: DecisionRequest | undefined;
+  if (nextSections && !d.outcome) {
+    const r = addPageSections(next ?? d.request, nextSections);
+    if ('error' in r) return { ok: false, error: r.error };
+    arrived = r.request;
+  }
+  const after = arrived ?? next ?? d.request;
+
+  const optionIds = new Set(after.options.map((o) => o.id));
   const weighedIn: { r: OptionRequest; optionId?: string; reason?: string }[] = [];
   // Once the decision is closed its options stay as they were: there is nothing to link a request to.
   for (const w of d.outcome ? [] : weighed) {
@@ -977,7 +992,7 @@ export function applyAgentReply(
 
   // What the developer added or removed stays with its block, also when this reply replaces the page it is on.
   const sectionsAfter = (page: MessagePage): Sections =>
-    (page.kind === 'decision' ? (next ?? d.request).overview : newSections.get(page.optionId)) ?? pageSections(d, page);
+    (page.kind === 'decision' ? after.overview : newSections.get(page.optionId)) ?? pageSections(d, page);
   const itemsIn: { r: ItemRequest; items?: Record<string, unknown>; reason?: string }[] = [];
   const criteriaIn: { r: CriterionRequest; criterion?: Extract<ReturnType<typeof parseCriterion>, { criterion: unknown }>['criterion']; reason?: string }[] = [];
   for (const x of d.outcome ? [] : blockItems) {
@@ -1080,7 +1095,7 @@ export function applyAgentReply(
     change(e.block, e.threadId ?? '', x.tabs);
   }
   for (const e of wanted.values()) {
-    const r = prepareEdit(d, e, next ?? d.request, (page) => (page.kind === 'decision' ? !!revise?.overview : dives.some((dd) => dd.optionId === page.optionId && whole(dd))));
+    const r = prepareEdit(d, e, after, (page) => (page.kind === 'decision' ? !!revise?.overview : dives.some((dd) => dd.optionId === page.optionId && whole(dd))));
     if ('error' in r) {
       const sent = editBlocks.some((x) => x.block === e.block) ? 'editBlocks' : viewSections.some((x) => x.block === e.block) ? 'viewSections' : 'editElements'; // name what the agent sent
       return { ok: false, error: r.error.replace(/^editBlocks/, sent) };
@@ -1156,9 +1171,17 @@ export function applyAgentReply(
       t.topicAuto = false;
     }
   }
+  if (arrived) {
+    const isNew = (c: { id: string }) => !d.request.criteria.some((x) => x.id === c.id);
+    const criteria = arrived.criteria.filter(isNew);
+    for (const c of criteria) d.agentWeights[c.id] = c.weight;
+    d.originalRequest = { ...d.originalRequest, criteria: [...d.originalRequest.criteria, ...criteria] };
+    d.request = arrived;
+    if (!arrived.more?.length) d.showDiagram = showsDiagram(arrived);
+  }
   if (next) {
-    d.request = next;
-    if (revise?.overview) d.showDiagram = showsDiagram(revise.overview); // sections only added leave the diagram as it was
+    d.request = after;
+    if (revise?.overview) d.showDiagram = showsDiagram(after); // sections only added leave the diagram as it was
     d.revisions.push({
       at: now,
       round: d.rounds,

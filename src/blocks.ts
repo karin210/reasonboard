@@ -231,14 +231,17 @@ export const BLOCKS = {
     schema: PreviewData,
     spec:
       'how a UI component, or an ENTIRE VIEW (a page, a screen), is now and as each option leaves it, ONLY when the choice is how it looks (the project is not touched). ' +
-      '"today" is the REAL one, not a drawing of it: read its code and copy ALL of its markup and CSS, with the variables and global styles it uses, its @media rules and real texts ' +
-      '(Tailwind or a component library: the CSS it amounts to). Use its real images and logo by their path in the project, in src or url(): "public/hero.jpg". Never redraw, simplify or replace them. ' +
+      '"today" is the REAL one, not a drawing of it: ALL of its markup and CSS, with the variables and global styles it uses, its @media rules and real texts. ' +
+      'DO NOT WRITE OUT CODE THAT IS IN A FILE: wherever html, css or change takes text, it also takes a piece that reasonBoard copies from the project, or a list of pieces and text: ' +
+      '{"width":320,"css":[{"file":"src/styles/tokens.css"},{"file":"src/Card.module.css"}],"states":[{"name":"Default","html":{"file":"src/Card.tsx","lines":[12,40],"put":{"{product.name}":"Trail runner 2","{items.map(":"<li>One</li><li>Two</li>","<Button":"<button class=\\"btn\\">Add</button>"}}}]}. ' +
+      'lines: whole elements, first and last included; none = the whole file (a stylesheet, or the <style> of a .vue/.svelte/.astro/.html). It adapts className, handlers, CSS modules, imported images and links; "put" gives the HTML of every other {expression} and <Component> in those lines ' +
+      '(a key may be just its start, and stands for all of the expression, block or element; "" leaves it out, true keeps only what is inside, for a condition that holds or a wrapper). To repeat lines, or draw a child component from its own file: more pieces, each with its own "put". Tailwind or Sass: the built stylesheet, if the project has one, or the CSS it amounts to. Use its real images and logo by their path in the project, in src or url(): "public/hero.jpg". Never redraw, simplify or replace them. ' +
       'Each option sends ONLY what it changes in "today": {"change":".hero__logo{background:none}"}, CSS that comes after today\'s; if its markup changes, also "states" with those states whole. {} = looks like today. ' +
       'If they asked to see one change, that change exactly as asked is the FIRST option and nothing else moves in it; ideas of your own go after it. ' +
       'width: the px it takes in the app, or "full" if it spans the window (a hero, a header), shown in a real window (1440x900, phone 375x812; vh works). The page has zoom, and shows the options side by side or stacked. ' +
       'The page has a Desktop/Phone switch that the @media rules follow, so states are never screen sizes: they are the component\'s own (Default, Error, Sold out), 1-4. ' +
       'No scripts, web files or fixed position. Hover and focus work through CSS; a dark theme goes under ".dark". ' +
-      '"today": {"width":320,"css":".card{...}@media(max-width:600px){...}","states":[{"name":"Default","html":"<article class=\\"card\\"><img src=\\"public/shoe.jpg\\" alt=\\"\\">...</article>"}],"note":"optional"}. Without perOption (a deep dive), send it whole, like "today". ' +
+      'What is in no file, as text: "css":".card{...}@media(max-width:600px){...}", "html":"<article class=\\"card\\">...</article>"; "note" is optional. Without perOption (a deep dive), send it whole, like "today". ' +
       'AN ENTIRE VIEW goes in ONE preview block, "sections" instead of "states", from top to bottom, ALL of them, footer included, width "full": {"width":"full","css":"the global styles; what a wrapper of the page sets goes on body","sections":[{"name":"Hero","html":"<section>...</section>","css":"its own styles"}],"more":["Benefits","Footer"]}. ' +
       'Send only the first one or two (what the first screen shows) here, so the developer sees something at once, and name EVERY other one in "more" of "today": you send those next, a few at a time (viewSections in continue_decision). One you cannot draw goes in "leftOut". ' +
       'An option sends the sections it changes, whole, by the same name, and/or "change"; to drop, move or add some, also "order", the names it shows from top to bottom (coming ones included)',
@@ -493,7 +496,7 @@ export function archetypesText(): string {
 export function fullCatalogText(): string {
   return [
     'reasonBoard block catalog. Blocks are named after the SHAPE of their data, so any engineering area fits.',
-    'DECISION PAGE (request_decision.overview, optional): sections shown below the option cards that best compare THESE options, ' +
+    'DECISION PAGE (request_decision.overview, or nextSections once it is open): sections shown below the option cards that best compare THESE options, ' +
       `most important first, max ${MAX_OVERVIEW_BLOCKS} blocks, 1-3 per section (2-3 shown side by side). ` +
       'A block is {"kind","title"?,"data"} (one for all options) or {"kind","title"?,"perOption":{"<optionId>"|"today":data}} (tabs). ' +
       'Place the built-ins where they belong, each alone in its section: {"kind":"comparison"} (criteria matrix), {"kind":"diagram"} (currentTopology and the option topologies). ' +

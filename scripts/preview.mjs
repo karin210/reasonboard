@@ -9,7 +9,8 @@
 // An entire view (examples/landing-view.json) arrives as a real agent sends it: its first section, then the rest.
 // --lang=es plays an agent that writes in Spanish: the default example and the simulated answers are translated
 // with preview.es.json (another payload stays as it is; other languages only change the page's own text).
-// Usage: npm run preview -- [payload.json] [--no-open] [--layout=a|b] [--lang=es]
+// --parts opens the page first, with the options and the recommendation, and sends the sections after it, as a real agent does.
+// Usage: npm run preview -- [payload.json] [--no-open] [--parts] [--layout=a|b] [--lang=es]
 import { existsSync, readFileSync } from 'node:fs';
 import { wholePreviews } from '../dist/preview.js';
 
@@ -18,9 +19,9 @@ if (args.includes('--no-open')) process.env.REASONBOARD_NO_OPEN = '1';
 process.env.REASONBOARD_UI_LIVE = '1'; // re-read ui/* per request: edit the UI and just reload (set before importing http.js)
 const file = args.find((a) => !a.startsWith('--')) ?? new URL('../examples/zustand-to-jotai.json', import.meta.url);
 
-const { DecisionRequest, expandTopology } = await import('../dist/schema.js');
+const { DecisionInput, expandTopology } = await import('../dist/schema.js');
 const FORCED_LAYOUT = args.find((a) => a.startsWith('--layout='))?.slice(9);
-const { runDecision, continueDecision, waitDecision, closeDecision } = await import('../dist/handoff.js');
+const { prepareRequest, runDecision, continueDecision, waitDecision, closeDecision } = await import('../dist/handoff.js');
 const { currentText, pointedBlock } = await import('../dist/edits.js');
 const { createInterface } = await import('node:readline');
 
@@ -30,9 +31,16 @@ const language = args.find((a) => a.startsWith('--lang='))?.slice(7);
 const translate = translator(language);
 const payload = translate(JSON.parse(readFileSync(file, 'utf8')));
 const rest = holdBack(payload); // the sections of an entire view that come later: block address -> what is left to send
-const parsed = DecisionRequest.safeParse({ projectRoot: process.cwd(), ...payload, ...(language && { language }) });
+const later = args.includes('--parts') ? openFirst(payload) : []; // the sections of the page that come later
+const parsed = DecisionInput.safeParse({ projectRoot: process.cwd(), ...payload, ...(language && { language }) });
 if (!parsed.success) {
   console.error('Invalid payload:\n' + parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n'));
+  process.exit(1);
+}
+
+const ready = await prepareRequest(parsed.data);
+if (!ready.ok) {
+  console.error(ready.error);
   process.exit(1);
 }
 
@@ -42,10 +50,10 @@ process.on('SIGINT', () => process.exit(130)); // a cancelled wait leaves the de
 // no timeout by default, so this standalone script must keep the event loop alive itself.
 setInterval(() => {}, 1 << 30);
 
-let { outcome, decision } = await runDecision(parsed.data, {
-  projectRoot: parsed.data.projectRoot,
+let { outcome, decision } = await runDecision(ready.request, {
+  projectRoot: ready.root,
   signal: ac.signal,
-  sliceMs: rest.size ? 0 : undefined, // as the server does: the rest of the view goes before any waiting
+  sliceMs: rest.size || later.length ? 0 : undefined, // as the server does: the rest goes before any waiting
   onReady: ({ url }) => console.log(`\nDecision view: ${url}\n(Ctrl+C to quit)\n`),
 });
 
@@ -92,6 +100,7 @@ for (;;) {
   for (const x of outcome.newItems) console.log(`[add ${x.requestId}] ${x.at.kind}: ${x.text}`);
   for (const x of outcome.newCriteria) console.log(`[criterion ${x.requestId}] ${x.text}`);
   for (const x of outcome.focuses) console.log(`[focus ${x.focusId}] ${x.title}: find it in ${x.unmatched.join(', ') || '(nowhere: it is all there)'}`);
+  if (outcome.sections.length) console.log(`[page] still to send: ${outcome.sections.join(', ')}`);
   for (const x of outcome.views) console.log(`[view ${x.block}] still to send: ${x.more.join(', ')}`);
   if (outcome.weights) console.log(`[weights] ${outcome.weights.join('; ') || "(back to the agent's)"}`);
   if (outcome.removedItems) console.log(`[removed] ${outcome.removedItems.join(', ') || '(nothing any more)'}`);
@@ -184,10 +193,11 @@ for (;;) {
   if (weighed.length) revise = { ...revise, addOptions: [...(revise?.addOptions ?? []), ...weighed] };
   const blockItems = [...outcome.newItems.map(simulatedItem), ...outcome.newCriteria.map((x) => simulatedCriterion(decision, x))];
   // The next section of an entire view, one per turn.
+  const nextSections = outcome.sections.length ? { sections: [later.shift()] } : undefined;
   const viewSections = outcome.views.map(({ block }) => rest.get(block)?.shift()).filter(Boolean);
-  if (viewSections.length) await new Promise((r) => setTimeout(r, 1500));
+  if (viewSections.length || nextSections) await new Promise((r) => setTimeout(r, nextSections ? 3500 : 1500));
   const suggestedQuestions = (outcome.suggestions ?? []).map((x) => simulatedSuggestions(x));
-  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks, editElements, focusViews }), viewSections }, { signal: ac.signal });
+  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks, editElements, focusViews }), viewSections, nextSections }, { signal: ac.signal });
   if (!r.ok) {
     console.error('continue failed:', r.error);
     process.exit(1);
@@ -197,6 +207,20 @@ for (;;) {
 console.log('Outcome:', JSON.stringify(outcome, null, 2));
 // Like the MCP server (which serves 30 s more), stay up a moment so open pages can show the outcome.
 setTimeout(() => process.exit(0), 6000);
+
+// Leaves the options and the recommendation, and returns the sections a real agent would send after them.
+function openFirst(payload) {
+  const { criteria = [], currentTopology } = payload;
+  const data = {
+    comparison: { data: criteria.map((c) => ({ ...c, scores: Object.fromEntries(payload.options.map((o) => [o.id, (({ criterionId, ...s }) => s)(o.scores.find((s) => s.criterionId === c.id) ?? { score: 3 })])) })) },
+    diagram: { perOption: { ...(currentTopology ? { today: currentTopology } : {}), ...Object.fromEntries(payload.options.filter((o) => o.topology).map((o) => [o.id, o.topology])) } },
+  };
+  const sections = (payload.overview ?? []).filter((sec) => sec.placement !== 'before').map((sec) => ({ ...sec, blocks: sec.blocks.map((b) => ({ ...b, ...data[b.kind] })) }));
+  if (criteria.length && !sections.some((sec) => sec.blocks.some((b) => b.kind === 'comparison'))) sections.push({ title: translate('Comparison'), blocks: [{ kind: 'comparison', ...data.comparison }] });
+  const before = (payload.overview ?? []).filter((sec) => sec.placement === 'before');
+  Object.assign(payload, { criteria: [], options: payload.options.map(({ scores, topology, ...o }) => o), currentTopology: undefined, overview: before.length ? before : undefined, more: sections.map((sec) => sec.title) });
+  return sections;
+}
 
 // Keeps the first section of every entire view, and returns what a real agent would send after it, a section at a time.
 function holdBack(payload) {

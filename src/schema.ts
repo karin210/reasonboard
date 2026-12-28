@@ -82,7 +82,7 @@ export const OptionPatch = z.object({
       .filter(([k]) => k !== 'id')
       .map(([k, v]) => [k, (v instanceof z.ZodDefault ? (v.unwrap() as z.ZodType) : (v as z.ZodType)).optional()])
   ),
-}) as unknown as z.ZodType<{ id: string } & Partial<z.infer<typeof Option>>>;
+}) as unknown as z.ZodType<{ id: string } & Partial<z.infer<typeof Option>>, { id: string; [key: string]: unknown }>;
 
 // ---------- The request ----------
 
@@ -133,63 +133,69 @@ const Language = z.string().max(35).transform((v, ctx) => {
   return z.NEVER;
 });
 
-export const DecisionRequest = z
-  .object({
-    title: z
-      .string()
-      .min(1)
-      .max(120)
-      .refine((t) => !t.trim().endsWith('?'), {
-        message: 'phrase the title as a sentence, not a question (no "?"), e.g. "Choose the global state approach: zustand or jotai"',
-      })
-      .describe('A sentence, not a question: "Choose the repository layout: monorepo or split"'),
-    language: Language.optional().describe(
-      'Code ("es", "pt-BR") of the language the developer writes to you in. Write every text of the view in it; the page\'s own buttons and labels follow it. Default: English'
+/** What request_decision takes, before the checks that need all of it: a mockup's code may still be in the project's files (src/source.ts). */
+export const DecisionInput = z.object({
+  title: z
+    .string()
+    .min(1)
+    .max(120)
+    .refine((t) => !t.trim().endsWith('?'), {
+      message: 'phrase the title as a sentence, not a question (no "?"), e.g. "Choose the global state approach: zustand or jotai"',
+    })
+    .describe('A sentence, not a question: "Choose the repository layout: monorepo or split"'),
+  language: Language.optional().describe(
+    'Code ("es", "pt-BR") of the language the developer writes to you in. Write every text of the view in it; the page\'s own buttons and labels follow it. Default: English'
+  ),
+  context: z.string().min(1).max(2000).describe('Markdown: the problem, constraints, relevant facts from the code'),
+  criteria: z.array(Criterion).max(MAX_CRITERIA).default([]).describe('At most 8, the ones that decide it'),
+  options: z.array(Option).min(2).max(MAX_OPTIONS).describe('Include the status quo when it is a real option'),
+  topologyTitle: z.string().max(40).optional().describe('What the diagram shows, e.g. "Service topology", "CI pipeline", "Module dependencies"'),
+  currentTopology: Topology.optional().describe('The diagram as it is today. Leave it out when the options do not change the structure'),
+  overview: Overview.optional(),
+  more: z
+    .array(z.string().min(1).max(40))
+    .max(6)
+    .optional()
+    .describe('Titles of the sections you send next: the page opens now, and says that they are coming'),
+  recommendation: z
+    .object({ optionId: Id, rationale: z.string().min(1).max(400) })
+    .optional()
+    .describe('Your recommendation, if any. Never preselected'),
+  projectRoot: z
+    .string()
+    .min(1)
+    .max(500)
+    .describe(
+      'Absolute path of the project you researched for this decision: your working directory, or the folder the developer named if it is another repo. Deep dives read and link its files: their paths are relative to it'
     ),
-    context: z.string().min(1).max(2000).describe('Markdown: the problem, constraints, relevant facts from the code'),
-    criteria: z.array(Criterion).max(MAX_CRITERIA).default([]).describe('At most 8, the ones that decide it'),
-    options: z.array(Option).min(2).max(MAX_OPTIONS).describe('Include the status quo when it is a real option'),
-    topologyTitle: z.string().max(40).optional().describe('What the diagram shows, e.g. "Service topology", "CI pipeline", "Module dependencies"'),
-    currentTopology: Topology.optional().describe('The diagram as it is today. Leave it out when the options do not change the structure'),
-    overview: Overview.optional(),
-    recommendation: z
-      .object({ optionId: Id, rationale: z.string().min(1).max(400) })
-      .optional()
-      .describe('Your recommendation, if any. Never preselected'),
-    projectRoot: z
-      .string()
-      .min(1)
-      .max(500)
-      .describe(
-        'Absolute path of the project you researched for this decision: your working directory, or the folder the developer named if it is another repo. Deep dives read and link its files: their paths are relative to it'
-      ),
-  })
-  .superRefine((r, ctx) => {
-    const optionIds = new Set<string>();
-    r.options.forEach((o, i) => {
-      if (optionIds.has(o.id)) ctx.addIssue({ code: 'custom', message: `duplicate option id "${o.id}"`, path: ['options', i, 'id'] });
-      optionIds.add(o.id);
-    });
+});
 
-    const criterionIds = new Set<string>();
-    r.criteria.forEach((c, i) => {
-      if (criterionIds.has(c.id)) ctx.addIssue({ code: 'custom', message: `duplicate criterion id "${c.id}"`, path: ['criteria', i, 'id'] });
-      criterionIds.add(c.id);
-    });
-
-    r.options.forEach((o, i) =>
-      o.scores.forEach((s, j) => {
-        if (!criterionIds.has(s.criterionId))
-          ctx.addIssue({ code: 'custom', message: `unknown criterionId "${s.criterionId}"`, path: ['options', i, 'scores', j, 'criterionId'] });
-      })
-    );
-
-    if (r.recommendation && !optionIds.has(r.recommendation.optionId))
-      ctx.addIssue({ code: 'custom', message: `recommendation.optionId "${r.recommendation.optionId}" is not an option id`, path: ['recommendation', 'optionId'] });
-
-    checkTopologies(r, ctx);
-    if (r.overview) checkOverview(r.overview, optionIds, ctx, ['overview']);
+export const DecisionRequest = DecisionInput.superRefine((r, ctx) => {
+  const optionIds = new Set<string>();
+  r.options.forEach((o, i) => {
+    if (optionIds.has(o.id)) ctx.addIssue({ code: 'custom', message: `duplicate option id "${o.id}"`, path: ['options', i, 'id'] });
+    optionIds.add(o.id);
   });
+
+  const criterionIds = new Set<string>();
+  r.criteria.forEach((c, i) => {
+    if (criterionIds.has(c.id)) ctx.addIssue({ code: 'custom', message: `duplicate criterion id "${c.id}"`, path: ['criteria', i, 'id'] });
+    criterionIds.add(c.id);
+  });
+
+  r.options.forEach((o, i) =>
+    o.scores.forEach((s, j) => {
+      if (!criterionIds.has(s.criterionId))
+        ctx.addIssue({ code: 'custom', message: `unknown criterionId "${s.criterionId}"`, path: ['options', i, 'scores', j, 'criterionId'] });
+    })
+  );
+
+  if (r.recommendation && !optionIds.has(r.recommendation.optionId))
+    ctx.addIssue({ code: 'custom', message: `recommendation.optionId "${r.recommendation.optionId}" is not an option id`, path: ['recommendation', 'optionId'] });
+
+  checkTopologies(r, ctx);
+  if (r.overview) checkOverview(r.overview, optionIds, ctx, ['overview']);
+});
 
 // What the browser sends when the developer clicks (validated against the request's option ids server-side).
 export const DecisionSubmission = z.object({
@@ -300,6 +306,11 @@ export const WithdrawMessage = z.object({
 
 const DecisionId = z.string().regex(/^[a-f0-9]{16}$/);
 
+// The format of an option and of a section is in request_decision, which the agent has in front of it too: written out
+// again here, it was a third of all that the tools take. What it sends is still checked whole, against the second schema.
+const OptionLike = z.looseObject({ id: Id });
+const SectionsLike = z.array(z.looseObject({ title: z.string() }));
+
 // What the agent sends to continue_decision.
 export const ContinueDecision = z.object({
   decisionId: DecisionId,
@@ -315,14 +326,21 @@ export const ContinueDecision = z.object({
     .default([]),
   revise: z
     .object({
-      updateOptions: z.array(OptionPatch).max(6).default([]).describe('Existing options by id, with ONLY the fields that change'),
-      addOptions: z.array(Option).max(4).default([]),
+      updateOptions: z.array(OptionLike.pipe(OptionPatch)).max(6).default([]).describe('Existing options by id, with ONLY the fields that change, as in request_decision.options'),
+      addOptions: z.array(OptionLike.pipe(Option)).max(4).default([]).describe('New ones, whole, as in request_decision.options'),
       recommendation: z.object({ optionId: Id, rationale: z.string().min(1).max(400) }).optional(),
-      overview: Overview.optional().describe('Replaces the decision page overview'),
-      addOverview: Overview.optional().describe('Sections added at the end of the decision page overview (what is there stays)'),
+      overview: SectionsLike.pipe(Overview).optional().describe('Replaces the decision page overview, same format'),
+      addOverview: SectionsLike.pipe(Overview).optional().describe('Sections added at its end (what is there stays)'),
     })
     .optional()
     .describe('Options cannot be removed'),
+  nextSections: z
+    .object({
+      sections: SectionsLike.pipe(Overview).optional().describe('As in request_decision.overview. "comparison" and "diagram" may bring their data'),
+      more: z.array(z.string().min(1).max(40)).max(6).optional().describe('What is left after these, if it is not what you said ([]: nothing)'),
+    })
+    .optional()
+    .describe('The sections named in request_decision.more'),
   deepDives: z.array(DeepDiveInput).max(6).default([]),
   weighedOptions: z
     .array(
@@ -446,6 +464,7 @@ export const CloseDecision = z
   })
   .refine((c) => (c.optionId === undefined) !== (c.declined === undefined), { message: 'give exactly one of optionId or declined' });
 
+export type DecisionInput = z.infer<typeof DecisionInput>;
 export type DecisionRequest = z.infer<typeof DecisionRequest>;
 export type DecisionSubmission = z.infer<typeof DecisionSubmission>;
 export type DeveloperMessage = z.infer<typeof DeveloperMessage>;

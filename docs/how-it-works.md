@@ -120,6 +120,8 @@ While a decision is open, the agent is in one of three states:
 | `src/store.ts` | In-memory decisions, threads, outcomes, limits, waiting logic, revisions |
 | `src/items.ts` | Metrics, risks and criteria the developer adds or removes: finding their block again when a page is resent, and checking the agent's entries |
 | `src/edits.ts` | Blocks changed in place from the discussion: a block's address, what it shows now, and checking the agent's edit |
+| `src/sections.ts` | The decision page in parts: adding the sections that arrive after it opens, with the comparison's and the diagram's data |
+| `src/source.ts` | A mockup's code copied from the project's files, and turned into plain HTML and CSS |
 | `src/preview.ts` | Component and view previews: what a mockup may contain, a view's sections in parts, an option's change on top of today's, the project's images in it, its document and its security policy |
 | `src/markup.ts` | Reads a mockup's HTML: finding the element the developer points at, changing it alone, and finding its counterpart in another option |
 | `src/focus.ts` | One component of the mockups on its own page: where it is in each option |

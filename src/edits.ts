@@ -135,12 +135,14 @@ export function currentText(d: PendingDecision, address: string): { kind: string
 export const COMPARISON_FORMAT =
   'the criteria to show, in order: [{"id":"<of an existing one; leave it out for a new one>","name":"...","description":"...","weight":3,"scores":{"<optionId>":{"score":4,"note":"..."}}}]. ' +
   'A new one scores every option; on an existing one, what you leave out stays as it is (leave weight out unless they asked to change it); one you leave out of the list is taken off';
+/** The same for a page that has none yet (src/sections.ts). */
+export const COMPARISON_DATA = '[{"id":"cost","name":"...","description":"...","weight":3,"scores":{"<optionId>":{"score":4,"note":"..."}}}], at most 8, every option scored 1-5';
 export const DIAGRAM_FORMAT = 'perOption with only the views that change: {"today":{"nodes":[...],"edges":[...]},"<optionId>":{"nodes":[...],"edges":[...],"removeNodes":[...],"removeEdges":[...]}}, as in request_decision';
 export const formatOf = (kind: string) => (kind === 'comparison' ? COMPARISON_FORMAT : kind === 'diagram' ? DIAGRAM_FORMAT : BLOCKS[kind as BlockKind].spec);
 
 const NO_FIT = 'If what the developer asked for does not fit this block, send no edit and tell them why in the answer';
 
-const EditedCriteria = z
+export const EditedCriteria = z
   .array(CriterionItem.extend({ id: Id.optional(), weight: z.number().int().min(1).max(5).optional(), scores: CriterionItem.shape.scores.default({}) }))
   .min(1);
 

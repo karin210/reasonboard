@@ -157,7 +157,7 @@ leaves it. Nothing in your project changes.
 - **To change one,** [point at it](discussion.md#changing-a-block) in the discussion and say what: "make the button smaller". The picker goes inside the mockup: pick one button and only that button changes, only in that option. **Today** doesn't change: it's your project as it is.
 - **An entire view comes in parts:** its first section shows at once and the others join it as the agent draws them. **Still drawing** names the ones to come, and **Not drawn** the ones the agent had to leave out. An option can also drop, add or reorder sections.
 
-The agent copies your code by hand, so the final result may differ a little. Fonts and images from the web (Google Fonts, a CDN) aren't
+reasonBoard copies the code from your files, and the agent fills in what only your app would work out (texts, lists, conditions), so the final result may differ a little. Fonts and images from the web (Google Fonts, a CDN) aren't
 loaded: a font shows if it's a file of your project or installed on your computer, and a similar one takes its place if not. Entrance
 animations are shown finished. For flows, and for what goes where rather than how it looks, the agent uses wireframes.
 

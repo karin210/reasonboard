@@ -71,6 +71,7 @@
   "matrix.score": "{score} de 5",
   "matrix.caption": "Puntuación de 1 a 5 por criterio para cada opción, y el ajuste ponderado",
   "overview.before": "Se aplica a todas las opciones",
+  "overview.coming": "El agente está preparando esta parte. Ya puedes leer las opciones, preguntar o decidir.",
   "overview.tabs": "Opciones",
   "tab.choice": "tu elección",
   "today": "Hoy",

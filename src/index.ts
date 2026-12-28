@@ -2,18 +2,17 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { CONFIRM_BEFORE_BUILDING, recordInstructions } from './record.js';
-import { CloseDecision, ContinueDecision, DecisionRequest, WaitDecision } from './schema.js';
+import { CloseDecision, ContinueDecision, DecisionInput, WaitDecision } from './schema.js';
 import type { Outcome, PendingDecision, Question, QuestionResult, ViewAsk, WaitResult } from './store.js';
 import { archetypesText, BLOCKS, catalogText, DIVE_SHOWS, fullCatalogText, MAX_DIVE_BLOCKS, NO_TIME_ESTIMATES, STREAM_DIVES } from './blocks.js';
-import { blockContent, blockList, currentText, formatOf, pointedBlock } from './edits.js';
+import { blockContent, blockList, COMPARISON_DATA, currentText, DIAGRAM_FORMAT, formatOf, pointedBlock } from './edits.js';
 import { sourceOf, type Locator } from './markup.js';
 import { CRITERION_FORMAT } from './items.js';
 import * as z from 'zod/v4';
-import { getById, pendingViews } from './store.js';
+import { getById, pendingSections, pendingViews } from './store.js';
 import { VERSION } from './common.js';
-import { resolveProjectRoot } from './files.js';
-import { mediaErrors, mediaProblem, type Mockup } from './preview.js';
-import { closeDecision, continueDecision, formatDuration, runDecision, waitDecision, DEFAULT_TIMEOUT_MS, type WaitOptions } from './handoff.js';
+import type { Mockup } from './preview.js';
+import { closeDecision, continueDecision, formatDuration, prepareRequest, runDecision, waitDecision, DEFAULT_TIMEOUT_MS, type WaitOptions } from './handoff.js';
 
 // NOTE: stdout carries the MCP protocol. Never console.log; use console.error.
 
@@ -86,7 +85,7 @@ function createServer(): McpServer {
     {
       description:
         'The block formats for composing reasonBoard pages: the decision page overview (request_decision.overview) and the deep dives. ' +
-        'Call it once before request_decision when the decision is worth more than the option cards, the criteria matrix and the diagram.',
+        'Only to send overview in request_decision itself: when you open the page first, with "more", its result brings them.',
       inputSchema: z.object({}),
       annotations: VIEW_ONLY,
     },
@@ -114,33 +113,31 @@ function createServer(): McpServer {
         'in the same turn (at most ~45 s per call). That returns their choice, a dismissal, QUESTIONS/deep-dive ' +
         'requests and options to weigh from the view (answer with continue_decision; the view stays open), "still waiting" (call it again), or ' +
         '"away": they never opened the view (or left it, if so configured) and may answer in chat. Research narrowly first, in the project the decision is about (pass its absolute path as projectRoot: your working directory, or the folder the developer named): grep and read only the code the decision touches, ' +
-        'not whole docs or journals; at most one or two web lookups. If the developer writes to you in another language than English, set language and write the view in it. Compose overview (shown below the option cards, comparing ' +
-        'THESE options) with the formats from get_block_catalog, led by the visual for what the developer must understand to choose: how data or control moves > a graph per option; what it is like to write > code per option (never setup code); how a UI component or an entire view would look > preview, the real one as it is today and with each option\'s change; or metrics, a sequence, a tree. ' +
-        'Send the {"kind":"diagram"} built-in only when the options change the parts of the system or their connections, and place it in overview: currentTopology is today; each option.topology ' +
-        'lists only what changes (new/changed nodes, new edges, removeNodes, removeEdges). ' +
-        'In overview, what applies whatever is chosen (prerequisites, setup) goes above the cards with placement "before". ' +
+        'not whole docs or journals; at most one or two web lookups. ' +
+        'OPEN THE PAGE FIRST: the developer waits in front of nothing until this call. As soon as you can stand behind the options and your recommendation, send only title, context, options (without scores or topology) and recommendation, ' +
+        'plus "more": the titles of the 1-4 sections that will compare them, most important first, "Comparison" included if scoring helps. The result then asks for them, with their formats, and the page adds each as you send it: write none of it before. ' +
+        'Send everything at once only if the cards say it all. If the developer writes to you in another language than English, set language and write the view in it. Choose the sections (shown below the option cards, comparing ' +
+        'THESE options), led by the visual for what the developer must understand to choose: how data or control moves > a graph per option; what it is like to write > code per option (never setup code); how a UI component or an entire view would look > preview, the real one as it is today and with each option\'s change; or metrics, a sequence, a tree. ' +
+        'Use the {"kind":"diagram"} built-in only when the options change the parts of the system or their connections: today, and for each option only what changes. ' +
+        'What applies whatever is chosen (prerequisites, setup) goes above the cards: send it in this call, in overview, with placement "before" and a "text" block, {"markdown":"..."}. ' +
         NO_TIME_ESTIMATES,
-      inputSchema: DecisionRequest,
+      inputSchema: DecisionInput,
       annotations: VIEW_ONLY,
     },
     async (req, ctx) => {
-      // The project the agent researched: deep dives read, and editor links open, that folder's files.
-      const project = await resolveProjectRoot(req.projectRoot);
-      if (!project.ok)
-        return { content: [{ type: 'text' as const, text: `projectRoot: ${project.error}. Nothing was opened: pass the absolute path of the project you researched.` }], isError: true };
-      const files = await mediaErrors(req.overview, project.root);
-      if (files.length) return { content: [{ type: 'text' as const, text: `${mediaProblem(files)} Nothing was opened; fix it and call request_decision again.` }], isError: true };
+      const ready = await prepareRequest(req);
+      if (!ready.ok) return { content: [{ type: 'text' as const, text: ready.error }], isError: true };
       const fresh = Date.now() - catalogFetchedAt < CATALOG_FRESH_MS;
-      const { outcome, decision } = await runDecision(req, {
+      const { outcome, decision } = await runDecision(ready.request, {
         ...waitOptions(ctx as unknown as Ctx),
         sliceMs: 0, // don't wait yet: the agent writes the link in its chat first (see `waiting` in describe)
-        projectRoot: project.root,
+        projectRoot: ready.root,
         onReady: ({ id }) => {
           const d = getById(id);
           if (d && fresh) d.catalogSent = true;
         },
       });
-      return result(decision, outcome);
+      return result(decision, outcome, ready.notes);
     }
   );
 
@@ -148,9 +145,9 @@ function createServer(): McpServer {
     'continue_decision',
     {
       description:
-        'Answer the questions, weigh the options, add the items, change blocks (or one element of a mockup) in place, send the rest of an entire view and deliver the deep dives requested in an open reasonBoard decision view, optionally revising ' +
+        'Answer the questions, weigh the options, add the items, change blocks (or one element of a mockup) in place, send the rest of the page or of an entire view and deliver the deep dives requested in an open reasonBoard decision view, optionally revising ' +
         'options (patch existing ones, add new ones, never remove), then keep waiting. Call it only after a result with status ' +
-        '"question" (or when request_decision asks for the rest of a view); that result says what to send. Returns the next result. You can never choose an option for the developer.',
+        '"question" (or when request_decision asks for the rest); that result says what to send. Returns the next result. You can never choose an option for the developer.',
       inputSchema: ContinueDecision,
       annotations: VIEW_ONLY,
     },
@@ -248,6 +245,21 @@ const clipSource = (text: string) => (text.length > MAX_SOURCE ? `${text.slice(0
 function elementText(d: PendingDecision, block: string, { key, element }: Question['references'][number]): string {
   const m = blockContent(d, block, element!.tab)?.data as Mockup | undefined;
   return `<element ref="#${key}">${clipSource((m && sourceOf(m, element!)) ?? 'no longer there: ask them to point at it again')}</element>`;
+}
+
+// The sections of the decision page that the agent said would follow. The formats go with the first request for them:
+// asked for before the page opened, they would hold it up by one more call.
+function describeSections(d: PendingDecision, titles: string[], call: string, first = false): string {
+  const catalog = d.catalogSent ? '' : `\n\n${fullCatalogText()}`;
+  d.catalogSent = true;
+  return (
+    `REST OF THE PAGE ${first ? 'to send' : 'still to send'}: ${titles.map((t) => `"${t}"`).join(', ')}. The page shows the options and says that these are coming. ` +
+    `Read what each one needs, no more, and send it as soon as it is written, in order, one per call, with ${call}: nextSections {"sections":[{"title":"${titles[0]}","blocks":[{"kind","title"?,"data"}]}]} ("perOption" for tabs). ` +
+    (first || catalog
+      ? `The comparison: a block alone in its section, {"kind":"comparison","data":[...]}, where data is ${COMPARISON_DATA}. The diagram, the same way: {"kind":"diagram"} with ${DIAGRAM_FORMAT}. `
+      : '') +
+    `If you no longer need one, or gave it another title, say what is left: nextSections {"more":[]}.${catalog}`
+  );
 }
 
 // The sections of an entire view that the agent said would follow.
@@ -494,7 +506,8 @@ function describeQuestion(d: PendingDecision, outcome: QuestionResult): string {
     }
   }
 
-  if (outcome.views.length) parts.push((questions.length && !reminder ? 'Answer first; then:\n' : '') + describeViews(outcome.views, call));
+  const rest = [outcome.sections.length ? describeSections(d, outcome.sections, call) : '', outcome.views.length ? describeViews(outcome.views, call) : ''].filter(Boolean);
+  if (rest.length) parts.push((questions.length && !reminder ? 'Answer first; then:\n' : '') + rest.join('\n\n'));
 
   parts.push('Never choose an option for the developer: only their click, or their confirmed answer in chat, decides.');
   return parts.join('\n\n');
@@ -534,11 +547,13 @@ function describe(d: PendingDecision, outcome: WaitResult): string {
       if (!d.linkGiven && d.url) {
         d.linkGiven = true;
         const views = pendingViews(d);
-        if (views.length)
+        const sections = pendingSections(d);
+        const call = `continue_decision (decisionId "${d.id}")`;
+        if (views.length || sections.length)
           return (
             `The decision view is open (decisionId: ${d.id}). Write this line in the chat now, with the whole link as it is, so the ` +
             `developer can get back to the page if they close its tab:\nDecision view: ${d.url}\n` +
-            `Then, in this same turn, send the rest: do not end your turn, and do not call wait_decision before it is all there.\n${describeViews(views, `continue_decision (decisionId "${d.id}")`, true)}`
+            `Then, in this same turn, send the rest: do not end your turn, and do not call wait_decision before it is all there.\n${[sections.length ? describeSections(d, sections, call, true) : '', views.length ? describeViews(views, call, true) : ''].filter(Boolean).join('\n\n')}`
           );
         return (
           `The decision view is open (decisionId: ${d.id}). Write this line in the chat now, with the whole link as it is, so the ` +

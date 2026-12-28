@@ -187,7 +187,10 @@ h2 { font-size: 18px; letter-spacing: -0.01em; }
 .card-asked h3 { font-size: 16px; overflow-wrap: anywhere; }
 .card-asked-status { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
 .card-asked-status .dots { flex: none; }
-body.closed :is(.option-form, .option-note, .card-asked) { display: none; }
+.section-coming { display: grid; gap: 10px; margin-top: 36px; padding: 18px; border-radius: var(--radius); border: 1.5px dashed var(--line-strong); }
+.section-coming h2 { font-size: 16px; }
+.section-coming + .section-coming { margin-top: 12px; }
+body.closed :is(.option-form, .option-note, .card-asked, .section-coming) { display: none; }
 
 .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: var(--radius-xs); border: 1px solid transparent; white-space: nowrap; }

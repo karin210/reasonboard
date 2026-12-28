@@ -71,6 +71,7 @@
   "matrix.score": {"text": "{score} of 5"},
   "matrix.caption": {"text": "Scores from 1 to 5 per criterion for each option, and the weighted fit"},
   "overview.before": {"text": "Applies to every option"},
+  "overview.coming": {"text": "The agent is preparing this part. You can already read the options, ask or decide."},
   "overview.tabs": {"text": "Options"},
   "tab.choice": {"text": "your choice", "note": "Read by screen readers on the tab of the chosen option"},
   "today": {"text": "Today", "note": "The system as it is now, before any option. Tabs and column headings"},

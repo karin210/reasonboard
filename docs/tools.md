@@ -19,9 +19,8 @@ clients that decide by that whether to ask first. Many ask anyway: see
 ## `get_block_catalog`
 
 No input. Returns the formats of every block kind, hints on which blocks suit which kind of decision, and how
-to compose the decision page's `overview` and the deep dives (about 10,200 characters, some 2,600 tokens). The agent calls it once,
-before `request_decision`, when the decision deserves more than the option cards, the criteria matrix and the
-diagram. Keeping the formats out of the other tools' schemas keeps them out of the agent's context on every
+to compose the decision page's `overview` and the deep dives (about 12,000 characters, some 3,000 tokens). The agent calls it only to send
+`overview` in `request_decision` itself: when it [opens the page first](#the-page-in-parts), the result brings the formats. Keeping the formats out of the other tools' schemas keeps them out of the agent's context on every
 turn. If the agent fetched the catalog in the last 30 minutes, the first deep-dive request of the decision
 points back to it instead of repeating it.
 
@@ -44,6 +43,7 @@ same. See [When the agent opens a view by itself](configuration.md#when-the-agen
 | `topologyTitle` | no | ≤ 40 chars | What the diagram shows, e.g. "Service topology", "CI pipeline", "Module dependencies". Default: "Architecture" |
 | `currentTopology` | no | | The diagram as it is today |
 | `overview` | no | ≤ 6 sections, ≤ 8 blocks | The decision page's visual sections, shown below the option cards, composed for this decision: see below |
+| `more` | no | ≤ 6 titles, ≤ 40 chars each | The sections that come next: the page opens at once and says they are being prepared. See [The page in parts](#the-page-in-parts) |
 | `recommendation` | no | | `{ optionId, rationale (≤ 400) }`: shown, never preselected |
 | `projectRoot` | yes | absolute path, ≤ 500 chars | The project the agent researched: its working directory, or the folder the developer named if that's another repo. Deep dives read its file tree and current files, editor links open its files, and `files` paths are relative to it. It must be an existing folder, and not a drive root or the home folder itself. Required, so reasonBoard and the agent always look at the same project |
 
@@ -116,6 +116,31 @@ graph per option keeps the payload small: in a real session, the diagrams were 4
   ("Before you start", "Prerequisites") and the text doesn't need to open with "whatever you choose".
 - Without `overview`, the page shows the comparison and, if the agent sent one, the diagram.
 
+### The page in parts
+
+The developer sees nothing until the agent calls `request_decision`, so the agent is asked to call it early, with the title, the
+context, the options (without scores or diagram) and its recommendation, and to name the sections that will follow in `more`:
+
+```json
+{ "title": "Choose the state manager", "context": "…", "options": [], "recommendation": {}, "more": ["How data moves", "Comparison"] }
+```
+
+The page opens with the option cards and a placeholder per section. The result gives the agent the block formats and asks for the
+sections, which it sends one by one with [`continue_decision`](#continue_decision):
+
+```json
+{ "decisionId": "…", "nextSections": { "sections": [
+  { "title": "Comparison", "blocks": [{ "kind": "comparison", "data": [
+    { "name": "Cost", "weight": 4, "scores": { "jotai": { "score": 4, "note": "…" }, "stay-zustand": { "score": 5 } } } ] }] } ] } }
+```
+
+- Each section is added to the page without redrawing the rest. It isn't a revision.
+- The comparison and the diagram bring their data here: `data` with the criteria and every option's scores, and `perOption` with today's
+  graph and what each option changes in it.
+- The developer can ask, choose or stop meanwhile. A question comes back to the agent together with what is left to send.
+- Until every section is there, waiting returns a reminder instead. `"more": []` says that nothing else is coming.
+- Sending everything in `request_decision`, without `more`, still works.
+
 ### Validation
 
 The request is rejected before any browser opens if a cross-reference is broken: duplicate ids, a score that
@@ -147,6 +172,7 @@ The agent calls it only after a result with status `question`.
 | `blockItems` | ≤ 20 | One entry the developer asked to add to a `metrics` or `risks` block: `{ requestId, item }`; `{ requestId, perOption }` if the block has tabs (a metric needs every option, a risk only those that carry it); or `{ requestId, reason (≤ 200) }` if it can't be added. The page adds it to the block, so the block isn't sent again. A criterion for the comparison (`requestId` starting with `c`) goes in `item`: `{ name, description?, weight, scores: { "<optionId>": { score, note? } } }`, with every option scored |
 | `editBlocks` | ≤ 8 | A block to change in place, because a question asked for it: `{ threadId, block, kind, data }`, sent with the answer to that `threadId`. `block` is the address from the question result (`decision/1.0`, `dive:<optionId>/0.1`, `comparison` or `diagram`); `kind` can't change. `data` is the whole block as it should be; with tabs, `perOption` has only the tabs that change. Optional: `title`, `sectionTitle` |
 | `editElements` | ≤ 12 | One element of a mockup that the developer pointed at, changed alone: `{ threadId, ref, css?, html? }`, sent with the answer to that `threadId`. `ref` is the number of the reference; `css` (≤ 4,000) is what goes inside its rule, with `&` for the element itself; `html` (≤ 12,000) is the whole element as it should be (`""` takes it out). Not in `today` |
+| `nextSections` | ≤ 6 sections | The sections named in `more`: `{ sections?, more? }`. `more` is only needed if what is left isn't what the agent said. See [The page in parts](#the-page-in-parts) |
 | `viewSections` | ≤ 4 | Sections of an entire view, the next ones or a new version of one: `{ block, perOption \| data, more?, leftOut?, threadId? }`. `more` names the sections still to come after these; `leftOut`, the ones that can't be drawn |
 | `focusViews` | ≤ 4 | One component of the mockups on its own page: `{ focusId \| threadId + ref, title?, perOption: { <tab>: { find? \| missing?, note? (≤ 160) } } }`. `find` is its opening tag in that option, when the server couldn't match it |
 | `suggestedQuestions` | ≤ 4 | `{ requestId, questions (1–2, ≤ 160 chars each) }`: questions the developer might ask about what they pointed at with the context picker. Sent first, without research |
@@ -232,7 +258,7 @@ Blocks are named after the **shape** of their data, not a topic, so they cover a
 | `risks` | Likelihood × impact matrix and mitigations | Risks, including the health of anything pulled in |
 | `files` | Today's files from disk next to the agent's changes | The main files that change (≤ 4) |
 | `code` | An illustrative snippet, optionally before/after | API usage, config, queries |
-| `preview` | One UI component, or an entire view, as it is and as each option leaves it, in `perOption`. `today`: `{ width (40–1200, or "full" if it spans the window), css (≤ 24,000), states: [{ name, html (≤ 12,000) }] (1–4), note? }`, with the component's real markup and styles. Each option: only what it changes, `{ change?: css, states?, note? }` (`{}` looks like today), or a whole mockup. Images and fonts by their path in the project (`public/hero.jpg`; also `/hero.jpg`, as the site serves it), up to 6 MB each and 40 per mockup; nothing from the web. An entire view goes in `sections: [{ name, html, css? }]` (1–14) instead of `states`, with `more` (names of the ones to come, sent with `viewSections`) and `leftOut`; an option sends the sections it changes and, to drop, add or move some, `order`. States aren't screen sizes: the page has a switch. No scripts, event handlers or `className`; the dark theme goes under `.dark` | Only when the choice is how a component or a view looks |
+| `preview` | One UI component, or an entire view, as it is and as each option leaves it, in `perOption`. `today`: `{ width (40–1200, or "full" if it spans the window), css (≤ 400,000), states: [{ name, html (≤ 60,000) }] (1–4), note? }`, with the component's real markup and styles, [copied from its files](#code-copied-from-the-project). Each option: only what it changes, `{ change?: css, states?, note? }` (`{}` looks like today), or a whole mockup. Images and fonts by their path in the project (`public/hero.jpg`; also `/hero.jpg`, as the site serves it), up to 6 MB each and 40 per mockup; nothing from the web. An entire view goes in `sections: [{ name, html, css? }]` (1–14) instead of `states`, with `more` (names of the ones to come, sent with `viewSections`) and `leftOut`; an option sends the sections it changes and, to drop, add or move some, `order`. States aren't screen sizes: the page has a switch. No scripts, event handlers or `className`; the dark theme goes under `.dark` | Only when the choice is how a component or a view looks |
 | `wireframes` | 1–3 example screens, before/after | Only when users would see something different |
 | `steps` | Ordered flows, one tab each | User journeys, runbooks, release procedures |
 | `areas` | Which parts of the codebase change, and how much | Code impact |
@@ -249,16 +275,40 @@ of the **current** file become `content` (≤ 60 lines; `""` deletes them). `end
 without replacing. Hunks must be in file order and must not overlap. **New** files take `content`: only the
 main part, ≤ 80 lines. **Never send the current version:** reasonBoard reads it from disk.
 
+### Code copied from the project
+
+In a `preview`, `html`, `css` and `change` can be text or a **piece**: which file and lines to copy. reasonBoard reads them, so the agent
+doesn't write out code that already exists, and the mockup is exact. A list of pieces and text works too.
+
+```json
+{ "width": 320,
+  "css": [{ "file": "src/styles/tokens.css" }, { "file": "src/Card.module.css" }],
+  "states": [{ "name": "Default", "html": { "file": "src/Card.tsx", "lines": [12, 40],
+    "put": { "{product.name}": "Trail runner 2", "{tags.map(": "<li>New</li>", "<Button": "<button class=\"btn\">Add</button>" } } }] }
+```
+
+- **Nothing of the project runs.** The markup of JSX, Svelte, Vue, Astro and HTML files is adapted to plain HTML: `className`, CSS modules, `style={{…}}`,
+  imported images and links are translated; handlers, scripts and comments are dropped.
+- **`put`** says what the rest is in the page: expressions, loops and components. A key can be just the start of one, and stands for all of it.
+  `""` leaves it out, and `true` keeps only what is inside (a condition that holds, a wrapper). If any is missing, the error lists them all.
+- **`lines`** are whole elements, first and last included. Without them, the whole file is used: a stylesheet, or the `<style>` of a component file.
+- **Stylesheets** bring the ones they import. What comes from the web is left out. Tailwind and Sass aren't CSS until they are built: the error names
+  the built stylesheets it finds.
+- Files are read like those of a [deep dive](#deep-dives): only inside the project, and never those that hold secrets.
+
 ## Token budget
 
 Every token in the tool schemas is in the agent's context on every turn while reasonBoard is connected, so:
 
 - **Schema descriptions are one line.** Detailed guidance travels in the `question` results, only when it's
   needed.
-- **The block catalog is a separate tool,** `get_block_catalog`, called only when the agent composes pages.
-  If it wasn't called recently, the catalog comes with the first deep-dive request of a decision instead.
+- **The block catalog is a separate tool,** `get_block_catalog`. If it wasn't called recently, the catalog comes with the first
+  request for the rest of the page, or for a deep dive.
   Later requests point back to it, reminders repeat none of it, and a validation error carries the format
   of the kind that failed.
+- **Formats are told once:** `continue_decision` points to the option and section formats in `request_decision` instead of repeating them. What the agent
+  sends is still checked in full.
+- **A mockup's code is copied by reasonBoard,** [from the project's files](#code-copied-from-the-project).
 - **Option diagrams are changes** to today's, and **revisions are patches**, so the agent writes less.
 - **The tool descriptions ask for narrow research**: grep and read only the code the decision touches.
 
@@ -269,7 +319,7 @@ to estimate how long the work takes: no hours, days, weeks, sprints or dates, in
 `effort` is a relative size (low / medium / high), and the `timeline` block is an order of phases with no
 durations. Measured durations, like build time or latency in `metrics`, are fine.
 
-The tools' schemas and descriptions together are about 25,000 characters, some 6,000 tokens. The server instructions add about
+The tools' schemas and descriptions together are about 22,000 characters, some 5,500 tokens. The server instructions add about
 1,700 characters, some 400 tokens.
 
 ## Results

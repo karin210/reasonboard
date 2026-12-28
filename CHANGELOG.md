@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The page opens sooner:** it shows the options and the recommendation as soon as the agent has them. The comparison, the diagram and the rest come in one by one,
+  with a note of what is on its way, and you can already ask or decide.
+- **Mockups copied from your files:** the agent names the file and the lines of a component, and reasonBoard copies its markup and styles. It takes the agent less
+  time and fewer tokens, and the mockup is closer to the real one.
+- **Fewer tokens per conversation:** the option format is told to the agent once instead of three times.
 - **Weigh another option:** type one next to the **Options** heading and press **Add**. The agent assesses it like the others, and its card,
   scores and diagram join the page. If it can't be an option here, the page says why.
 - **Add and remove metrics and risks:** type what else you want considered under any **Metrics** or **Risks** block, on the decision page or a deep
