@@ -390,6 +390,8 @@ export function previewDocument(p: Pick<Mockup, 'width' | 'css' | 'states'>, sta
   return (
     `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><title>Mockup</title><style>` +
     'html{color-scheme:light;overflow:hidden}html.dark{color-scheme:dark}*,*::before,*::after{box-sizing:border-box}' +
+    // a hand where a drag moves the view (ui/preview.js); links and buttons keep the pointer of their own
+    'html.rb-can-pan{cursor:grab}html.rb-is-panning,html.rb-is-panning *{cursor:grabbing!important}' +
     'html{--rb-vh:9px}@media(max-width:600px){html{--rb-vh:8.12px}}' +
     // an entrance animation has ended already: the mockup shows the component at rest, also when it is saved as an image
     '*,*::before,*::after{animation-delay:-60s!important}' +

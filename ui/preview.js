@@ -310,7 +310,7 @@ function mockup(x, at, view, link) {
     const fills = view.full && el.closest('.is-row'); // it takes the height there is
     stage.style.height = fills ? '' : `${stageHeight}px`;
     if (!view.full) view.heights[id] = stageHeight;
-    stage.classList.toggle('can-pan', w > box + 1 || ht > stage.clientHeight + 1);
+    mark('can-pan', w > box + 1 || ht > stage.clientHeight + 1);
     // for the image of the section (ui/export.js): all of it, at its default size
     const f = m.fitScale;
     stage.dataset.whole = JSON.stringify({ scale: f, left: -area.x * f, top: -area.y * f, width: area.w * f, height: area.h * f });
@@ -387,6 +387,11 @@ function mockup(x, at, view, link) {
     link.zoomBy(wheelFactor(e), m, point(e));
   }
   let drag = null;
+  // The pointer's shape over a mockup comes from the mockup's own document (src/preview.ts), so it is told too.
+  function mark(name, on) {
+    stage.classList.toggle(name, on);
+    frame?.contentDocument?.documentElement.classList.toggle(`rb-${name}`, on);
+  }
   function onDown(e) {
     if (e.button !== 0 || e.pointerType === 'touch' || !stage.classList.contains('can-pan') || e.target.closest?.('input, textarea, select')) return;
     if (e.target === stage) return; // its scrollbars
@@ -401,7 +406,7 @@ function mockup(x, at, view, link) {
       if (Math.hypot(dx, dy) < 4) return; // still a click
       drag.on = true;
       drag.target.setPointerCapture?.(e.pointerId);
-      stage.classList.add('is-panning');
+      mark('is-panning', true);
     }
     stage.scrollLeft = drag.left - dx;
     stage.scrollTop = drag.top - dy;
@@ -409,7 +414,7 @@ function mockup(x, at, view, link) {
   function onUp(e) {
     if (drag?.id !== e.pointerId) return;
     drag = null;
-    stage.classList.remove('is-panning');
+    mark('is-panning', false);
   }
   // no text selection or image dragging where a drag pans
   const onMouseDown = (e) => stage.classList.contains('can-pan') && e.button === 0 && e.target !== stage && !e.target.closest?.('input, textarea, select, button, a') && e.preventDefault();

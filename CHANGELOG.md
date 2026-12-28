@@ -15,7 +15,7 @@
   hover, states, phone width and dark theme included. Your project isn't touched.
 - **See an entire view before building it:** ask for designs of a whole page or screen and compare them as mockups. The first section shows at once and the rest
   come in one by one, with a note of what is still on its way or couldn't be drawn.
-- **Look at the mockups your way:** put them **Side by side** or **Stacked**, zoom in and out, drag to move around, or open them in **Full screen**. All of them move
+- **Look at the mockups your way:** put them **Side by side** or **Stacked**, zoom in and out, drag to move around (the pointer turns into a hand), or open them in **Full screen**. All of them move
   together, section by section, so you always compare the same part.
 - **Point at any element of a mockup:** the context picker now goes inside them. Zoom in, pick a button, ask for another color, and only that button changes, only in that option.
 - **Focus on one component:** press **Focus on this component** after picking it, or ask for it in the discussion, and a new tab compares only that component across the options.

@@ -714,7 +714,8 @@ body.closed .btn-dive { opacity: 0.8; }
 .pv-frame { position: absolute; top: 0; left: 0; display: block; max-width: none; border: 0; transform-origin: 0 0; background: #fff; }
 .pv-frame.is-loading { visibility: hidden; }
 .pv-stage.is-phone .pv-canvas { box-shadow: 0 0 0 1px var(--line-strong); }
-.pv-stage.is-panning { cursor: grabbing; }
+.pv-stage.can-pan .pv-canvas { cursor: grab; }
+.pv-stage.is-panning .pv-canvas { cursor: grabbing; }
 .pv-missing { display: flex; align-items: center; gap: 8px; padding: 24px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
 .pv-note { margin: 0; }
 .pv-probe { position: absolute; visibility: hidden; width: 50px; height: 50px; overflow: scroll; scrollbar-width: thin; }
