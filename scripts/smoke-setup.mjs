@@ -4,11 +4,13 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { PassThrough } from 'node:stream';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'jsonc-parser';
 import { AGENTS, allow, remove } from '../dist/allow.js';
 import { planUninstall, uninstall, uninstallCommand } from '../dist/uninstall.js';
+import { chooser, hasCheckboxes, parseNumbers } from '../dist/choose.js';
 import { launchCommand, planSetup, setup, setupCommand } from '../dist/setup.js';
 
 let failed = 0;
@@ -110,6 +112,7 @@ const AG = '.gemini/antigravity-cli/settings.json';
 }
 
 // ---------- setup ----------
+const pickAll = async (_, choices) => choices.map((_, i) => i);
 const launch = { command: 'node', args: ['/x y/index.js'] };
 const quiet = async (f) => {
   const log = console.log;
@@ -127,7 +130,7 @@ const quiet = async (f) => {
   check('setup finds the agents installed here', planSetup(o).map((p) => p.id).join() === 'antigravity,codex,cursor,zed,opencode', planSetup(o).map((p) => p.id).join());
   check('...and the plan writes nothing', !h.has('.gemini/config') && h.text('.codex/config.toml') === '' && !h.has('.cursor/mcp.json'));
 
-  const no = await quiet(() => setupCommand([], { ...o, ask: async () => false }));
+  const no = await quiet(() => setupCommand([], { ...o, choose: async () => [], ask: async () => false }));
   check('answering no changes nothing', no.code === 0 && no.out.includes('Nothing was changed') && !h.has('.gemini/config') && !h.has('.cursor/mcp.json'));
 
   const one = setup({ ...o, only: ['cursor'], allowTools: true });
@@ -135,7 +138,7 @@ const quiet = async (f) => {
   check('cursor: registered, its allowlist file not started unasked', h.json('.cursor/mcp.json').mcpServers.reasonboard.command === 'node' && !h.has('.cursor/permissions.json') && one[0].allow === 'manual');
 
   const asked = [];
-  const yes = await quiet(() => setupCommand([], { ...o, ask: async (q) => (asked.push(q), true) }));
+  const yes = await quiet(() => setupCommand([], { ...o, choose: async (q, choices) => (asked.push(q), pickAll(q, choices)), ask: async (q) => (asked.push(q), true) }));
   check('two questions, plus one for the cursor list', yes.code === 0 && asked.length === 3 && asked[2].includes('Cursor'), yes.out);
   check('antigravity: registered (eager) and allowed', h.json('.gemini/config/mcp_config.json').mcpServers.reasonboard.tools.request_decision.eager === true && h.json(AG).permissions.allow[0] === 'mcp(reasonboard/*)');
   check('codex: a new table with the rule', h.text('.codex/config.toml') === '[mcp_servers.reasonboard]\ndefault_tools_approval_mode = "approve"\ntool_timeout_sec = 900\nenv = { REASONBOARD_WAIT_SLICE_MS = "600000" }\ncommand = "node"\nargs = ["/x y/index.js"]\n', h.text('.codex/config.toml'));
@@ -187,7 +190,7 @@ const quiet = async (f) => {
   const before = `m = 1\n\n${head}\ncommand = "x"\n`;
   const h = home({ '.codex/config.toml': before });
   const o = { home: h.dir, env: {}, platform: 'linux', launch };
-  const no = await quiet(() => setupCommand(['--no-allow'], { ...o, ask: async () => false }));
+  const no = await quiet(() => setupCommand(['--no-allow'], { ...o, choose: async () => [], ask: async () => false }));
   check('a registration from before: a no leaves its limit', no.out.includes('raise its time limit') && h.text('.codex/config.toml') === before, no.out);
   const asked = [];
   const yes = await quiet(() => setupCommand(['--no-allow'], { ...o, ask: async (q) => (asked.push(q), true) }));
@@ -204,7 +207,7 @@ check('through npx: the package is registered, not the cache path', launchComman
   const run = async (args, answers = []) => {
     const h = home(files);
     const asked = [];
-    const r = await quiet(() => setupCommand(args, { ...opts(h), ask: async (q) => (asked.push(q), answers[asked.length - 1] ?? false) }));
+    const r = await quiet(() => setupCommand(args, { ...opts(h), choose: async (q, choices) => (asked.push(q), answers[asked.length - 1] ? pickAll(q, choices) : []), ask: async (q) => (asked.push(q), answers[asked.length - 1] ?? false) }));
     return { h, asked, ...r, registered: h.text('.codex/config.toml').includes('[mcp_servers.reasonboard]'), allowed: h.text('.codex/config.toml').includes('approve') || h.text(AG).includes('reasonboard') };
   };
   const only = await run([], [true, false]);
@@ -224,8 +227,59 @@ check('through npx: the package is registered, not the cache path', launchComman
   check('--allow with --no-allow -> exit 1, nothing changed', clash.code === 1 && !clash.registered);
   const dry = await run(['--dry-run']);
   check('--dry-run shows both parts and writes nothing', dry.out.includes('register reasonBoard') && dry.out.includes('permissions.allow') && !dry.registered && !dry.allowed);
-  const later = await quiet(() => setupCommand([], { ...opts(only.h), ask: async () => true }));
+  const later = await quiet(() => setupCommand([], { ...opts(only.h), choose: pickAll, ask: async () => true }));
   check('run again: only the tools are left to offer', later.code === 0 && only.h.text(AG).includes('mcp(reasonboard/*)'), later.out);
+}
+
+// ---------- picking the agents ----------
+{
+  const files = { [AG]: '{}', '.codex/config.toml': '', '.cursor/x': '', '.config/zed/settings.json': '{ "context_servers": { "reasonboard": {} } }' };
+  const run = async (args, choose, ask = async () => true) => {
+    const h = home(files);
+    const seen = [];
+    const r = await quiet(() => setupCommand(args, { home: h.dir, env: {}, platform: 'linux', launch, run: () => ({ ok: true, out: '' }), choose: (q, c) => (seen.push(...c), choose(q, c)), ask }));
+    return { h, seen, ...r };
+  };
+  const some = await run([], async (_, c) => [c.findIndex((x) => x.name === 'Codex')]);
+  check('the list has the agents with something to do; the others are named above it', some.seen.map((c) => c.name).join() === 'Antigravity CLI,Codex,Cursor' && some.out.includes('Already registered: Zed'), some.out);
+  check('only the picked agent is registered', some.h.text('.codex/config.toml').includes('reasonboard') && !some.h.has('.gemini/config/mcp_config.json') && !some.h.has('.cursor/mcp.json'));
+  check('...and a skipped one gets no rule either, nor is it shown or asked about', some.h.text(AG) === '{}' && !some.h.has('.cursor/permissions.json') && !some.out.includes('mcp(reasonboard/*)') && some.h.text('.config/zed/settings.json').includes('mcp:reasonboard'), some.out);
+  const none = await run([], async () => []);
+  check('none picked: nothing changes', none.code === 0 && none.out.includes('Nothing was changed') && none.h.text('.codex/config.toml') === '' && !none.h.text('.config/zed/settings.json').includes('mcp:'), none.out);
+  const named = await run(['codex', 'cursor', '--no-allow'], async () => []);
+  check('agents named in the command: no list', !named.seen.length && named.h.text('.codex/config.toml').includes('reasonboard') && named.h.has('.cursor/mcp.json'));
+
+  // the terminal itself
+  const choices = ['One', 'Two', 'Three'].map((name) => ({ name, does: 'register' }));
+  const screen = (o = {}) => {
+    const input = Object.assign(new PassThrough(), { isTTY: true, raw: [], setRawMode(on) { this.raw.push(on); } });
+    const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80, rows: 30, ...o });
+    let text = '';
+    output.on('data', (b) => (text += b));
+    return { input, output, env: {}, text: () => text };
+  };
+  const type = async (keys, s = screen()) => {
+    const picked = chooser(s)('Where?', choices);
+    for (const k of keys) await new Promise((r) => (setImmediate(r), s.input.write(k)));
+    return { picked: (await picked).join(), s, last: s.text().split('\x1b[J').at(-1) };
+  };
+  const [UP, DOWN] = ['\x1b[A', '\x1b[B'];
+  const enter = await type(['\r']);
+  check('checkboxes: all are checked, and Enter takes them', enter.picked === '0,1,2' && enter.s.text().includes('> [x] One') && enter.s.text().includes('all 3'), enter.s.text());
+  const two = await type([DOWN, ' ', '\r']);
+  check('...Space unchecks, and it says what that means', two.picked === '0,2' && /\[ \] Two +leave as it is/.test(two.last), two.last);
+  check('...the terminal is left as it was', two.s.input.raw.join() === 'true,false' && two.s.text().endsWith('\x1b[?25h') && two.s.input.listenerCount('keypress') === 0);
+  check('...up from the first goes to the last, A unchecks all and checks all', (await type([UP, ' ', '\r'])).picked === '0,1' && (await type(['a', DOWN, ' ', '\r'])).picked === '1' && (await type([' ', 'a', '\r'])).picked === '0,1,2');
+  const ends = [await type(['\x1b']), await type(['\x03']), await type(['a', '\r'])];
+  check('...Esc, Ctrl+C or none checked: nothing', ends.every((e) => e.picked === ''));
+  const thin = await type([DOWN, '\r'], screen({ columns: 30 }));
+  check('...no line is wider than the terminal', thin.s.text().replace(/\x1b\[[?\d]*\w/g, '').split(/[\r\n]+/).every((l) => l.length < 30), thin.s.text());
+
+  const plain = screen();
+  check('no checkboxes in a simple terminal, or where the list does not fit', hasCheckboxes(plain, 8) && !hasCheckboxes({ ...plain, env: { TERM: 'dumb' } }, 8) && !hasCheckboxes(screen({ rows: 10 }), 8) && !hasCheckboxes(screen({ isTTY: false }), 8) && !hasCheckboxes({ ...plain, input: new PassThrough() }, 8));
+  const list = await type(['4\n', '3, 1\n'], { ...screen(), env: { TERM: 'dumb' } });
+  check('there, a numbered list: the ones typed, asked again if one is wrong', list.picked === '0,2' && list.s.text().includes('1. One') && list.s.text().includes('"4" is not in the list'), list.s.text());
+  check('...Enter alone picks none, "all" picks all', (await type(['\n'], { ...screen(), env: { TERM: 'dumb' } })).picked === '' && parseNumbers(' ALL ', 3).join() === '0,1,2' && parseNumbers('2 2,1', 3).join() === '0,1' && parseNumbers('1 x', 3) === 'x' && parseNumbers('0', 3) === '0');
 }
 
 // ---------- uninstall ----------
@@ -271,7 +325,7 @@ check('through npx: the package is registered, not the cache path', launchComman
   const plan = planUninstall(o);
   check('the plan finds every registration and separate rule', plan.filter((p) => p.server).length === 6 && plan.filter((p) => p.rule).map((p) => p.id).join() === 'antigravity,cursor,zed', JSON.stringify(plan));
   const dry = await quiet(() => uninstallCommand(['--dry-run'], o));
-  const no = await quiet(() => uninstallCommand([], { ...o, ask: async () => false }));
+  const no = await quiet(() => uninstallCommand([], { ...o, choose: async () => [], ask: async () => false }));
   check('uninstall --dry-run, or answering no, changes nothing', dry.code === 0 && no.out.includes('Nothing was changed') && all().join() === installed.join());
   await quiet(() => uninstallCommand(['cursor', '--yes'], o));
   check('uninstall cursor: only cursor', !h.text('.cursor/mcp.json').includes('reasonboard') && h.text('.codex/config.toml').includes('reasonboard'));

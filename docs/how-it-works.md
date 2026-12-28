@@ -121,7 +121,8 @@ While a decision is open, the agent is in one of three states:
 | `src/blocks.ts` | The block catalog, for the overview and the deep dives: each kind's schema and the spec the agent is sent, the page structure, validation |
 | `src/common.ts` | Shared schema pieces: ids, change marks, graph checks, project paths |
 | `src/allow.ts` | The coding agents reasonBoard can set up: how reasonBoard is registered in each, and the "don't ask for reasonBoard's tools" rule. `reasonboard allow` adds the rule. Also how to raise the time limit of its calls, and how to take it all out. Only runs from the command line |
-| `src/setup.ts` | `reasonboard setup`: registers reasonBoard in every agent found, raises the time limit of its calls where there is one and, if you accept a second question, adds the rule |
+| `src/choose.ts` | The list to pick the agents from: checkboxes, or numbers where the terminal can't show them |
+| `src/setup.ts` | `reasonboard setup`: registers reasonBoard in the agents you pick, raises the time limit of its calls where there is one and, if you accept a second question, adds the rule |
 | `src/uninstall.ts` | `reasonboard uninstall`: removes the registration and the rules from every agent, after asking |
 | `src/store.ts` | In-memory decisions, threads, outcomes, limits, waiting logic, revisions |
 | `src/items.ts` | Metrics, risks and criteria the developer adds or removes: finding their block again when a page is resent, and checking the agent's entries |

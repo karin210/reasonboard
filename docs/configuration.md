@@ -15,7 +15,8 @@ There is nothing to clone or build, and your projects can be in any language: No
 
 It finds the coding agents on this machine, shows what it would change, and asks two separate questions:
 
-1. **Register reasonBoard** for all your projects? (An existing registration is kept as it is.)
+1. **Where do you want to set up reasonBoard?** All the agents are checked: uncheck the ones to leave as they are. It's registered for all your
+   projects, and an existing registration is kept as it is.
 2. **Allow reasonBoard's tools?** This one is optional. It shows the exact rule and the file it goes in for each agent. If you say no,
    reasonBoard works the same, but the agent may ask you before each call: see [why that matters](#allow-reasonboards-tools-once).
 
@@ -24,14 +25,17 @@ other settings in their files are kept, a file that doesn't parse is left alone,
 nothing. Then start a new session in each agent.
 
 ```
-reasonBoard can be registered in these agents:
+Already registered: Claude Code
 
-  Claude Code  already registered
-  Codex        register reasonBoard and raise its time limit for reasonBoard's calls
+With a higher time limit, the agent checks back every 10 minutes while you decide, instead of every 2.5. Each time uses tokens.
 
-With the higher limit, the agent checks back every 10 minutes while you decide, instead of every 2.5. Each time uses tokens.
+Where do you want to set up reasonBoard?
 
-Register reasonBoard in these agents? [y/N] y
+  [x] Codex   register, and raise its time limit
+> [ ] Cursor  leave as it is
+
+Up/Down: move   Space: check or uncheck   A: all or none
+Enter: continue with 1 of 2   Esc: cancel
 
 Optional: let them use reasonBoard's 5 tools without asking each time. It covers only reasonBoard's tools:
 everything else your agents do is asked as before. This is what would be added:
@@ -46,11 +50,15 @@ Allow reasonBoard's tools? [y/N]
 
 | Option | Effect |
 |---|---|
-| `setup codex zed` | Only the agents you name: `antigravity`, `claude`, `codex`, `cursor`, `gemini`, `cline`, `zed`, `opencode` |
+| `setup codex zed` | Only the agents you name, without the list: `antigravity`, `claude`, `codex`, `cursor`, `gemini`, `cline`, `zed`, `opencode` |
 | `--dry-run` | Show the changes and stop |
 | `--yes` | Don't ask (for scripts). Only registers, unless you add `--allow` |
 | `--allow` | Allow reasonBoard's tools too, without the second question |
 | `--no-allow` | Don't allow them, and skip the second question |
+
+An agent you uncheck isn't touched: no registration, no rule. It doesn't remove reasonBoard from one that has it: for that, see [Uninstall](#uninstall).
+Where the terminal can't show checkboxes, the list is numbered and works the other way round: type the numbers of the agents you want, like `1 3`, or `all`.
+With a single agent to set up, it's a yes or no question.
 
 Cursor gets a question of its own: the rule goes in a file whose list replaces the one in Cursor's settings.
 

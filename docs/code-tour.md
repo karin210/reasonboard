@@ -27,7 +27,7 @@ src/index.ts  ── tools ──►  src/handoff.ts ──► src/http.ts ─�
                                                                ui/matrix.js (the comparison, weights and totals)
                                                                ui/preview.js (mockups of a component or a view)
                                                                ui/focus.js  (one component on its own)
-   command line: src/setup.ts, src/allow.ts (register reasonBoard in the coding agents)
+   command line: src/setup.ts, src/choose.ts, src/allow.ts (register reasonBoard in the coding agents)
    validation: src/schema.ts, src/blocks.ts, src/common.ts, src/preview.ts, src/markup.ts
    the developer's changes: src/items.ts (added metrics, risks, criteria) · src/edits.ts (blocks edited in place)
    after the decision: src/record.ts
@@ -52,7 +52,7 @@ src/index.ts  ── tools ──►  src/handoff.ts ──► src/http.ts ─�
 | [`package.json`](../package.json) | Three dependencies only: the MCP server SDK, zod, and `jsonc-parser` (edits settings files without losing their comments). `build` runs `tsc`; `bin` points at `dist/index.js` |
 | [`tsconfig.json`](../tsconfig.json) | Compiles `src/` to `dist/` as ES modules |
 | [`src/index.ts:602`](../src/index.ts#L602) | The same file is the command line: `setup`, `allow` and `uninstall` run and exit; with no argument, it's the server |
-| [`src/setup.ts:114`](../src/setup.ts#L114) | `setupCommand`: shows the plan (`planSetup`, L37), asks to register and, separately, to allow the tools, then `setup` (L64) does what was accepted. `launchCommand` (L9) picks how agents start reasonBoard: this copy's path, or `npx` when run from it |
+| [`src/setup.ts:115`](../src/setup.ts#L115) | `setupCommand`: shows the plan (`planSetup`, L38), asks where to register ([`src/choose.ts:24`](../src/choose.ts#L24)) and, separately, to allow the tools, then `setup` (L65) does what was accepted. `launchCommand` (L10) picks how agents start reasonBoard: this copy's path, or `npx` when run from it |
 | [`src/allow.ts:278`](../src/allow.ts#L278) | `AGENTS`: for each of the eight agents, how to find it, register reasonBoard in it, write the rule, raise the time limit of its calls (`longerWait`), and take it all out. `allow` (L458) applies the rule |
 | [`src/uninstall.ts:81`](../src/uninstall.ts#L81) | `uninstallCommand`: the reverse of `setup`. `planUninstall` (L22) looks for what is there, installed agent or not |
 | [Configuration](configuration.md) | The same by hand, e.g. `claude mcp add … npx -y reasonboard` |

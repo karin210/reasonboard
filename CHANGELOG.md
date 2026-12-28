@@ -10,6 +10,7 @@
 - **Fewer tokens while you decide:** the agent is woken every 10 minutes in Claude Code and OpenCode, instead of every 45 seconds. In Codex and
   Antigravity, every 2.5 minutes, or every 10 if you run `reasonboard setup` again, which raises their time limit for reasonBoard's calls only.
   To write to the agent in its chat meanwhile, press Esc first.
+- **Pick the agents in `setup`:** `reasonboard setup` lists the agents it found, all checked. Uncheck the ones to leave as they are.
 - **Weigh another option:** type one next to the **Options** heading and press **Add**. The agent assesses it like the others, and its card,
   scores and diagram join the page. If it can't be an option here, the page says why.
 - **Add and remove metrics and risks:** type what else you want considered under any **Metrics** or **Risks** block, on the decision page or a deep
