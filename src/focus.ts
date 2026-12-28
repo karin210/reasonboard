@@ -2,6 +2,7 @@ import { addressOf, mockupsAt, sameBlock } from './edits.js';
 import type { Placed, Spot } from './items.js';
 import { counterpart, drawnAt, nameOf, sourceOf, tagsOf, unmarked, type Locator } from './markup.js';
 import type { Mockup } from './preview.js';
+import { isRemoved } from './options.js';
 import type { ContinueDecision } from './schema.js';
 import type { PendingDecision } from './store.js';
 
@@ -32,6 +33,9 @@ export interface FocusAsk {
 }
 
 export const MAX_FOCUSES = 12;
+
+/** An option is back on the page: does the agent have to find the component in it? */
+export const isIncomplete = (d: PendingDecision, f: Focus) => unmatchedIn(d, f).length > 0;
 
 const isThere = (f: Focus, m: Record<string, Mockup>, tab: string) => {
   const own = f.tabs[tab];
@@ -84,6 +88,7 @@ export function completeFocus(d: PendingDecision, f: Focus, entry: ContinueDecis
   if (!m) return { error: `${where}: the preview it was about is no longer on the page` };
   const tabs = { ...f.tabs };
   for (const [tab, { find, missing, note }] of Object.entries(entry.perOption ?? {})) {
+    if (!m[tab] && isRemoved(d, tab)) continue; // taken off the page meanwhile
     if (!m[tab]) return { error: `${where}: "${tab}" is not a tab of that preview (${Object.keys(m).join(', ')})` };
     if (find && missing) return { error: `${where}.${tab}: give find or missing, not both` };
     let loc = tabs[tab]?.loc;

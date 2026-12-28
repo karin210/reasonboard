@@ -81,15 +81,30 @@ overview's tabs switch to it.
 
 ### Weigh another option
 
-Type an option in the box next to the **Options** heading and press **Add** (or Enter). The agent researches it and
+Type an option in the last card and press **Add** (or Enter). The agent researches it and
 judges it like the others. Meanwhile, a dashed card with what you typed holds its place, and says whether the agent
 is weighing it, is busy with something else, or is paused. The button reads **Loading...** and the agent's status in
 the header is highlighted until it answers; type another option and the button goes back to **Add**. Then its card arrives with a **New** tag, and the
-option joins the comparison, the diagram and the list in the decision bar.
+option joins the comparison, the diagram, the blocks with a tab per option, the mockups and the list in the decision bar.
 
-- If it can't be an option here, or it's the same as one on the page, nothing is added and a highlighted note under the heading says it can't be compared on this subject, and why.
-- A decision holds up to 6 options, counting the ones being weighed. At the limit, the box is disabled.
+- If it can't be an option here, or it's the same as one on the page, nothing is added and a highlighted note in that card says it can't be compared on this subject, and why.
+- A decision holds up to 6 options, counting the ones being weighed, or up to 12 if you asked the agent for that many. At the limit, the box is disabled.
+- An option you removed doesn't count. Type its name and it comes back at once, as it was.
 - It doesn't use up one of your questions. You can still ask for an option in the [discussion](discussion.md#asking-for-new-ui).
+
+### Remove an option
+
+Press **×** on its card. Everything about it leaves the page with it: its column in the comparison, its tabs, mockups and diagram, its deep dive, its place in the
+decision bar, and its bars, columns or rows in the charts and tables that show every option.
+
+- **Put it back** from **Removed**, under the cards, or from its own tab if you had it open. Nothing is lost, and the agent isn't needed.
+- **If it was your choice**, the decision bar goes back to **Select an option**.
+- **If it was the recommended one**, the agent recommends another of those left. That is the only case where it is called for this; otherwise it finds out with the next
+  thing you ask it, and stops working on that option.
+- **One option has to stay**, so the last card has no **×**. In a design, you can still compare it with **Today**.
+- The [decision record](#decision-record) lists the options you removed as ruled out.
+
+A text that only mentions the option, such as another one's cons, stays as it is. Ask in the discussion if you want it changed.
 
 ## Overview
 
@@ -155,6 +170,8 @@ leaves it. Nothing in your project changes.
   Each option holds only what it changes, so that is the only difference you see.
 - **An option that looks like today** isn't drawn twice: its name goes next to **Today**.
 
+- **How many designs:** for an entire view, or a section that spans the window, the agent proposes 2 at most, next to today's. Say a number ("give me four directions") to get
+  that many, up to 12. You can also [add one](#weigh-another-option) or [remove one](#remove-an-option) on the page, like in any decision.
 - **They are live HTML and CSS:** hover and focus them. **State** switches between the component's own (default, disabled, error…).
 - **Screen width** shows them as on a desktop (a 1440 × 900 window) or a phone (375 × 812), following your styles for each. What spans the window, such as a hero, is shown whole, scaled down to fit.
 - **Theme** appears when the mockups have a dark version.

@@ -23,7 +23,7 @@ const WIDTH_KEY = 'reasonboard:panel-width'; // the same for every decision
  * @param {{ id: string, page: object }} [o.focus] - on the page of one component: which, and the page its block is on
  */
 export function createPanel({ bar, refresh, onClosed, examples, focus = null }) {
-  const data = { threads: [], revisions: [], edits: [], focuses: [], req: null, questionsAsked: 0, maxQuestions: 12, maxTopics: 8, agentAway: false, agentSilent: false, agentWaiting: false, questionSuggestions: [] };
+  const data = { threads: [], revisions: [], edits: [], focuses: [], removedOptions: [], req: null, questionsAsked: 0, maxQuestions: 12, maxTopics: 8, agentAway: false, agentSilent: false, agentWaiting: false, questionSuggestions: [] };
   const ui = { open: false, active: null, sending: false, closed: false, seen: {}, drafts: {}, suggest: null, ...load() };
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel(`reasonboard-${decisionId}`) : null;
   // The context picker's references in the message being written (see "references" below). Declared
@@ -566,7 +566,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
   const agentCount = (t) => t.messages.filter((m) => m.from === 'agent').length;
   const unread = (t) => agentCount(t) - (ui.seen[t.id] ?? 0);
   const threadById = (id) => data.threads.find((t) => t.id === id);
-  const optionName = (id) => data.req?.options.find((o) => o.id === id)?.name ?? id;
+  const optionName = (id) => [...(data.req?.options ?? []), ...data.removedOptions].find((o) => o.id === id)?.name ?? id;
 
   // ---------- rendering ----------
   function render({ scrollToEnd = false } = {}) {
@@ -875,6 +875,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
         revisions: snap.revisions ?? [],
         edits: snap.edits ?? [],
         focuses: snap.focuses ?? [],
+        removedOptions: snap.removedOptions ?? [],
         req: snap.request,
         questionsAsked: snap.questionsAsked ?? 0,
         maxQuestions: snap.maxQuestions ?? 12,

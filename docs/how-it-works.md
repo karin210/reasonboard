@@ -126,6 +126,7 @@ While a decision is open, the agent is in one of three states:
 | `src/uninstall.ts` | `reasonboard uninstall`: removes the registration and the rules from every agent, after asking |
 | `src/store.ts` | In-memory decisions, threads, outcomes, limits, waiting logic, revisions |
 | `src/items.ts` | Metrics, risks and criteria the developer adds or removes: finding their block again when a page is resent, and checking the agent's entries |
+| `src/options.ts` | Options the developer removes: the page without them and everything about them, kept so they can be put back |
 | `src/edits.ts` | Blocks changed in place from the discussion: a block's address, what it shows now, and checking the agent's edit |
 | `src/sections.ts` | The decision page in parts: adding the sections that arrive after it opens, with the comparison's and the diagram's data |
 | `src/source.ts` | A mockup's code copied from the project's files, and turned into plain HTML and CSS |

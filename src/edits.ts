@@ -3,7 +3,8 @@ import { BLOCKS, blockSchema, BUILTIN_KINDS, type BlockKind } from './blocks.js'
 import { formatIssues, Id } from './common.js';
 import { blockAt, isItemKind, labelOf, placeOf, sameText, type ItemKind, type Place, type Placed, type Sections, type Spot } from './items.js';
 import { mockupsOf, previewTabsIssue, type Mockup } from './preview.js';
-import { CriterionItem, DecisionRequest, MAX_CRITERIA, type ContinueDecision, type MessagePage } from './schema.js';
+import { activeOptions, isRemoved, onRemovedPage, visibleBlock } from './options.js';
+import { CriterionItem, StoredRequest, MAX_CRITERIA, type DecisionRequest, type ContinueDecision, type MessagePage } from './schema.js';
 import type { PendingDecision, Reference } from './store.js';
 
 // Changing a block from the discussion: the developer points at it (or names it) and asks, and the agent sends that one
@@ -28,7 +29,7 @@ function parseAddress(address: string): Omit<Spot, 'kind'> | undefined {
 }
 
 const hasDiagram = (d: PendingDecision) =>
-  (!!d.request.currentTopology || d.request.options.some((o) => o.topology)) && (d.showDiagram || !!d.request.overview?.some((sec) => sec.blocks.some((b) => b.kind === 'diagram')));
+  (!!d.request.currentTopology || activeOptions(d).some((o) => o.topology)) && (d.showDiagram || !!d.request.overview?.some((sec) => sec.blocks.some((b) => b.kind === 'diagram')));
 
 /** The blocks on a page that can be changed: address, kind and title, one per line. */
 export function blockList(d: PendingDecision, page: MessagePage): string {
@@ -68,13 +69,14 @@ function currentData(d: PendingDecision, address: string): { kind: string; data?
   if (address === 'comparison') {
     const data = activeCriteria(d).map((c) => ({
       ...c,
-      scores: Object.fromEntries(d.request.options.flatMap((o) => o.scores.filter((s) => s.criterionId === c.id).map(({ criterionId, ...s }) => [o.id, s]))),
+      scores: Object.fromEntries(activeOptions(d).flatMap((o) => o.scores.filter((s) => s.criterionId === c.id).map(({ criterionId, ...s }) => [o.id, s]))),
     }));
     return data.length ? { kind: 'comparison', data } : undefined;
   }
   if (address === 'diagram') {
     if (!hasDiagram(d)) return undefined;
-    const { currentTopology, options } = d.request;
+    const { currentTopology } = d.request;
+    const options = activeOptions(d);
     return { kind: 'diagram', perOption: { ...(currentTopology ? { today: currentTopology } : {}), ...Object.fromEntries(options.flatMap((o) => (o.topology ? [[o.id, o.topology]] : []))) } };
   }
   const at = parseAddress(address);
@@ -106,15 +108,15 @@ export function blockContent(d: PendingDecision, address: string, tab: string): 
   return data === undefined ? undefined : { kind: b.kind, data };
 }
 
-/** The mockups of a preview, by tab. */
+/** The mockups of a preview, by tab, without the options taken off the page. */
 export function mockupsAt(d: PendingDecision, at: Omit<Spot, 'kind'> | undefined): Record<string, Mockup> | undefined {
-  const b = at && blockAt(pageSections(d, at.page), at);
-  return b?.kind === 'preview' ? mockupsOf(b) : undefined;
+  const b = at && !onRemovedPage(d, at.page) && blockAt(pageSections(d, at.page), at);
+  return b && b.kind === 'preview' ? Object.fromEntries(Object.entries(mockupsOf(b)).filter(([tab]) => !isRemoved(d, tab))) : undefined;
 }
 
 /** The previews of the decision, wherever they are: their address and what they hold. */
 export const previewsIn = (d: PendingDecision) =>
-  [{ kind: 'decision' as const }, ...d.dives.map((x) => ({ kind: 'dive' as const, optionId: x.optionId }))].flatMap((page) =>
+  [{ kind: 'decision' as const }, ...d.dives.filter((x) => !isRemoved(d, x.optionId)).map((x) => ({ kind: 'dive' as const, optionId: x.optionId }))].flatMap((page) =>
     pageSections(d, page).flatMap((sec, section) => sec.blocks.flatMap((b, block) => (b.kind === 'preview' ? [{ address: addressOf({ page, section, block }), b }] : [])))
   );
 
@@ -126,8 +128,10 @@ export function tabsAt(d: PendingDecision, address: string): Record<string, unkn
 
 const MAX_CURRENT = 12_000; // characters: past this, the agent works from what it sent
 export function currentText(d: PendingDecision, address: string): { kind: string; text: string } | undefined {
-  const now = currentData(d, address);
-  if (!now) return undefined;
+  const all = currentData(d, address);
+  if (!all) return undefined;
+  const now = visibleBlock(d, all);
+  if (!now) return { kind: all.kind, text: '(only about an option that the developer took off the page)' };
   const text = JSON.stringify(now.perOption ? { perOption: now.perOption } : { data: now.data });
   return { kind: now.kind, text: text.length > MAX_CURRENT ? '(long: as you last sent it)' : text };
 }
@@ -148,7 +152,7 @@ export const EditedCriteria = z
 
 export interface PreparedEdit {
   address: string;
-  threadId: string;
+  threadId?: string; // the question it answers; none for the rest of a view, or the tab of a new option
   at?: Placed<Spot>; // not for the comparison and the diagram
   label?: string;
   commit: () => void;
@@ -250,7 +254,7 @@ function prepareComparison(d: PendingDecision, e: Edit, where: string, request: 
     const old = criteria.find((c) => (id ? c.id === id : sameText(c.name, x.name)));
     const stray = Object.keys(scores).find((o) => !optionIds.includes(o));
     if (stray) return { error: `${where}: "${stray}" is not an option id (${optionIds.join(', ')})` };
-    const missing = old ? [] : optionIds.filter((o) => !scores[o]);
+    const missing = old ? [] : optionIds.filter((o) => !scores[o] && !isRemoved(d, o));
     if (missing.length) return { error: `${where}: "${x.name}" is new, so score every option: missing ${missing.join(', ')}` };
     const c = { ...(old ?? { id: freeId('added', taken), weight: 3 }), ...Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined)) } as (typeof criteria)[number];
     if (seen.has(c.id) || list.some((y) => sameText(y.c.name, c.name))) return { error: `${where}: "${c.name}" is there twice` };
@@ -282,7 +286,7 @@ function prepareDiagram(d: PendingDecision, e: Edit, where: string, request: Dec
   const { today, ...views } = e.perOption!;
   const stray = Object.keys(views).find((id) => !request.options.some((o) => o.id === id));
   if (stray) return { error: `${where}: "${stray}" is not an option id (or "today")` };
-  const r = DecisionRequest.safeParse({
+  const r = StoredRequest.safeParse({
     ...request,
     ...(today === undefined ? {} : { currentTopology: today }),
     options: request.options.map((o) => (views[o.id] === undefined ? o : { ...o, topology: views[o.id] })),

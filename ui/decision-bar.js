@@ -216,7 +216,11 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
         const s = load();
         why.value = s.why ?? '';
         set(s.optionId ?? null);
-      } else set(selected);
+      } else {
+        const was = selected;
+        set(selected);
+        if (was && !selected) save(); // that option was taken off: no longer the choice on any page
+      }
       if (!closed) el.hidden = false;
     },
     /** The decision closed some other way: the bar goes away (the page says what happened). */

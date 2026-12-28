@@ -5,7 +5,7 @@
 // the choice follows them between tabs.
 // SECURITY: all data was written by an LLM: text nodes only, never HTML, never style attributes.
 import { $, h, api, LEVEL, badge, fit, prosCons, weightDots, scoreChip, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
-import { tr } from './i18n.js';
+import { tr, serverText } from './i18n.js';
 import { blockEl, drawBlock, flashEdited, focusedForm, redrawEdited, setupItems, updateItems } from './items.js';
 import { previewBlock } from './preview.js';
 import { createPanel } from './panel.js';
@@ -47,7 +47,7 @@ async function boot() {
 // Ask the agent for this deep dive (idempotent on the server: reloading the tab is harmless).
 async function requestDive() {
   const has = state.snap.dives?.some((x) => x.optionId === optionId);
-  if (has || state.requested) return;
+  if (has || state.requested || state.off) return;
   state.requested = true;
   const r = await api('/dives', { method: 'POST', body: JSON.stringify({ optionId }) });
   if (r.status === 409) return closed((await r.json().catch(() => ({}))).status);
@@ -75,6 +75,14 @@ function apply(data) {
   state.version = data.version;
   setWorkspace(data.workspace);
   const req = data.request;
+  const off = data.removedOptions?.find((o) => o.id === optionId);
+  document.body.classList.toggle('option-off', !!off);
+  if (off) return renderOff(off, data);
+  if (state.off) $('banner').hidden = true; // it is back
+  state.off = false;
+  // a block that shows all the options may have lost or regained one: drawn whole again
+  const others = JSON.stringify(data.removedOptions ?? []);
+  if (state.others !== others) Object.assign(state, { others, shown: [], rendered: null });
   const idx = req.options.findIndex((o) => o.id === optionId);
   const opt = req.options[idx];
   if (!opt) return showBanner('err', tr('dive.missing'), tr('dive.missing.detail'));
@@ -123,6 +131,32 @@ function apply(data) {
   flashEdited(data);
   renderStatus(dive, data);
   if (data.status !== 'pending') closed(data.status);
+}
+
+// The developer took this option off the page: nothing to read or to ask the agent for, until they put it back.
+function renderOff(o, data) {
+  state.off = true;
+  document.title = tr('page.dive.tab', { option: o.name });
+  $('eyebrow').textContent = tr('top.dive');
+  $('title').textContent = o.name;
+  $('decision-title').textContent = data.request.title;
+  bar.setOptions(data.request.options);
+  panel?.update(data);
+  if (data.status !== 'pending') return closed(data.status);
+  showBanner('warn', tr('dive.removed'), tr('dive.removed.detail'));
+  $('banner').append(h('button', { type: 'button', class: 'btn btn-primary', onclick: putBack }, tr('dive.restore')));
+  if (data.agentAway) showAway(data.agentSilent);
+  else showConnection('waiting', tr('conn.waiting'), WAITING_TIP);
+}
+
+async function putBack() {
+  const r = await api('/options', { method: 'POST', body: JSON.stringify({ action: 'restore', id: optionId }) }).catch(() => null);
+  if (!r?.ok) {
+    const error = r ? serverText((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`) : tr('items.offline');
+    return $('banner').querySelector('.banner-detail').replaceChildren(tr('items.failed', { error }));
+  }
+  await poll();
+  await requestDive(); // it may never have been asked for
 }
 
 // ---------- from previous reasoning ----------
@@ -223,6 +257,7 @@ function renderDive(d) {
 }
 
 function diveBlock(b, i, j) {
+  if (b.hidden) return null; // only about an option that was taken off
   const body = b.kind === 'preview' ? previewBlock(b, `dive:${optionId}/${i}.${j}`) : drawBlock(b, b.data, { section: i, block: j });
   return body && blockEl(b, body, `dive:${optionId}/${i}.${j}`);
 }

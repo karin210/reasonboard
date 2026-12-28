@@ -39,7 +39,8 @@ same. See [When the agent opens a view by itself](configuration.md#when-the-agen
 | `title` | yes | 1–120 chars | The decision as a **sentence, not a question** (a trailing `?` is rejected), e.g. "Choose the repository layout: monorepo or split" |
 | `language` | no | language code, ≤ 35 chars | The language the developer writes in (`es`, `pt-BR`). The agent writes the view in it, and the page's own text follows when there is a catalog for it, else it's in English. Default: English. See [Languages](languages.md) |
 | `context` | yes | 1–2000 chars | Markdown: the problem, constraints and facts from the codebase |
-| `options` | yes | 2–6 | See below. Include the status quo when it's a real option |
+| `options` | yes | 2–6 | See below. Include the status quo when it's a real option. Designs of an entire view, or of a section that spans the window: at most 2 that change something, besides `today` in the preview. A preview in this call that breaks this is an error |
+| `askedOptions` | no | 1–12 | How many options the developer asked for, only if they said a number. It lifts both limits of `options` |
 | `criteria` | no | ≤ 8 asked for, 12 accepted | Decision drivers to score the options against |
 | `topologyTitle` | no | ≤ 40 chars | What the diagram shows, e.g. "Service topology", "CI pipeline", "Module dependencies". Default: "Architecture" |
 | `currentTopology` | no | | The diagram as it is today |
@@ -164,14 +165,14 @@ The agent calls it only after a result with status `question`.
 | `decisionId` | 16 hex chars | From the question result |
 | `answers` | ≤ 12 | `{ threadId, answer (Markdown, ≤ 4000), topic? (≤ 60) }` |
 | `revise.updateOptions` | ≤ 6 | **Patches** for existing options: `{ id, …only the fields that change }` |
-| `revise.addOptions` | ≤ 4 | **New** options (the total must stay ≤ 6) |
-| `revise.recommendation` | | Only if the recommendation changed |
+| `revise.addOptions` | ≤ 4 | **New** options (at most 6 on the page, or `askedOptions` if it's more; the ones the developer removed don't count). Their tabs in the blocks that have one per option go in `editBlocks`, in the same call |
+| `revise.recommendation` | | Only if the recommendation changed, or when the result asks for another because the developer removed that option |
 | `revise.overview` | | Replaces the decision page's overview |
 | `revise.addOverview` | | Sections added at the end of the overview; what's there stays. For new UI asked for on the decision page |
 | `deepDives` | ≤ 6 | One page per requested option: see [Deep dives](#deep-dives) |
 | `weighedOptions` | ≤ 6 | `{ requestId, optionId }` for an option the developer asked to weigh, added in the same call with `revise.addOptions`; or `{ requestId, reason (≤ 200) }` if it can't be an option, shown to the developer |
 | `blockItems` | ≤ 20 | One entry the developer asked to add to a `metrics` or `risks` block: `{ requestId, item }`; `{ requestId, perOption }` if the block has tabs (a metric needs every option, a risk only those that carry it); or `{ requestId, reason (≤ 200) }` if it can't be added. The page adds it to the block, so the block isn't sent again. A criterion for the comparison (`requestId` starting with `c`) goes in `item`: `{ name, description?, weight, scores: { "<optionId>": { score, note? } } }`, with every option scored |
-| `editBlocks` | ≤ 8 | A block to change in place, because a question asked for it: `{ threadId, block, kind, data }`, sent with the answer to that `threadId`. `block` is the address from the question result (`decision/1.0`, `dive:<optionId>/0.1`, `comparison` or `diagram`); `kind` can't change. `data` is the whole block as it should be; with tabs, `perOption` has only the tabs that change. Optional: `title`, `sectionTitle` |
+| `editBlocks` | ≤ 8 | A block to change in place, because a question asked for it: `{ threadId, block, kind, data }`, sent with the answer to that `threadId`. Without `threadId`, only to give an option added in this same call its tab: `{ block, kind, perOption: { "<new optionId>": … } }`. `block` is the address from the question result (`decision/1.0`, `dive:<optionId>/0.1`, `comparison` or `diagram`); `kind` can't change. `data` is the whole block as it should be; with tabs, `perOption` has only the tabs that change. Optional: `title`, `sectionTitle` |
 | `editElements` | ≤ 12 | One element of a mockup that the developer pointed at, changed alone: `{ threadId, ref, css?, html? }`, sent with the answer to that `threadId`. `ref` is the number of the reference; `css` (≤ 4,000) is what goes inside its rule, with `&` for the element itself; `html` (≤ 12,000) is the whole element as it should be (`""` takes it out). Not in `today` |
 | `nextSections` | ≤ 6 sections | The sections named in `more`: `{ sections?, more? }`. `more` is only needed if what is left isn't what the agent said. See [The page in parts](#the-page-in-parts) |
 | `viewSections` | ≤ 4 | Sections of an entire view, the next ones or a new version of one: `{ block, perOption \| data, more?, leftOut?, threadId? }`. `more` names the sections still to come after these; `leftOut`, the ones that can't be drawn |
@@ -180,7 +181,7 @@ The agent calls it only after a result with status `question`.
 
 `topic` renames a topic marked *auto-named*. Topics the developer named themselves are never renamed.
 
-The rules (all-or-nothing, answer every open question, cannot remove options) are in [Discussion](discussion.md).
+The rules (all-or-nothing, answer every open question, only the developer removes options) are in [Discussion](discussion.md).
 
 ## `wait_decision`
 
@@ -330,7 +331,7 @@ Structured output is planned.
 
 | Status | What the agent is told |
 |---|---|
-| `question` | The questions (each with its `threadId` and topic, inside `<developer-question>` tags, followed by what its `Reference: #N` lines point at, in `<pointed ref="#N">` tags), the options to weigh (each with its `requestId`, inside `<developer-option>` tags), the metrics and risks to add (each with its `requestId`, its block, and the text inside `<developer-item>` tags), the criteria to add (inside `<developer-criterion>` tags), what the developer removed and the weights they changed since the last time, the requested deep dives and/or the picks to suggest questions for (each with its `requestId`, inside `<pointed>` tags), plus instructions for answering with `continue_decision` |
+| `question` | The questions (each with its `threadId` and topic, inside `<developer-question>` tags, followed by what its `Reference: #N` lines point at, in `<pointed ref="#N">` tags), the options to weigh (each with its `requestId`, inside `<developer-option>` tags), the metrics and risks to add (each with its `requestId`, its block, and the text inside `<developer-item>` tags), the criteria to add (inside `<developer-criterion>` tags), what the developer removed (options included) and the weights they changed since the last time, another recommendation if they removed the recommended option, the requested deep dives and/or the picks to suggest questions for (each with its `requestId`, inside `<pointed>` tags), plus instructions for answering with `continue_decision` |
 | `waiting` | From `request_decision`, always first unless something already happened: the view is open; write its link in the chat, then call `wait_decision`. After that: the developer is still in the view: call `wait_decision`, unless they wrote in chat meanwhile and the agent hasn't answered yet (then the view is paused: see `away`) |
 | `away` | The developer never looked at the view (the result then carries the link), or left it with `REASONBOARD_AWAY_GRACE_MS` set. End the turn with the paused line; when they write: "continue" → `wait_decision`; their decision → ask before `close_decision`; anything else → answer it, end with the paused line, don't wait. An older call also gets it when a newer one takes over: there is nothing to do then, the newer one brings the answer |
 | `decided` | The chosen option, the developer's reason if they gave one (in the bar or in chat, inside `<developer-reason>` tags), how many discussion topics were held, and how to [record the decision](decision-view.md#decision-record) in the project, with the chosen option's pros, cons and main criteria as the view last showed them (`src/record.ts`). Last, to [ask before building](decision-view.md#before-building) if the choice changes the project. A choice made in the view: start the reply with one line saying it got it and the view is closed. A choice made in chat says so |

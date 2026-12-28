@@ -2,14 +2,15 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { BLOCKS, MAX_DIVE_BLOCKS, MAX_DIVE_SECTIONS, parseBlockData, validateDive, type BlockKind, type DeepDive, type DeepDiveInput } from './blocks.js';
 import { DEFAULT_ROOT } from './files.js';
 import { addSections, changeElement, mockupsOf, pageMockup, sectionsOwed } from './preview.js';
-import { completeFocus, createFocus, focusAsk, focusOn, focusView, MAX_FOCUSES, type Focus, type FocusAsk } from './focus.js';
+import { completeFocus, createFocus, focusAsk, focusOn, focusView, isIncomplete, MAX_FOCUSES, type Focus, type FocusAsk } from './focus.js';
 import { locatorAt, renumber, type Locator, type Renumbered } from './markup.js';
 import { activeCriteria, addressOf, freeId, mapPlaces, mockupsAt, pageSections, pointedBlock, prepareEdit, previewsIn, sameBlock, samePage, tabsAt, type Edit, type PreparedEdit } from './edits.js';
 import { blockAt, follow, labelOf, labelsIn, parseCriterion, parseItems, placeOf, sameText, type Place, type Placed, type Sections, type Spot } from './items.js';
+import { activeOptions, isRemoved, needsPick, onRemovedPage, optionLimit, removedOptions, visibleRequest, visibleSections } from './options.js';
 import { addPageSections } from './sections.js';
-import { DecisionRequest, expandTopology, MAX_CRITERIA, MAX_OPTIONS, type BlockItemAction, type BlockTarget, type ContinueDecision, type CriteriaAction, type DeveloperMessage, type FocusTarget, type MessagePage, type ReferenceTarget, type WithdrawMessage } from './schema.js';
+import { expandTopology, MAX_CRITERIA, StoredRequest, type BlockItemAction, type BlockTarget, type ContinueDecision, type CriteriaAction, type DecisionRequest, type DeveloperMessage, type FocusTarget, type MessagePage, type ReferenceTarget, type WithdrawMessage } from './schema.js';
 
-export { activeCriteria };
+export { activeCriteria, activeOptions, removedOptions };
 
 // In-memory store of open decisions and their discussion threads.
 //
@@ -59,7 +60,7 @@ export interface BlockEdit {
   at?: Placed<Spot>; // none for the comparison and the diagram, or once it is gone
   builtin?: string; // "comparison" or "diagram"
   label?: string;
-  threadId: string;
+  threadId?: string; // none for the tab of an option that was added
   time: number;
 }
 export interface Question {
@@ -103,7 +104,7 @@ export interface CriterionAsk {
   requestId: string;
   text: string; // as the developer typed it
 }
-export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; focuses: FocusAsk[]; views: ViewAsk[]; sections: string[]; removedItems?: string[]; weights?: string[]; reminder: boolean };
+export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; focuses: FocusAsk[]; views: ViewAsk[]; sections: string[]; pick: string[]; removedItems?: string[]; removedOptions?: string[]; weights?: string[]; reminder: boolean };
 export type WaitResult = Outcome | QuestionResult | Released;
 
 export interface Message {
@@ -194,6 +195,9 @@ export interface PendingDecision {
   itemSeq: number;
   criterionRequests: CriterionRequest[];
   criterionSeq: number;
+  removedOptions: string[]; // ids: they stay in the request, with everything about them, so they can be put back (src/options.ts)
+  optionsTold: string; // what the agent was last told about those
+  pickAsked: boolean; // the agent has been asked for another recommendation: the option it recommended is off the page
   removedCriteria: string[]; // ids: they stay in the request, with their scores, so they can be put back
   agentWeights: Record<string, number>; // as the agent gave them: `request` has the developer's
   weightsTold: string; // what the agent was last told about the weights
@@ -247,6 +251,9 @@ export function createPending(request: DecisionRequest, ttlMs = IDLE_TTL_MS, pro
     itemSeq: 0,
     criterionRequests: [],
     criterionSeq: 0,
+    removedOptions: [],
+    optionsTold: '[]',
+    pickAsked: false,
     removedCriteria: [],
     agentWeights: Object.fromEntries(request.criteria.map((c) => [c.id, c.weight])),
     weightsTold: '[]',
@@ -377,7 +384,7 @@ export function addDeveloperMessage(
   if (m.references?.length) msg.references = m.references.map((r) => locate(d, r));
   // A deep dive of an option that is not (or no longer) in the decision counts as the decision page.
   const page = m.page;
-  if (page) msg.page = page.kind === 'dive' && !d.request.options.some((o) => o.id === page.optionId) ? { kind: 'decision' } : page;
+  if (page) msg.page = page.kind === 'dive' && !activeOptions(d).some((o) => o.id === page.optionId) ? { kind: 'decision' } : page;
   if (m.focus && d.focuses.some((x) => x.id === m.focus)) msg.focus = m.focus;
   t.messages.push(msg);
   d.questionsAsked++;
@@ -475,7 +482,7 @@ const diveAsk = (d: PendingDecision, x: Dive): DiveAsk => ({
 /** The developer asks for a deep dive of one option. Idempotent: asking twice is a no-op. */
 export function addDiveRequest(d: PendingDecision, optionId: string): { created: boolean } | { error: string; status: number } {
   if (d.outcome) return { error: 'decision already closed', status: 409 };
-  if (!d.request.options.some((o) => o.id === optionId)) return { error: 'unknown option', status: 400 };
+  if (!activeOptions(d).some((o) => o.id === optionId)) return { error: 'unknown option', status: 400 };
   if (d.dives.some((x) => x.optionId === optionId)) return { created: false };
   d.dives.push({ optionId, requestedAt: Date.now(), delivered: false });
   touch(d);
@@ -504,12 +511,15 @@ const isOpen = (x: OptionRequest) => !x.optionId && !x.reason;
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The developer wants another option on the page. Open requests hold a place, so the agent can always add them. */
-export function addOptionRequest(d: PendingDecision, name: string): { requestId: string } | { error: string; status: number } {
+export function addOptionRequest(d: PendingDecision, name: string): { requestId?: string; restored?: boolean } | { error: string; status: number } {
   if (d.outcome) return { error: 'decision already closed', status: 409 };
   const open = d.optionRequests.filter(isOpen);
-  if (d.request.options.some((o) => sameName(o.name, name))) return { error: 'already one of the options', status: 409 };
+  const known = d.request.options.find((o) => sameName(o.name, name));
+  if (known && isRemoved(d, known.id)) return restoreOption(d, known.id); // it is all there
+  if (known) return { error: 'already one of the options', status: 409 };
   if (open.some((x) => sameName(x.name, name))) return { error: 'already being weighed', status: 409 };
-  if (d.request.options.length + open.length >= MAX_OPTIONS) return { error: `option limit reached (${MAX_OPTIONS})`, status: 429 };
+  const limit = optionLimit(d.request);
+  if (activeOptions(d).length + open.length >= limit) return { error: `option limit reached (${limit})`, status: 429 };
   if (d.optionRequests.length >= MAX_OPTION_REQUESTS) return { error: `option request limit reached (${MAX_OPTION_REQUESTS})`, status: 429 };
   const r: OptionRequest = { id: `o${d.optionRequests.length + 1}`, name, at: Date.now(), delivered: false };
   d.optionRequests.push(r);
@@ -517,6 +527,53 @@ export function addOptionRequest(d: PendingDecision, name: string): { requestId:
   wake(d);
   return { requestId: r.id };
 }
+
+/**
+ * The developer takes an option off the page, with everything about it (src/options.ts). The agent hears of it along
+ * with the next thing it is asked, unless it had recommended that option: then it is called to recommend another.
+ */
+export function removeOption(d: PendingDecision, id: string): { ok: true } | { error: string; status: number } {
+  if (d.outcome) return { error: 'decision already closed', status: 409 };
+  const active = activeOptions(d);
+  if (!d.request.options.some((o) => o.id === id)) return { error: 'unknown option', status: 400 };
+  if (isRemoved(d, id)) return { ok: true };
+  if (active.length < 2) return { error: 'at least one option has to stay', status: 409 };
+  d.removedOptions.push(id);
+  // What the agent still owed about it can wait: it is asked for again if the option comes back.
+  for (const x of d.dives) if (x.optionId === id && !x.data) x.delivered = false;
+  for (const x of d.itemRequests) if (onRemovedPage(d, x.at.page) && itemOpen(x)) x.delivered = false;
+  touch(d);
+  wake(d);
+  return { ok: true };
+}
+
+/** An option is back on the page, as it was. */
+export function restoreOption(d: PendingDecision, id: string): { restored: boolean } | { error: string; status: number } {
+  if (d.outcome) return { error: 'decision already closed', status: 409 };
+  if (!d.request.options.some((o) => o.id === id)) return { error: 'unknown option', status: 400 };
+  if (!isRemoved(d, id)) return { restored: false };
+  const limit = optionLimit(d.request);
+  if (activeOptions(d).length + d.optionRequests.filter(isOpen).length >= limit) return { error: `option limit reached (${limit})`, status: 429 };
+  d.removedOptions = d.removedOptions.filter((x) => x !== id);
+  if (!needsPick(d)) d.pickAsked = false;
+  // A component opened on its own while the option was away: the agent finds it there now.
+  for (const f of d.focuses) if (f.answered && isIncomplete(d, f)) Object.assign(f, { delivered: false, answered: false });
+  touch(d);
+  wake(d);
+  return { restored: true };
+}
+
+/** The options off the page, if that changed since the agent last heard: with the next thing it is asked or reminded of. */
+export function optionNews(d: PendingDecision): { removedOptions?: string[] } {
+  const names = removedOptions(d).map((o) => o.name);
+  if (JSON.stringify(names) === d.optionsTold) return {};
+  d.optionsTold = JSON.stringify(names);
+  return { removedOptions: names };
+}
+
+/** Another recommendation the agent was asked for and has not sent: the name of the option it had recommended. */
+export const pendingPick = (d: PendingDecision): string[] => (needsPick(d) && d.pickAsked ? [optionName(d, d.request.recommendation!.optionId)] : []);
+const optionName = (d: PendingDecision, id: string) => d.request.options.find((o) => o.id === id)?.name ?? id;
 
 /** Options to weigh that the agent received but has not answered yet. */
 export function pendingOptions(d: PendingDecision): OptionAsk[] {
@@ -584,12 +641,12 @@ export function changeBlockItems(d: PendingDecision, a: BlockItemAction): { requ
 function itemAsk(d: PendingDecision, x: ItemRequest): ItemAsk {
   const b = blockAt(pageSections(d, x.at.page), x.at)!;
   const added = d.itemRequests.filter((y) => sameBlock(y.at, x.at)).flatMap(addedLabels);
-  return { requestId: x.id, text: x.text, at: x.at, tabs: b.perOption ? Object.keys(b.perOption) : null, has: [...new Set([...labelsIn(b), ...added])] };
+  return { requestId: x.id, text: x.text, at: x.at, tabs: b.perOption ? Object.keys(b.perOption).filter((tab) => !isRemoved(d, tab)) : null, has: [...new Set([...labelsIn(b), ...added])] };
 }
 
 /** Items the agent received but has not answered yet. */
 export function pendingItems(d: PendingDecision): ItemAsk[] {
-  return d.itemRequests.filter((x) => x.delivered && itemOpen(x)).map((x) => itemAsk(d, x));
+  return d.itemRequests.filter((x) => x.delivered && itemOpen(x) && !onRemovedPage(d, x.at.page)).map((x) => itemAsk(d, x));
 }
 
 /** What the developer took off the page: a sign of what does not weigh on this choice for them. */
@@ -661,7 +718,7 @@ export function pendingSuggestions(d: PendingDecision): SuggestionAsk[] {
 
 /** Deep dives the agent received but has not delivered yet. */
 export function pendingDives(d: PendingDecision): DiveAsk[] {
-  return d.dives.filter((x) => x.delivered && (!x.data || x.partial)).map((x) => diveAsk(d, x));
+  return d.dives.filter((x) => x.delivered && (!x.data || x.partial) && !isRemoved(d, x.optionId)).map((x) => diveAsk(d, x));
 }
 
 /** Hand every not-yet-delivered developer message to the agent, grouped by thread. */
@@ -681,7 +738,7 @@ export function deliverQueued(d: PendingDecision): QuestionResult | null {
       ...(fresh.at(-1)!.focus ? { focus: fresh.at(-1)!.focus } : {}),
     });
   }
-  const freshDives = d.dives.filter((x) => !x.delivered && !x.data);
+  const freshDives = d.dives.filter((x) => !x.delivered && !x.data && !isRemoved(d, x.optionId));
   freshDives.forEach((x) => (x.delivered = true));
   const dives = freshDives.map((x) => diveAsk(d, x));
   const freshSuggestions = d.suggestionRequests.filter((x) => !x.delivered);
@@ -690,14 +747,17 @@ export function deliverQueued(d: PendingDecision): QuestionResult | null {
   const freshOptions = d.optionRequests.filter((x) => !x.delivered);
   freshOptions.forEach((x) => (x.delivered = true));
   const newOptions = freshOptions.map((x) => ({ requestId: x.id, name: x.name }));
-  if (!questions.length && !dives.length && !suggestions.length && !newOptions.length && ![...d.itemRequests, ...d.criterionRequests, ...d.focuses].some((x) => !x.delivered)) return null;
   const freshFocuses = d.focuses.filter((x) => !x.delivered);
+  const freshItems = d.itemRequests.filter((x) => !x.delivered && !onRemovedPage(d, x.at.page));
+  const newPick = needsPick(d) && !d.pickAsked;
+  if (![questions, dives, suggestions, newOptions, freshFocuses, freshItems].some((list) => list.length) && !newPick && !d.criterionRequests.some((x) => !x.delivered)) return null;
+  if (newPick) d.pickAsked = true;
+  const pick = newPick ? pendingPick(d) : [];
   freshFocuses.forEach((x) => (x.delivered = true));
   const focuses = focusAsks(d, freshFocuses);
   const freshCriteria = d.criterionRequests.filter((x) => !x.delivered);
   freshCriteria.forEach((x) => (x.delivered = true));
   const newCriteria = freshCriteria.map((x) => ({ requestId: x.id, text: x.text }));
-  const freshItems = d.itemRequests.filter((x) => !x.delivered);
   freshItems.forEach((x) => (x.delivered = true));
   const newItems = freshItems.map((x) => itemAsk(d, x));
   // Taking something off, or weighing it differently, is no reason to call the agent: it hears of it along with the next thing it is asked.
@@ -709,7 +769,7 @@ export function deliverQueued(d: PendingDecision): QuestionResult | null {
   d.weightsTold = JSON.stringify(weights);
   d.rounds++;
   touch(d);
-  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, focuses, views: pendingViews(d), sections: pendingSections(d), ...(news ? { removedItems } : {}), ...(weightNews ? { weights } : {}), reminder: false };
+  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, focuses, views: pendingViews(d), sections: pendingSections(d), pick, ...(news ? { removedItems } : {}), ...optionNews(d), ...(weightNews ? { weights } : {}), reminder: false };
 }
 
 /** Questions the agent received but has not answered yet (cancelled ones excluded). */
@@ -847,6 +907,7 @@ export function closeFromChat(
   if (d.outcome) return { ok: true, outcome: d.outcome, already: true };
   const words = c.developerWords.trim();
   const known = c.declined || d.request.options.some((o) => o.id === c.optionId);
+  if (c.optionId && !c.declined) d.removedOptions = d.removedOptions.filter((id) => id !== c.optionId); // chosen after all
   if (known) endWait(d); // it would tell the agent the same, a second time
   if (c.declined) settle(d, { status: 'cancelled', via: 'chat', developerWords: words });
   else {
@@ -860,7 +921,7 @@ export function closeFromChat(
 /**
  * Record the agent's answers, optional revisions and deep dives. All-or-nothing on errors: if
  * anything is invalid, nothing is applied. Guardrails: options can be updated (patched) or added,
- * never removed; the merged request must still pass the full DecisionRequest validation. Answers
+ * never removed (only the developer does); the merged request must still pass the full DecisionRequest validation. Answers
  * to questions the developer cancelled are dropped (with a warning), not shown. Deep dives are
  * validated block by block; an error carries the format of the kinds that failed.
  */
@@ -910,7 +971,11 @@ export function applyAgentReply(
     for (const o of revise.updateOptions)
       if (!ids.has(o.id)) return { ok: false, error: `updateOptions: "${o.id}" is not an existing option id (use addOptions for new ones)` };
     for (const o of revise.addOptions)
-      if (ids.has(o.id)) return { ok: false, error: `addOptions: "${o.id}" already exists (use updateOptions to change it)` };
+      if (ids.has(o.id)) return { ok: false, error: `addOptions: "${o.id}" already exists (${isRemoved(d, o.id) ? 'the developer took it off the page, and only they can put it back, there' : 'use updateOptions to change it'})` };
+    if (revise.recommendation && isRemoved(d, revise.recommendation.optionId))
+      return { ok: false, error: `recommendation: the developer took "${revise.recommendation.optionId}" off the page. Recommend one of those left (${activeOptions(d).map((o) => o.id).join(', ')})` };
+    const [count, limit] = [activeOptions(d).length + revise.addOptions.length, optionLimit(d.request)];
+    if (revise.addOptions.length && count > limit) return { ok: false, error: `addOptions: at most ${limit} options on the page (${count} with these)` };
     // A patch replaces only the fields it carries.
     const byId = new Map(revise.updateOptions.map((o) => [o.id, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))]));
     // It may not know of the criteria the developer added, or forget them: their scores stay unless it sends new ones.
@@ -927,7 +992,7 @@ export function applyAgentReply(
       // addOverview appends to the overview (the new one, if this revision also replaces it)
       overview: revise.addOverview?.length ? [...(revise.overview ?? d.request.overview ?? []), ...revise.addOverview] : (revise.overview ?? d.request.overview),
     };
-    const parsed = DecisionRequest.safeParse(merged);
+    const parsed = StoredRequest.safeParse(merged);
     if (!parsed.success)
       return {
         ok: false,
@@ -941,7 +1006,7 @@ export function applyAgentReply(
   // The next sections of the page: not a revision, the page adds them to what it shows.
   let arrived: DecisionRequest | undefined;
   if (nextSections && !d.outcome) {
-    const r = addPageSections(next ?? d.request, nextSections);
+    const r = addPageSections(next ?? d.request, nextSections, d.removedOptions);
     if ('error' in r) return { ok: false, error: r.error };
     arrived = r.request;
   }
@@ -959,6 +1024,7 @@ export function applyAgentReply(
   }
   for (const dd of deepDives)
     if (!optionIds.has(dd.optionId)) return { ok: false, error: `deepDives: "${dd.optionId}" is not an option id` };
+    else if (isRemoved(d, dd.optionId)) warnings.push(`The developer took "${dd.optionId}" off the page, so its deep dive is not shown. Send no more of it.`);
 
   const dives: DeepDive[] = [];
   const diveErrors: string[] = [];
@@ -1011,7 +1077,7 @@ export function applyAgentReply(
         criteriaIn.push({ r, reason: x.reason });
         continue;
       }
-      const parsed = parseCriterion(x, [...optionIds]);
+      const parsed = parseCriterion(x, [...optionIds], d.removedOptions);
       if ('error' in parsed) return { ok: false, error: parsed.error };
       criteriaIn.push({ r, criterion: parsed.criterion });
       continue;
@@ -1036,7 +1102,7 @@ export function applyAgentReply(
       itemsIn.push({ r, reason: x.reason });
       continue;
     }
-    const parsed = parseItems(blockAt(sectionsAfter(r.at.page), place)!, r.at.kind, x);
+    const parsed = parseItems(blockAt(sectionsAfter(r.at.page), place)!, r.at.kind, x, d.removedOptions);
     if ('error' in parsed) return { ok: false, error: parsed.error };
     itemsIn.push({ r, items: parsed.items });
   }
@@ -1053,8 +1119,11 @@ export function applyAgentReply(
   };
   // Everything that changes a block goes into one edit of it: the block, an element of its mockups, sections of a view.
   const wanted = new Map<string, Edit & { renumbered: Renumbered[] }>();
+  const tabsOfNew = (e: Edit) => !!e.perOption && !!added.length && Object.keys(e.perOption).every((tab) => added.includes(tab));
   for (const e of d.outcome ? [] : editBlocks) {
-    const problem = unanswered(e.threadId, `editBlocks "${e.block}"`);
+    // An option added in this call gets its tabs in the blocks that are there: no question asked for that.
+    if (!e.threadId && !tabsOfNew(e)) return { ok: false, error: `editBlocks "${e.block}": send the threadId of the question that asked for it. Only the tabs of an option added in this same call need none` };
+    const problem = e.threadId ? unanswered(e.threadId, `editBlocks "${e.block}"`) : null;
     if (problem) return { ok: false, error: problem };
     if (problem === false) continue;
     if (wanted.has(e.block)) return { ok: false, error: `editBlocks: "${e.block}" is there twice; send it once, with every change` };
@@ -1063,8 +1132,8 @@ export function applyAgentReply(
   const change = (address: string, threadId: string, tabs: Record<string, unknown>, renumbered: Renumbered[] = []) => {
     const w = wanted.get(address);
     wanted.set(address, {
-      ...(w ?? { threadId, block: address, kind: 'preview' }),
-      threadId: w?.threadId || threadId,
+      ...(w ?? { block: address, kind: 'preview' }),
+      threadId: w?.threadId || threadId || undefined,
       ...('' in tabs ? { data: tabs[''] } : { perOption: tabs }),
       renumbered: [...(w?.renumbered ?? []), ...renumbered],
     });
@@ -1187,6 +1256,7 @@ export function applyAgentReply(
   }
   if (next) {
     d.request = after;
+    if (revise?.recommendation) d.pickAsked = false;
     if (revise?.overview) d.showDiagram = showsDiagram(after); // sections only added leave the diagram as it was
     d.revisions.push({
       at: now,
@@ -1206,7 +1276,7 @@ export function applyAgentReply(
   for (const x of edits) {
     x.commit();
     relocate(d, x, wanted.get(x.address)!.renumbered);
-    if (x.threadId) d.edits.push({ at: x.at, ...(x.at ? {} : { builtin: x.address }), label: x.label, threadId: x.threadId, time: now });
+    if (x.threadId || added.length) d.edits.push({ at: x.at, ...(x.at ? {} : { builtin: x.address }), label: x.label, threadId: x.threadId, time: now });
   }
   // Not a revision: only the comparison changes, and the page draws only that again.
   for (const { r, criterion, reason } of criteriaIn) {
@@ -1223,7 +1293,7 @@ export function applyAgentReply(
     d.request = {
       ...d.request,
       criteria: [...d.request.criteria, { id: r.criterionId, ...c }],
-      options: d.request.options.map((o) => ({ ...o, scores: [...o.scores, { criterionId: r.criterionId!, ...scores[o.id]! }] })),
+      options: d.request.options.map((o) => ({ ...o, scores: scores[o.id] ? [...o.scores, { criterionId: r.criterionId!, ...scores[o.id]! }] : o.scores })),
     };
   }
   touch(d);
@@ -1271,8 +1341,10 @@ export function snapshot(d: PendingDecision) {
     questionsAsked: d.questionsAsked,
     maxQuestions: MAX_QUESTIONS,
     maxTopics: MAX_TOPICS,
-    maxOptions: MAX_OPTIONS,
-    request: { ...pageRequest(d.request), criteria: activeCriteria(d), showDiagram: d.showDiagram },
+    maxOptions: optionLimit(d.request),
+    removedOptions: removedOptions(d).map((o) => ({ id: o.id, name: o.name })),
+    newPick: needsPick(d) ? (d.pickAsked ? 'working' : 'queued') : null,
+    request: { ...pageRequest(visibleRequest(d)), criteria: activeCriteria(d), showDiagram: d.showDiagram },
     comparison: {
       agentWeights: d.agentWeights,
       removed: d.request.criteria.filter((c) => d.removedCriteria.includes(c.id)).map((c) => ({ id: c.id, name: c.name })),
@@ -1310,11 +1382,11 @@ export function snapshot(d: PendingDecision) {
         reason: x.reason ?? null,
       })),
     removedItems: d.removedItems.map(({ at, label }) => ({ page: at.page, section: at.section, block: at.block, label })),
-    dives: d.dives.map((x) => ({
+    dives: d.dives.filter((x) => !isRemoved(d, x.optionId)).map((x) => ({
       optionId: x.optionId,
       status: x.data ? (x.partial ? 'partial' : 'ready') : x.delivered ? 'preparing' : 'queued',
       readyAt: x.readyAt ?? null,
-      data: x.data ? { ...x.data, sections: x.data.sections.map((sec) => ({ ...sec, blocks: sec.blocks.map((b) => (b.kind === 'preview' ? { ...b, data: pageMockup(mockupsOf(b)['']!) } : b)) })) } : null,
+      data: x.data ? { ...x.data, sections: visibleSections(d, x.data.sections as Sections).map((sec) => ({ ...sec, blocks: sec.blocks.map((b) => (b.kind === 'preview' && b.data !== undefined ? { ...b, data: pageMockup(mockupsOf(b)['']!) } : b)) })) } : null,
     })),
     focuses: d.focuses.map((f) => focusView(d, f)),
   };

@@ -63,8 +63,8 @@ export function labelsIn(b: ItemList): string[] {
   return [...new Set(lists.flatMap((l) => (l as unknown[]).map((x) => labelOf(kind, x))))];
 }
 
-/** The agent's data for one added item, by tab ("" when the block has none), checked against its kind. */
-export function parseItems(b: ItemList, kind: ItemKind, entry: ContinueDecision['blockItems'][number]): { items: Record<string, unknown> } | { error: string } {
+/** The agent's data for one added item, by tab ("" when the block has none), checked against its kind. `off`: options taken off the page, which need none. */
+export function parseItems(b: ItemList, kind: ItemKind, entry: ContinueDecision['blockItems'][number], off: string[] = []): { items: Record<string, unknown> } | { error: string } {
   const at = `blockItems "${entry.requestId}"`;
   const tabs = b.perOption ? Object.keys(b.perOption) : null;
   if (!tabs && entry.perOption) return { error: `${at}: this block has no tabs, send "item"` };
@@ -74,7 +74,7 @@ export function parseItems(b: ItemList, kind: ItemKind, entry: ContinueDecision[
   if (stray) return { error: `${at}: "${stray[0]}" is not a tab of this block (${tabs!.join(', ')})` };
   if (!given.length) return { error: `${at}: perOption is empty` };
   // A number for some options only would make the comparison unfair. A risk may well be of one option alone.
-  const missing = kind === 'metrics' ? (tabs ?? []).filter((k) => k !== 'today' && !given.some(([g]) => g === k)) : [];
+  const missing = kind === 'metrics' ? (tabs ?? []).filter((k) => k !== 'today' && !off.includes(k) && !given.some(([g]) => g === k)) : [];
   if (missing.length) return { error: `${at}: a metric needs every option, missing ${missing.join(', ')}` };
   const items: Record<string, unknown> = {};
   for (const [k, data] of given) {
@@ -87,8 +87,8 @@ export function parseItems(b: ItemList, kind: ItemKind, entry: ContinueDecision[
 
 export const CRITERION_FORMAT = '{"name":"Bundle size","description":"what it means here, optional","weight":3,"scores":{"<optionId>":{"score":4,"note":"one line why"}}}';
 
-/** A criterion the developer asked for, from the agent: it must score every option, or the totals would not compare. */
-export function parseCriterion(entry: ContinueDecision['blockItems'][number], optionIds: string[]): { criterion: CriterionItem } | { error: string } {
+/** A criterion the developer asked for, from the agent: it must score every option on the page, or the totals would not compare. */
+export function parseCriterion(entry: ContinueDecision['blockItems'][number], optionIds: string[], off: string[] = []): { criterion: CriterionItem } | { error: string } {
   const at = `blockItems "${entry.requestId}"`;
   if (entry.perOption) return { error: `${at}: a criterion goes in "item", with its scores by option id: ${CRITERION_FORMAT}` };
   const r = CriterionSchema.safeParse(entry.item);
@@ -96,7 +96,7 @@ export function parseCriterion(entry: ContinueDecision['blockItems'][number], op
   const given = Object.keys(r.data.scores);
   const stray = given.find((id) => !optionIds.includes(id));
   if (stray) return { error: `${at}: "${stray}" is not an option id (${optionIds.join(', ')})` };
-  const missing = optionIds.filter((id) => !given.includes(id));
+  const missing = optionIds.filter((id) => !off.includes(id) && !given.includes(id));
   if (missing.length) return { error: `${at}: score every option, missing ${missing.join(', ')}` };
   return { criterion: r.data };
 }

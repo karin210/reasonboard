@@ -31,7 +31,7 @@ options in reasonBoard".
 - **You decide.** The agent's recommendation is shown, never preselected.
 - **On record.** Add why you chose it, if you like. The agent develops your reason and documents the decision (an ADR) following your project's conventions, or in `docs/`.
 - **Your criteria.** Set how much each one matters and recalculate the totals. Add your own criteria, metrics, risks or another option, and the agent
-  works them out; take off what doesn't matter to you.
+  works them out; take off what doesn't matter to you, options included.
 - **See it before building it.** Compare designs of a UI component, with your own code and images, next to today's, without touching your project.
 - **Discussion.** Ask questions next to the options. The agent can read your code, revise the options or add new ones.
 - **Deep dives.** Open any option in its own tab, with diagrams, data models, code and risks.

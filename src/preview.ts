@@ -100,6 +100,13 @@ export const previewTabSchema = (tab: string, data: unknown) => (tab && tab !== 
 const names = (list?: { name: string }[]) => (list ?? []).map((x) => x.name);
 const quoted = (list: string[]) => list.map((x) => `"${x}"`).join(', ');
 
+/** The options that change something in an entire view, or in a section of one (what spans the window). None in a smaller component. */
+export function viewChanges(tabs: Record<string, unknown> = {}): string[] {
+  const all = Object.entries(tabs).filter((x): x is [string, PreviewData & PreviewChange] => !!x[1] && typeof x[1] === 'object');
+  if (!all.some(([, x]) => x.sections || x.width === 'full')) return [];
+  return all.flatMap(([tab, { note, ...x }]) => (tab !== 'today' && Object.keys(x).length ? [tab] : []));
+}
+
 /** What the tabs of a block must hold together: a change needs a "today" to change. */
 export function previewTabsIssue(tabs: Record<string, unknown>): { tab: string; message: string } | undefined {
   const today = tabs.today as PreviewData | undefined;

@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
-import { DecisionSubmission, DeveloperMessage, BlockItemAction, CriteriaAction, DiveRequest, FocusRequest, OptionRequest, QuestionSuggestionRequest, WithdrawMessage } from './schema.js';
+import { DecisionSubmission, DeveloperMessage, BlockItemAction, CriteriaAction, DiveRequest, FocusRequest, OptionAction, QuestionSuggestionRequest, WithdrawMessage } from './schema.js';
 import { isSymbolName, listProjectFiles, readProjectFile, resolveSymbols } from './files.js';
 import { blockContent } from './edits.js';
 import { PREVIEW_CSP, previewDocument, withMedia, type Mockup } from './preview.js';
@@ -12,7 +12,10 @@ import {
   addDeveloperMessage,
   addDiveRequest,
   addFocus,
+  activeOptions,
   addOptionRequest,
+  removeOption,
+  restoreOption,
   changeBlockItems,
   changeCriteria,
   addSuggestionRequest,
@@ -319,13 +322,14 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, d: Pendin
     return sendJson(res, 200, { ok: true, focusId: r.focus.id });
   }
 
-  // Another option the developer wants on the page: the agent weighs it like the others.
+  // Another option the developer wants on the page (the agent weighs it like the others), one off it, or one back.
   if (kind === 'options') {
-    const o = OptionRequest.safeParse(body.value);
+    const o = OptionAction.safeParse(body.value);
     if (!o.success) return sendJson(res, 400, { error: 'invalid option' });
-    const r = addOptionRequest(d, o.data.name);
+    const a = o.data;
+    const r = 'name' in a ? addOptionRequest(d, a.name) : a.action === 'remove' ? removeOption(d, a.id) : restoreOption(d, a.id);
     if ('error' in r) return sendJson(res, r.status, { error: r.error });
-    return sendJson(res, 200, { ok: true, requestId: r.requestId, agentListening });
+    return sendJson(res, 200, { ...r, ok: true, agentListening });
   }
 
   // Metrics and risks: the developer adds one (the agent fills it in), or takes one off the block.
@@ -365,7 +369,7 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, d: Pendin
 
   const parsed = DecisionSubmission.safeParse(body.value);
   if (!parsed.success) return sendJson(res, 400, { error: 'invalid submission' });
-  if (!d.request.options.some((o) => o.id === parsed.data.optionId))
+  if (!activeOptions(d).some((o) => o.id === parsed.data.optionId))
     return sendJson(res, 400, { error: `unknown optionId "${parsed.data.optionId}"` });
 
   settle(d, { status: 'decided', optionId: parsed.data.optionId, rationale: parsed.data.rationale || undefined, decidedAt: Date.now(), via: 'view' });

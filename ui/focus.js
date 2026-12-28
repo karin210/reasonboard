@@ -60,7 +60,8 @@ const pageOf = (focus) => {
 function blockIn(data, at) {
   const [, dive, i, j] = address(at) ?? [];
   const sections = dive ? data.dives?.find((x) => x.optionId === dive)?.data?.sections : data.request.overview;
-  return at ? sections?.[i]?.blocks[j] : null;
+  const block = at ? sections?.[i]?.blocks[j] : null;
+  return block?.hidden ? null : block; // only about an option that was taken off
 }
 
 function apply(data) {

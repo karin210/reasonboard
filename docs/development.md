@@ -33,7 +33,8 @@ This opens the decision view for a payload, with a **simulated agent**:
 
 - Questions get a canned answer after about 2.5 seconds.
 - Auto-named topics get renamed.
-- An option typed next to **Options** is added with made-up data. With the word "none" in it, it's turned down.
+- An option typed in the last card is added with made-up data, a tab in each block that has one per option, and a mockup. With the word "none" in it, it's turned down.
+- Remove the recommended option and the simulated agent recommends the first one left.
 - A metric or a risk added under its block gets made-up data. With "none" in it, it's turned down; a risk with "only" in it goes to the first option alone.
 - Pointing at a block and asking to "change" or "add" something changes that block; with "impossible" in it, the answer says it can't.
 - A criterion added under the comparison gets made-up scores, or is turned down with "none" in it.
@@ -59,7 +60,7 @@ page**. Changes to `src/` need `npm run build` and a restart of the preview.
 
 ## Tests
 
-`npm test` runs seven suites against the built code. Build first. On every push to `main` or `dev`, and on pull requests, GitHub Actions
+`npm test` runs nine suites against the built code. Build first. On every push to `main` or `dev`, and on pull requests, GitHub Actions
 runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, and on Alpine, Debian and Fedora
 (`.github/workflows/test.yml`).
 
@@ -71,6 +72,7 @@ runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, a
 | `scripts/smoke-open.mjs` | Which command opens the browser on each OS, run for real against stand-ins on macOS and Linux; the display and editor found when the client passes few variables; the home folder check |
 | `scripts/smoke-handoff.mjs` | Choose, stop, timeout, a cancelled call leaving the view open, the progress message, CSRF checks, first-outcome-wins, how long a call waits in each client and how it is recognised, "still waiting", a newer call taking over, presence (leaving the view, never looking at it), `close_decision` |
 | `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the decision page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
+| `scripts/smoke-options.mjs` | How many options there may be, removing one with everything about it, putting it back exactly, what the agent hears and is still asked for, and giving a new option its tabs and mockup |
 | `scripts/smoke-parts.mjs` | The decision page in parts, mockups copied from the project's files (JSX, Svelte, Vue, HTML and CSS), and the size of the tools |
 | `scripts/smoke-views.mjs` | Entire views in parts and the reminders of what is left, one element of a mockup changed alone, one component on its own page, and what the agent reads about them |
 

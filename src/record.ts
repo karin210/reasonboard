@@ -1,4 +1,4 @@
-import { activeCriteria, removedLabels, weightChanges, type Outcome, type PendingDecision } from './store.js';
+import { activeCriteria, activeOptions, removedLabels, removedOptions, weightChanges, type Outcome, type PendingDecision } from './store.js';
 
 // What the agent is told once the developer has chosen: write the decision down in the project (an ADR).
 // reasonBoard writes no files itself. The agent does, because only it can follow the project's conventions.
@@ -8,7 +8,8 @@ const TOP_CRITERIA = 5;
 
 /** The decision as the view last showed it (revisions applied): the agent's own copy may be outdated or summarized away. */
 function shownInView(d: PendingDecision, optionId: string): string {
-  const { options, recommendation } = d.request;
+  const { recommendation } = d.request;
+  const options = activeOptions(d);
   const criteria = activeCriteria(d);
   const chosen = options.find((o) => o.id === optionId);
   if (!chosen) return '';
@@ -27,11 +28,13 @@ function shownInView(d: PendingDecision, optionId: string): string {
       return `- ${c.name} (importance ${c.weight}/5): chosen ${own.score}/5${own.note ? ` (${own.note})` : ''}${rest.length ? `; ${rest.join(', ')}` : ''}`;
     })
     .filter(Boolean);
+  const ruledOut = removedOptions(d).map((o) => o.name);
   const recommended = options.find((o) => o.id === recommendation?.optionId);
   return [
     `Decision: ${d.request.title}`,
     `Chosen: ${chosen.name}. ${chosen.summary}`,
-    `Not chosen: ${others.map((o) => o.name).join('; ')}`,
+    others.length ? `Not chosen: ${others.map((o) => o.name).join('; ')}` : '',
+    ruledOut.length ? `Taken off the page by the developer before choosing, so ruled out: ${ruledOut.join('; ')}` : '',
     `Pros: ${chosen.pros.join('; ')}`,
     `Cons: ${chosen.cons.join('; ')}`,
     `Effort ${chosen.effort}, risk ${chosen.risk}, reversibility ${chosen.reversibility}`,

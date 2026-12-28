@@ -29,6 +29,8 @@ const state = {
   revisions: [],
   dives: [],
   optionRequests: [], // options the developer asked the agent to weigh
+  removedOptions: [], // the ones they took off the page, to put back: { id, name }
+  newPick: null, // the agent is recommending another one, as they took off the one it had: 'queued' | 'working'
   maxOptions: 6,
   questionsAsked: 0,
   maxQuestions: 12,
@@ -104,7 +106,9 @@ function applySnapshot(data) {
   const first = state.req === null;
   setWorkspace(data.workspace);
   const revisions = data.revisions ?? [];
-  const requestChanged = first || revisions.length !== state.revisions.length;
+  const ids = (list) => list.map((o) => o.id).join();
+  const requestChanged = first || revisions.length !== state.revisions.length || ids(data.request.options) !== ids(state.req.options);
+  const pickChanged = (data.newPick ?? null) !== state.newPick;
   const wasAsked = new Set(openOptionRequests().map((x) => x.requestId));
   Object.assign(state, {
     version: data.version ?? 0,
@@ -119,6 +123,8 @@ function applySnapshot(data) {
     revisions,
     dives: data.dives ?? [],
     optionRequests: data.optionRequests ?? [],
+    removedOptions: data.removedOptions ?? [],
+    newPick: data.newPick ?? null,
     maxOptions: data.maxOptions ?? 6,
     questionsAsked: data.questionsAsked ?? 0,
     maxQuestions: data.maxQuestions ?? 12,
@@ -129,6 +135,7 @@ function applySnapshot(data) {
   const typing = focusedForm();
   if (requestChanged) renderDecision();
   else {
+    if (pickChanged) renderRecommendation();
     // blocks the agent changed because the developer asked: only those
     if (redrawEdited(state.req.overview, 'decision', 'ov', overviewBlock)) {
       state.overviewSeen = new Set((state.req.overview ?? []).map((sec) => sec.title));
@@ -196,7 +203,13 @@ function collapseContext() {
 function renderRecommendation() {
   const rec = state.req.recommendation;
   const box = $('rec');
-  if (!rec) return void (box.hidden = true);
+  box.hidden = !rec && !state.newPick;
+  if (box.hidden) return;
+  if (!rec) {
+    const dots = h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+    const text = state.newPick === 'working' ? tr('rec.again') : state.agentAway ? queuedHint(state.agentSilent) : tr('rec.again.queued');
+    return void box.replaceChildren(h('header', { class: 'rec-head' }, h('h2', { id: 'rec-h', class: 'rec-label' }, tr('rec.label'))), h('p', { class: 'rec-body rec-again', role: 'status' }, dots, h('span', {}, text)));
+  }
   const opt = optionById(rec.optionId);
   box.replaceChildren(
     h(
@@ -207,7 +220,6 @@ function renderRecommendation() {
     ),
     h('p', { class: 'rec-body' }, rec.rationale)
   );
-  box.hidden = false;
 }
 
 // ---------- option cards ----------
@@ -215,8 +227,8 @@ function renderRecommendation() {
 
 function renderOptions() {
   const { options, recommendation } = state.req;
-  state.optionsAsked = null; // the placeholders go with the old cards
-  $('options').replaceChildren(
+  for (const el of document.querySelectorAll('.card')) el.remove();
+  $('options').prepend(
     ...options.map((o) => {
       const cardId = `opt-${o.id}`;
       return h(
@@ -232,7 +244,8 @@ function renderOptions() {
           h('h3', { id: `${cardId}-name` }, o.name),
           h('span', { class: 'tag-choice', hidden: true }, tr('card.choice')),
           revisionTag(o),
-          recommendation?.optionId === o.id ? h('span', { class: 'tag-rec' }, tr('card.recommended')) : null
+          recommendation?.optionId === o.id ? h('span', { class: 'tag-rec' }, tr('card.recommended')) : null,
+          options.length > 1 ? removeButton(o) : null // one has to stay
         ),
         h('p', { class: 'summary' }, o.summary),
         h(
@@ -270,8 +283,51 @@ function renderOptions() {
       );
     })
   );
+  renderRemoved();
   renderDiveStatus();
   renderFits();
+}
+
+// Taking an option off the page takes everything about it along: the server sends the page without it (src/options.ts),
+// and it can be put back as it was.
+function removeButton(o) {
+  const text = tr('items.remove', { item: o.name });
+  return h('button', { type: 'button', class: 'item-x card-x', title: text, 'aria-label': text, 'data-noexport': '', onclick: () => changeOption('remove', o) }, '×');
+}
+
+function renderRemoved() {
+  const el = $('options-removed');
+  el.hidden = !state.removedOptions.length;
+  el.replaceChildren(
+    h('span', {}, tr('options.removed')),
+    ...state.removedOptions.map((o) => {
+      const text = tr('items.restore', { item: o.name });
+      return h('button', { type: 'button', class: 'item-back', 'data-id': o.id, title: text, 'aria-label': text, onclick: () => changeOption('restore', o) }, h('span', {}, o.name), h('span', { 'aria-hidden': 'true' }, '↺'));
+    })
+  );
+}
+
+async function changeOption(action, { id, name }) {
+  if (state.closed || state.optionChanging) return;
+  state.optionChanging = true;
+  state.optionError = null;
+  try {
+    const r = await api('/options', { method: 'POST', body: JSON.stringify({ action, id }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`);
+    await refresh();
+    $('options-says').textContent = tr(action === 'remove' ? 'options.removed.said' : 'items.added', { item: name });
+    // the button that was pressed is gone: on to the one that undoes it
+    if (action === 'remove') $('options-removed').querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus();
+    else {
+      flashCard(id);
+      document.querySelector(`.card[data-id="${CSS.escape(id)}"] .card-x`)?.focus();
+    }
+  } catch (err) {
+    state.optionError = tr('items.failed', { error: serverText(err.message ?? err) });
+    renderOptionForm();
+  } finally {
+    state.optionChanging = false;
+  }
 }
 
 function renderFits() {
@@ -285,8 +341,8 @@ function renderFits() {
 }
 
 // ---------- another option ----------
-// The developer types an option next to the heading and the agent weighs it like the others. Until its card
-// comes, a placeholder with what they typed stands after the cards.
+// The developer types an option in the last card and the agent weighs it like the others. Until its card
+// comes, a placeholder with what they typed stands before it.
 const openOptionRequests = () => state.optionRequests.filter((x) => x.status === 'queued' || x.status === 'weighing');
 
 function wireOptionForm() {
@@ -351,7 +407,7 @@ function renderOptionRequests() {
   if (state.optionsAsked === key) return;
   state.optionsAsked = key;
   for (const el of document.querySelectorAll('.card-asked')) el.remove();
-  $('options').append(
+  $('option-adder').before(
     ...cards.map((c) =>
       h(
         'article',
@@ -454,7 +510,8 @@ function renderOverview() {
       el.addEventListener('animationend', () => el.classList.remove('appear'), { once: true });
     }
   }
-  state.overviewSeen = new Set([...titles, ...(state.req.more ?? [])]); // one that was on its way is not new
+  // one that was on its way is not new, nor one that left with an option and is back with it
+  state.overviewSeen = new Set([...(state.overviewSeen ?? []), ...titles, ...(state.req.more ?? [])]);
 }
 
 // The page opens before the agent has written all of it: these are the sections it said would follow.
@@ -537,6 +594,7 @@ function overviewSection(sec, i, builtin, placed) {
 }
 
 function overviewBlock(b, i, j) {
+  if (b.hidden) return null; // only about an option that was taken off
   const body = b.kind === 'preview' ? previewBlock(b, `decision/${i}.${j}`, state.req.options) : b.perOption ? perOptionBlock(b, i, j) : drawBlock(b, b.data, { section: i, block: j });
   return body && blockEl(b, body, `decision/${i}.${j}`);
 }
@@ -628,7 +686,7 @@ function showView(key) {
 // ---------- status pill & polling ----------
 function renderStatus() {
   if (state.closed) return; // close() shows the final state
-  const researching = !state.agentWaiting && (state.threads.some((t) => t.state !== 'answered') || state.dives.some((x) => x.status !== 'ready') || openOptionRequests().length > 0 || itemsPending());
+  const researching = !state.agentWaiting && (state.threads.some((t) => t.state !== 'answered') || state.dives.some((x) => x.status !== 'ready') || openOptionRequests().length > 0 || !!state.newPick || itemsPending());
   const slow = state.agentSilent ? 'slow' : null;
   // the page (src/sections.ts) or an entire view (src/preview.ts) comes in parts
   const drawing = !state.agentWaiting && (state.req.more?.length > 0 || (state.req.overview ?? []).some((sec) => sec.blocks.some((b) => Object.values(b.perOption ?? { one: b.data }).some((x) => x?.view?.more.length))));

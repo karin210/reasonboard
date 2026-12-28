@@ -103,6 +103,8 @@ for (;;) {
   if (outcome.sections.length) console.log(`[page] still to send: ${outcome.sections.join(', ')}`);
   for (const x of outcome.views) console.log(`[view ${x.block}] still to send: ${x.more.join(', ')}`);
   if (outcome.weights) console.log(`[weights] ${outcome.weights.join('; ') || "(back to the agent's)"}`);
+  if (outcome.pick.length) console.log(`[recommend another] they removed ${outcome.pick[0]}`);
+  if (outcome.removedOptions) console.log(`[options off the page] ${outcome.removedOptions.join(', ') || '(none any more)'}`);
   if (outcome.removedItems) console.log(`[removed] ${outcome.removedItems.join(', ') || '(nothing any more)'}`);
   // suggestions alone come back quickly (a real agent writes them without research)
   const onlySuggestions = !outcome.questions.length && !outcome.dives.length && !outcome.newOptions.length && !outcome.newItems.length && !outcome.newCriteria.length;
@@ -185,12 +187,28 @@ for (;;) {
     const a = answers.find((x) => outcome.questions.some((q) => q.threadId === x.threadId && /alternativ[ea]/i.test(q.text)));
     if (a) a.answer += '\n\n**I added the alternative to the decision page** (simulated).';
   }
-  // Options typed next to the Options heading: made-up data for each. "none" in the name shows one being turned down.
+  // The option recommended was removed: another one, of those left.
+  if (outcome.pick.length) {
+    const left = decision.request.options.find((o) => !decision.removedOptions.includes(o.id));
+    revise = { ...revise, recommendation: { optionId: left.id, rationale: 'The best of the ones left (simulated).' } };
+  }
+  // Options typed in the last option card: made-up data for each. "none" in the name shows one being turned down.
   const weighedOptions = outcome.newOptions.map((x) =>
     /\bnone\b/i.test(x.name) ? { requestId: x.requestId, reason: 'It is not a way to do this (simulated).' } : { requestId: x.requestId, optionId: `weighed-${x.requestId}` }
   );
   const weighed = outcome.newOptions.filter((x) => weighedOptions.some((w) => w.requestId === x.requestId && w.optionId)).map((x) => simulatedOption(decision, x));
-  if (weighed.length) revise = { ...revise, addOptions: [...(revise?.addOptions ?? []), ...weighed] };
+  if (weighed.length) {
+    revise = { ...revise, addOptions: [...(revise?.addOptions ?? []), ...weighed] };
+    // and its tab in each block that has one per option: in a mockup, a change of today's; elsewhere, a copy
+    (decision.request.overview ?? []).forEach((sec, i) =>
+      sec.blocks.forEach(({ kind, perOption }, j) => {
+        const like = perOption && Object.entries(perOption).find(([tab]) => tab !== 'today');
+        if (!like) return;
+        const data = kind === 'preview' ? { change: '#component{filter:hue-rotate(120deg)}' } : like[1];
+        editBlocks.push({ block: `decision/${i}.${j}`, kind, perOption: Object.fromEntries(weighed.map((o) => [o.id, data])) });
+      })
+    );
+  }
   const blockItems = [...outcome.newItems.map(simulatedItem), ...outcome.newCriteria.map((x) => simulatedCriterion(decision, x))];
   // The next section of an entire view, one per turn.
   const nextSections = outcome.sections.length ? { sections: [later.shift()] } : undefined;

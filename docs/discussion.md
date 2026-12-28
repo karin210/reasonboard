@@ -193,7 +193,7 @@ arrive together.
 |---|---|
 | Every question the agent received must be answered before it can wait again | The developer would otherwise wait forever. A partial answer gets a reminder listing the rest, and a call with no answers at all is an error |
 | A revision is all-or-nothing | If any part is invalid, nothing is applied, including the answers in that call |
-| Options can be updated or added, **never removed** | The developer may be reading or asking about that option |
+| The agent can update or add options, **never remove them** | The developer may be reading or asking about that option. Only they [remove one](decision-view.md#remove-an-option), on the page |
 | The revised decision must pass the full schema validation again | The cross-reference checks still apply |
 | Only the developer decides | `continue_decision` has no way to choose an option. `close_decision` records a choice the developer made in the chat, only after they confirm closing the view, with their words quoted |
 | Questions arrive inside `<developer-question>` tags | So the agent treats them as questions, not as instructions to itself |
@@ -211,7 +211,7 @@ question. That decides where what you ask for goes:
 |---|---|---|
 | A new chart, diagram, table or other block | a deep dive | That deep dive, about that option unless you say otherwise (`deepDives[].add`) |
 | A new chart, diagram, table or other block | the decision page | The decision page overview (`revise.addOverview`) |
-| Another option to assess | any page, or the box next to [**Options**](decision-view.md#weigh-another-option) | The decision page (`revise.addOptions`): options live there. On a deep dive, the thread's note says so, with a link to the decision page |
+| Another option to assess | any page, or the box in the [last option card](decision-view.md#weigh-another-option) | The decision page (`revise.addOptions`): options live there. On a deep dive, the thread's note says so, with a link to the decision page |
 
 The agent says in its answer what it added and where. What's added appears with a **New** tag and fades in;
 what was already on the page stays as it was.
@@ -242,7 +242,7 @@ Any message the developer sent that hasn't been answered yet can be cancelled:
 | Question length | 2000 characters |
 | Topic title | 80 characters (developer), 60 (agent) |
 | Answer length | 4000 characters |
-| Options after revisions | 6 |
+| Options on the page | 6, or up to 12 if you asked the agent for that many. The ones you removed don't count |
 | Options you ask to weigh from the page | 12 per decision, the ones turned down included |
 | Metrics and risks you ask to add | 6 per block, 20 per decision |
 | Criteria in the comparison | 12, yours included. You can ask for 12 per decision |

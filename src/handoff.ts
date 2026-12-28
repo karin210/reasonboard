@@ -11,6 +11,8 @@ import {
   pendingFocuses,
   pendingItems,
   pendingOptions,
+  optionNews,
+  pendingPick,
   pendingSections,
   pendingSuggestions,
   pendingViews,
@@ -174,11 +176,11 @@ async function missingFromProject(d: PendingDecision, delivered: NonNullable<Par
  * that is still being written doesn't hold up the developer: what they asked meanwhile comes along.
  */
 function stillOpen(d: PendingDecision): QuestionResult | null {
-  const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d), newItems: pendingItems(d), newCriteria: pendingCriteria(d), focuses: pendingFocuses(d) };
+  const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d), newItems: pendingItems(d), newCriteria: pendingCriteria(d), focuses: pendingFocuses(d), pick: pendingPick(d) };
   const rest = { views: pendingViews(d), sections: pendingSections(d) };
   const some = (lists: object) => Object.values(lists).some((list) => list.length);
-  if (!some(open)) return some(rest) ? (deliverQueued(d) ?? { status: 'question', ...open, ...rest, reminder: true }) : null;
-  return { status: 'question', ...open, ...rest, reminder: true };
+  if (!some(open)) return some(rest) ? (deliverQueued(d) ?? { status: 'question', ...open, ...rest, ...optionNews(d), reminder: true }) : null;
+  return { status: 'question', ...open, ...rest, ...optionNews(d), reminder: true };
 }
 
 /** continue_decision: deliver answers (+ optional revisions), then wait again. */
@@ -219,7 +221,7 @@ export async function continueDecision(
 
   // Everything the agent received must be delivered before it waits again.
   const open = stillOpen(d);
-  if (open?.reminder && !nextSections && !viewSections.length && !focusViews.length && answers.length === 0 && deepDives.length === 0 && suggested.length === 0 && weighed.length === 0 && blockItems.length === 0) {
+  if (open?.reminder && !input.revise?.recommendation && !nextSections && !viewSections.length && !focusViews.length && answers.length === 0 && deepDives.length === 0 && suggested.length === 0 && weighed.length === 0 && blockItems.length === 0) {
     const missing = [
       ...open.questions.map((q) => `question ${q.threadId}`),
       ...open.dives.map((x) => `deep dive for "${x.optionId}"`),
@@ -228,12 +230,13 @@ export async function continueDecision(
       ...open.newItems.map((x) => `item to add ${x.requestId}`),
       ...open.newCriteria.map((x) => `criterion to add ${x.requestId}`),
       ...open.focuses.map((x) => `component on its own ${x.focusId}`),
+      ...open.pick.map(() => 'another recommendation'),
       ...(open.sections.length ? [`sections of the page (${open.sections.join(', ')})`] : []),
       ...open.views.map((x) => `sections of the view ${x.block} (${x.more.join(', ')})`),
     ];
     return {
       ok: false,
-      error: `Still open: ${missing.join(', ')}. Call continue_decision with one answer per threadId, one deepDives entry per requested option, and one suggestedQuestions, weighedOptions or blockItems entry per requestId, one focusViews entry per focusId, nextSections for the rest of the page and viewSections for the rest of a view.`,
+      error: `Still open: ${missing.join(', ')}. Call continue_decision with one answer per threadId, one deepDives entry per requested option, and one suggestedQuestions, weighedOptions or blockItems entry per requestId, one focusViews entry per focusId, nextSections for the rest of the page, viewSections for the rest of a view and revise.recommendation for another recommendation.`,
     };
   }
   if (open) return { ok: true, outcome: open, decision: d, warnings: await withWarnings() };

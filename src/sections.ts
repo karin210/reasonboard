@@ -2,7 +2,7 @@ import { BUILTIN_KINDS } from './blocks.js';
 import { COMPARISON_DATA, EditedCriteria, freeId } from './edits.js';
 import { formatIssues } from './common.js';
 import { sameText } from './items.js';
-import { DecisionRequest, type ContinueDecision } from './schema.js';
+import { StoredRequest, type ContinueDecision, type DecisionRequest } from './schema.js';
 
 // The decision page in parts: it opens with the options and the recommendation, `more` names the sections to come, and
 // the agent sends them with nextSections. The comparison and the diagram, which are otherwise part of the request, can
@@ -10,8 +10,8 @@ import { DecisionRequest, type ContinueDecision } from './schema.js';
 
 const isBuiltin = (kind: string) => (BUILTIN_KINDS as readonly string[]).includes(kind);
 
-/** The request with the sections that arrived, checked whole. Titles in `more` are the ones still to come. */
-export function addPageSections(request: DecisionRequest, entry: NonNullable<ContinueDecision['nextSections']>): { request: DecisionRequest } | { error: string } {
+/** The request with the sections that arrived, checked whole. Titles in `more` are the ones still to come. `off`: options taken off the page. */
+export function addPageSections(request: DecisionRequest, entry: NonNullable<ContinueDecision['nextSections']>, off: string[] = []): { request: DecisionRequest } | { error: string } {
   const before = request.overview?.length ?? 0;
   const sent = entry.sections ?? [];
   let next = request;
@@ -25,7 +25,7 @@ export function addPageSections(request: DecisionRequest, entry: NonNullable<Con
       }
       blocks.push(b);
       if (data === undefined && !perOption) continue;
-      const r = b.kind === 'comparison' ? withComparison(next, data) : withDiagram(next, perOption);
+      const r = b.kind === 'comparison' ? withComparison(next, data, off) : withDiagram(next, perOption);
       if ('error' in r) return { error: `nextSections.sections.${i} (${b.kind}): ${r.error}` };
       next = r.request;
     }
@@ -33,15 +33,15 @@ export function addPageSections(request: DecisionRequest, entry: NonNullable<Con
   }
   const more = entry.more ?? (request.more ?? []).filter((title) => !sent.some((s) => sameText(s.title, title)));
   const overview = [...(next.overview ?? []), ...sections];
-  const parsed = DecisionRequest.safeParse({ ...next, ...(overview.length ? { overview } : {}), more: more.length ? more : undefined });
+  const parsed = StoredRequest.safeParse({ ...next, ...(overview.length ? { overview } : {}), more: more.length ? more : undefined });
   if (parsed.success) return { request: parsed.data };
   // named as the agent sent them
   const issues = parsed.error.issues.map((x) => (x.path[0] === 'overview' && typeof x.path[1] === 'number' && x.path[1] >= before ? { ...x, path: ['nextSections', 'sections', x.path[1] - before, ...x.path.slice(2)] } : x));
   return { error: formatIssues(issues).slice(0, 12).join('; ') };
 }
 
-/** Criteria with every option's scores. */
-function withComparison(request: DecisionRequest, data: unknown): { request: DecisionRequest } | { error: string } {
+/** Criteria with the scores of every option on the page. */
+function withComparison(request: DecisionRequest, data: unknown, off: string[]): { request: DecisionRequest } | { error: string } {
   const r = EditedCriteria.safeParse(data);
   if (!r.success) return { error: `${formatIssues(r.error.issues, 'data').slice(0, 8).join('; ')}\nFormat: ${COMPARISON_DATA}` };
   const criteria = [...request.criteria];
@@ -50,7 +50,7 @@ function withComparison(request: DecisionRequest, data: unknown): { request: Dec
     const stray = Object.keys(scores).find((o) => !options.some((y) => y.id === o));
     if (stray) return { error: `"${stray}" is not an option id (${options.map((o) => o.id).join(', ')})` };
     const i = criteria.findIndex((c) => (id && c.id === id) || sameText(c.name, x.name));
-    const missing = i < 0 ? options.filter((o) => !scores[o.id]).map((o) => o.id) : [];
+    const missing = i < 0 ? options.filter((o) => !scores[o.id] && !off.includes(o.id)).map((o) => o.id) : [];
     if (missing.length) return { error: `"${x.name}": score every option, missing ${missing.join(', ')}` };
     // the weight of one that is already there may be the developer's
     const c = { ...(criteria[i] ?? { id: id ?? freeId('c1', criteria), weight: 3 }), ...Object.fromEntries(Object.entries(x).filter(([k, v]) => v !== undefined && !(k === 'weight' && i >= 0))) } as (typeof criteria)[number];

@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { checkOverview, DeepDiveInput, Overview } from './blocks.js';
+import { viewChanges } from './preview.js';
 import { checkGraph, Id, Level } from './common.js';
 import { ElementCss } from './markup.js';
 
@@ -87,6 +88,8 @@ export const OptionPatch = z.object({
 // ---------- The request ----------
 
 export const MAX_OPTIONS = 6;
+export const MAX_ASKED_OPTIONS = 12; // the page holds more than MAX_OPTIONS only when the developer asked for a number
+export const MAX_VIEW_OPTIONS = 2; // designs of an entire view or a section of one, today's apart: each one is a lot to look at, and to draw
 
 /** Every option's topology change must make sense against today's graph. */
 function checkTopologies(r: { currentTopology?: z.infer<typeof Topology>; options: z.infer<typeof Option>[] }, ctx: z.RefinementCtx, base: PropertyKey[] = []) {
@@ -148,7 +151,15 @@ export const DecisionInput = z.object({
   ),
   context: z.string().min(1).max(2000).describe('Markdown: the problem, constraints, relevant facts from the code'),
   criteria: z.array(Criterion).max(MAX_CRITERIA).default([]).describe('At most 8, the ones that decide it'),
-  options: z.array(Option).min(2).max(MAX_OPTIONS).describe('Include the status quo when it is a real option'),
+  options: z
+    .array(Option)
+    .min(2)
+    .max(MAX_ASKED_OPTIONS)
+    .describe(
+      `Include the status quo when it is a real option. At most ${MAX_OPTIONS}. Designs of an ENTIRE VIEW or a section of one: at most ${MAX_VIEW_OPTIONS} new ones, plus the current design, which the preview shows as "today". ` +
+        'If the developer said how many they want, that many instead, and askedOptions'
+    ),
+  askedOptions: z.number().int().min(1).max(MAX_ASKED_OPTIONS).optional().describe('How many options the developer asked for. Only if they said a number: it lifts the limits of options'),
   topologyTitle: z.string().max(40).optional().describe('What the diagram shows, e.g. "Service topology", "CI pipeline", "Module dependencies"'),
   currentTopology: Topology.optional().describe('The diagram as it is today. Leave it out when the options do not change the structure'),
   overview: Overview.optional(),
@@ -170,7 +181,7 @@ export const DecisionInput = z.object({
     ),
 });
 
-export const DecisionRequest = DecisionInput.superRefine((r, ctx) => {
+function checkRequest(r: z.infer<typeof DecisionInput>, ctx: z.RefinementCtx) {
   const optionIds = new Set<string>();
   r.options.forEach((o, i) => {
     if (optionIds.has(o.id)) ctx.addIssue({ code: 'custom', message: `duplicate option id "${o.id}"`, path: ['options', i, 'id'] });
@@ -195,7 +206,25 @@ export const DecisionRequest = DecisionInput.superRefine((r, ctx) => {
 
   checkTopologies(r, ctx);
   if (r.overview) checkOverview(r.overview, optionIds, ctx, ['overview']);
+}
+
+/** What request_decision was sent, whole. */
+export const DecisionRequest = DecisionInput.superRefine((r, ctx) => {
+  checkRequest(r, ctx);
+  const asked = r.askedOptions ?? 0;
+  const most = Math.max(MAX_OPTIONS, asked);
+  if (r.options.length > most)
+    ctx.addIssue({ code: 'custom', path: ['options'], message: `at most ${most} options (${r.options.length}); more only if the developer asked for a number: say it in askedOptions` });
+  const drawn = new Set((r.overview ?? []).flatMap((sec) => sec.blocks.flatMap((b) => (b.kind === 'preview' ? viewChanges(b.perOption) : []))));
+  if (drawn.size > Math.max(MAX_VIEW_OPTIONS, asked))
+    ctx.addIssue({
+      code: 'custom',
+      path: ['options'],
+      message: `designs of an entire view or a section of one: at most ${MAX_VIEW_OPTIONS} besides the current one ("today"), and there are ${drawn.size}. Keep the ones that differ most; the developer can ask for more on the page. Only if they said how many they want: askedOptions with that number`,
+    });
 });
+/** The same later on: with what was added to it, and the options taken off the page still in it (their number is checked where they are added). */
+export const StoredRequest = DecisionInput.extend({ options: z.array(Option).min(1).max(MAX_ASKED_OPTIONS * 4) }).superRefine(checkRequest);
 
 // What the browser sends when the developer clicks (validated against the request's option ids server-side).
 export const DecisionSubmission = z.object({
@@ -206,8 +235,12 @@ export const DecisionSubmission = z.object({
 // The browser asks for a deep dive of one option.
 export const DiveRequest = z.object({ optionId: Id });
 
-// The developer wants another option on the page: the agent weighs it like the others.
-export const OptionRequest = z.object({ name: z.string().trim().min(1).max(120) });
+// Another option on the page (the agent weighs it like the others), one taken off it, or one put back.
+export const OptionAction = z.union([
+  z.object({ name: z.string().trim().min(1).max(120) }),
+  z.object({ action: z.enum(['remove', 'restore']), id: Id }),
+]);
+export type OptionAction = z.infer<typeof OptionAction>;
 
 // ---------- Discussion ----------
 
@@ -333,7 +366,7 @@ export const ContinueDecision = z.object({
       addOverview: SectionsLike.pipe(Overview).optional().describe('Sections added at its end (what is there stays)'),
     })
     .optional()
-    .describe('Options cannot be removed'),
+    .describe('Only the developer removes options, on the page'),
   nextSections: z
     .object({
       sections: SectionsLike.pipe(Overview).optional().describe('As in request_decision.overview. "comparison" and "diagram" may bring their data'),
@@ -372,7 +405,7 @@ export const ContinueDecision = z.object({
   editBlocks: z
     .array(
       z.object({
-        threadId: ThreadId.describe('The question that asked for it, answered in this same call'),
+        threadId: ThreadId.optional().describe('The question that asked for it, answered in this same call. Not to give a new option its tab'),
         block: z.string().max(64).describe('Its address from the question result, e.g. "decision/1.0" or "comparison"'),
         kind: z.string().max(16).describe('Its kind, which stays'),
         data: z.unknown().optional().describe('The whole block as it should be'),
