@@ -11,6 +11,7 @@ import * as z from 'zod/v4';
 import { getById } from './store.js';
 import { VERSION } from './common.js';
 import { resolveProjectRoot } from './files.js';
+import { mediaErrors, mediaProblem } from './preview.js';
 import { closeDecision, continueDecision, formatDuration, runDecision, waitDecision, DEFAULT_TIMEOUT_MS, type WaitOptions } from './handoff.js';
 
 // NOTE: stdout carries the MCP protocol. Never console.log; use console.error.
@@ -60,7 +61,7 @@ export const INSTRUCTIONS =
   'engineering paths (libraries, architectures, data models, APIs, infra, migrations, designs) beyond a few ' +
   "short paragraphs. Rule of thumb: if you'd write a table or pros/cons per option, open the view instead. " +
   'Short or single-path answers stay in the chat.\n\n' +
-  'That covers the developer asking "X or Y?", "how should we...?", "what are our options for...?" or for designs of a UI component (the view shows a mockup of each, without touching the project), and your ' +
+  'That covers the developer asking "X or Y?", "how should we...?", "what are our options for...?", for designs of a UI component, or to see one with a change ("how would it look without...?": the view shows it as it is and changed, without touching the project), and your ' +
   'own task reaching a fork with real trade-offs. Answer in the chat instead when there is one clear path, ' +
   "the choice is small and easy to change (naming, a local refactor), the codebase's own patterns already " +
   'settle it, the developer already chose or left it to you, or you already showed that comparison in this task.\n\n' +
@@ -113,7 +114,7 @@ function createServer(): McpServer {
         'requests and options to weigh from the view (answer with continue_decision; the view stays open), "still waiting" (call it again), or ' +
         '"away": they never opened the view (or left it, if so configured) and may answer in chat. Research narrowly first, in the project the decision is about (pass its absolute path as projectRoot: your working directory, or the folder the developer named): grep and read only the code the decision touches, ' +
         'not whole docs or journals; at most one or two web lookups. If the developer writes to you in another language than English, set language and write the view in it. Compose overview (shown below the option cards, comparing ' +
-        'THESE options) with the formats from get_block_catalog, led by the visual for what the developer must understand to choose: how data or control moves > a graph per option; what it is like to write > code per option (never setup code); how a UI component would look > preview, a mockup per option; or metrics, a sequence, a tree. ' +
+        'THESE options) with the formats from get_block_catalog, led by the visual for what the developer must understand to choose: how data or control moves > a graph per option; what it is like to write > code per option (never setup code); how a UI component would look > preview, the real component as it is today and with each option\'s change; or metrics, a sequence, a tree. ' +
         'Send the {"kind":"diagram"} built-in only when the options change the parts of the system or their connections, and place it in overview: currentTopology is today; each option.topology ' +
         'lists only what changes (new/changed nodes, new edges, removeNodes, removeEdges). ' +
         'In overview, what applies whatever is chosen (prerequisites, setup) goes above the cards with placement "before". ' +
@@ -126,6 +127,8 @@ function createServer(): McpServer {
       const project = await resolveProjectRoot(req.projectRoot);
       if (!project.ok)
         return { content: [{ type: 'text' as const, text: `projectRoot: ${project.error}. Nothing was opened: pass the absolute path of the project you researched.` }], isError: true };
+      const files = await mediaErrors(req.overview, project.root);
+      if (files.length) return { content: [{ type: 'text' as const, text: `${mediaProblem(files)} Nothing was opened; fix it and call request_decision again.` }], isError: true };
       const fresh = Date.now() - catalogFetchedAt < CATALOG_FRESH_MS;
       const { outcome, decision } = await runDecision(req, {
         ...waitOptions(ctx as unknown as Ctx),

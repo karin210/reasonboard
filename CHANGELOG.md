@@ -10,8 +10,9 @@
   your own and the agent scores every option by them.
 - **Change a block from the discussion:** point at any block, the comparison or the diagram and ask for a change. The agent edits it in place instead of adding
   another one, and the thread links to it. If that kind of block can't show what you ask for, the answer says why.
-- **See a component before building it:** ask the agent to compare designs of a UI component, and the view shows a mockup of each option next to today's, drawn from your
-  code: hover, states, phone width and dark theme included. Your project isn't touched.
+- **See a component before building it:** ask the agent to compare designs of a UI component, or how one would look with a change ("the hero without the logo's grey
+  background"), and the view shows it as it is today and as each option leaves it. It uses your own code and your project's images, and only what the option changes differs:
+  hover, states, phone width and dark theme included. Your project isn't touched.
 - **No more Record decision switch:** the agent documents every decision you submit. If you don't want a record for one, tell the agent in its chat before you submit.
 
 ## 0.1.0-beta.4 (2026-12-23)

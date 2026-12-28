@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { DecisionSubmission, DeveloperMessage, BlockItemAction, CriteriaAction, DiveRequest, OptionRequest, QuestionSuggestionRequest, WithdrawMessage } from './schema.js';
 import { isSymbolName, listProjectFiles, readProjectFile, resolveSymbols } from './files.js';
 import { blockContent } from './edits.js';
-import { PREVIEW_CSP, PreviewData, previewDocument } from './preview.js';
+import { PREVIEW_CSP, previewDocument, withMedia, type PreviewData } from './preview.js';
 import { currentEditor, isEditorId, setEditor } from './editor.js';
 import {
   bumpAll,
@@ -182,8 +182,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const q = url.searchParams;
     const d = getAuthorized(preview[1]!, q.get('t'));
     const block = d && blockContent(d, q.get('at') ?? '', q.get('tab') ?? '');
-    const data = block?.kind === 'preview' ? PreviewData.safeParse(block.data) : undefined;
-    const html = data?.success ? previewDocument(data.data, Number(q.get('state')), d!.request.language) : undefined;
+    const mockup = block?.kind === 'preview' ? await withMedia(block.data as PreviewData, Number(q.get('state')), d!.projectRoot) : undefined;
+    const html = mockup && previewDocument(mockup, 0, d!.request.language);
     if (html === undefined) return notFound(res);
     return send(res, 200, 'text/html; charset=utf-8', html, { 'Content-Security-Policy': PREVIEW_CSP, 'X-Frame-Options': 'SAMEORIGIN' });
   }

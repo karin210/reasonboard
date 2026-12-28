@@ -4,10 +4,10 @@
 import { h, pageUrl } from './shared.js';
 import { tr } from './i18n.js';
 
-const DESKTOP = 1280; // the width of the window the mockup believes it is in: its media queries go by it
+const DESKTOP = 1440; // the width of the window the mockup believes it is in: its media queries go by it (its height: src/preview.ts)
 const PHONE = 375;
 const PAD = 48; // the document's own padding, both sides
-const MAX_HEIGHT = 900;
+const MAX_HEIGHT = 1600;
 
 const views = new Map(); // address -> { phone, dark, state }: kept when the block is drawn again
 
@@ -18,14 +18,17 @@ const views = new Map(); // address -> { phone, dark, state }: kept when the blo
  */
 export function previewBlock(b, at, options = []) {
   const tabs = b.perOption ? [{ id: 'today', name: tr('today') }, ...options].filter((x) => b.perOption[x.id]) : [{ id: '', name: null }];
-  const shown = tabs.map((x) => ({ ...x, data: b.perOption ? b.perOption[x.id] : b.data })).filter((x) => x.data);
+  const all = tabs.map((x) => ({ ...x, data: b.perOption ? b.perOption[x.id] : b.data })).filter((x) => x.data);
+  // an option that looks like today is not drawn twice: today's mockup carries its name too
+  const shown = all.filter((x) => !x.data.same);
+  if (all.length > shown.length) shown[0].name = [shown[0].name, ...all.filter((x) => x.data.same).map((x) => x.name)].join(' · ');
   if (!shown.length) return null;
   const states = [...new Set(shown.flatMap((x) => x.data.states.map((s) => s.name)))];
   const view = views.get(at) ?? { phone: false, dark: false, state: states[0] };
   if (!states.includes(view.state)) view.state = states[0];
   views.set(at, view);
   const hasDark = shown.some((x) => /\.dark\b/.test(x.data.css));
-  const width = Math.max(...shown.map((x) => x.data.width));
+  const width = Math.max(...shown.map((x) => outer(x.data)));
 
   const mockups = shown.map((x) => mockup(x, at, view));
   const grid = h('div', { class: 'pv-grid' }, mockups.map((m) => m.el));
@@ -46,7 +49,7 @@ export function previewBlock(b, at, options = []) {
   );
   function draw() {
     // small components go side by side, wide ones under each other
-    const min = Math.min(view.phone ? PHONE : width + PAD, 1100);
+    const min = Math.min(view.phone ? PHONE : width, 1100);
     grid.style.gridTemplateColumns = `repeat(auto-fit, minmax(min(100%, ${Math.max(260, min)}px), 1fr))`;
     groups.forEach((update) => update());
     mockups.forEach((m) => m.draw());
@@ -54,6 +57,9 @@ export function previewBlock(b, at, options = []) {
   draw();
   return h('div', { class: 'previews' }, tools, grid, h('p', { class: 'hint pv-note' }, tr('preview.note')));
 }
+
+/** The width a mockup takes, with its padding. A "full" one spans the window and has none. */
+const outer = (data) => (data.width === 'full' ? DESKTOP : Math.min(DESKTOP, data.width + PAD));
 
 function mockup({ id, name, data }, at, view) {
   const label = name ? tr('preview.of', { option: name }) : tr('preview.label');
@@ -69,7 +75,7 @@ function mockup({ id, name, data }, at, view) {
     if (!room || !doc?.getElementById('component')) return; // not loaded, or not on the page yet
     doc.documentElement.classList.toggle('dark', view.dark);
     const seen = view.phone ? PHONE : DESKTOP;
-    const scale = Math.min(1, room / (view.phone ? PHONE : Math.min(DESKTOP, data.width + PAD)));
+    const scale = Math.min(1, room / (view.phone ? PHONE : outer(data)));
     Object.assign(frame.style, { width: `${seen}px`, height: '0px', transform: `scale(${scale})`, left: `${(room - seen * scale) / 2}px` });
     const height = Math.min(MAX_HEIGHT, Math.max(40, doc.documentElement.scrollHeight));
     frame.style.height = `${height}px`;

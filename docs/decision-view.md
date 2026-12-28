@@ -36,7 +36,7 @@ The view is in the language you write to the agent in. The page's own text (butt
 
 The **?** inside a control opens the part of the [guide](https://karin210.github.io/reasonBoard-website/guide) that
 explains it, in a new tab, in English or Spanish like the page. There is one for the status pill, the linked editor, your
-choice, **Stop task**, **Submit decision**, the **Discussion** button, the discussion's topics,
+reason, your choice, **Stop task**, **Submit decision**, the **Discussion** button, the discussion's topics,
 **Start topic** and the context picker.
 
 ## Header
@@ -136,17 +136,24 @@ after the recommendation, so you read it before comparing. The agent marks those
 
 ## Component previews
 
-Ask the agent to compare designs of a UI component ("show me two ways to restyle the product card") and the page shows a mockup of
-each option next to **Today**. Nothing in your project changes.
+Ask the agent to compare designs of a UI component ("show me two ways to restyle the product card"), or to see one with a change
+("how would the hero look without the logo's grey background?"). The page shows the component as it is **Today** and as each option
+leaves it. Nothing in your project changes.
 
-- **They are live HTML and CSS:** hover and focus them. **State** switches between the ones the agent drew (default, disabled, error…).
-- **Screen width** shows them as on a desktop (a 1280 px window) or a phone (375 px). One too wide for its column is scaled down, and says by how much.
+- **It's your component, not a drawing of it:** the agent copies its markup and styles, and reasonBoard puts in your project's own images.
+  Each option holds only what it changes, so that is the only difference you see.
+- **An option that looks like today** isn't drawn twice: its name goes next to **Today**.
+
+- **They are live HTML and CSS:** hover and focus them. **State** switches between the component's own (default, disabled, error…).
+- **Screen width** shows them as on a desktop (a 1440 × 900 window) or a phone (375 × 812), following your styles for each. Sections that span the window, such as a hero, are shown whole. One too wide for its column is scaled down, and says by how much.
 - **Theme** appears when the mockups have a dark version.
+- **The buttons apply to every mockup at once,** so you always compare like with like. If one doesn't have the state you picked, it says so.
+- They can also appear on a [deep dive](deep-dive.md), and [saved as an image](#saving-sections-as-images) as you see them.
 - **To change one,** [point at it](discussion.md#changing-a-block) in the discussion and say what: "make the button smaller". You point at the mockup as a whole, not at a part of it.
 
-The agent draws them from your component's code and styles, so they are a forecast: the final result may differ a little. Your
-own fonts show only if they are installed on your computer, and photos are drawn as boxes. They are for one component, not a whole
-screen: for screens and flows the agent uses wireframes.
+The agent copies your code by hand, so the final result may differ a little. Fonts and images from the web (Google Fonts, a CDN) aren't
+loaded: a font shows if it's a file of your project or installed on your computer, and a similar one takes its place if not. Entrance
+animations are shown finished. Previews are for one component or section, not a whole screen: for screens and flows the agent uses wireframes.
 
 ## Comparison
 
@@ -253,7 +260,7 @@ The final step, and the only place to finish. It's pinned at the bottom of every
 dives included, and tinted so it isn't mistaken for the discussion panel's message box
 beside it. A line at its top says how to finish:
 
-- **Why? (optional)**: your reason, as short as you like (up to 2,000 characters). It goes to the agent with your choice, for
+- **Why? (optional)** ("Custom decision reasoning"): your reason, as short as you like (up to 2,000 characters). It goes to the agent with your choice, for
   the [decision record](#decision-record), and is shared by the decision's tabs too.
 - **Your choice**, then **Submit decision**: pick an option from the list and send it to the agent. The choice is
   shared by the decision's tabs, so you can pick on one page and confirm on another. See

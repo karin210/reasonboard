@@ -20,6 +20,7 @@ import {
 } from './store.js';
 import { getOrigin, maybeIdleShutdown } from './http.js';
 import { listProjectFiles } from './files.js';
+import { mediaErrors, mediaProblem } from './preview.js';
 import { tryOpenBrowser } from './open.js';
 
 // No timeout by default: discussions can take a while. Set REASONBOARD_TIMEOUT_MS to bring one back: the
@@ -141,6 +142,8 @@ export async function continueDecision(
   const weighed = input.weighedOptions ?? [];
   const blockItems = input.blockItems ?? [];
   const editBlocks = input.editBlocks ?? [];
+  const files = await mediaErrors([deepDives, editBlocks, input.revise], d.projectRoot);
+  if (files.length) return { ok: false, error: `${mediaProblem(files)} Nothing was applied; fix it and call continue_decision again.` };
   const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems, editBlocks);
   if (!applied.ok) return { ok: false, error: `${applied.error}. Nothing was applied; fix it and call continue_decision again.` };
   // Checked alongside the wait (it lists the project's files), so the wait starts at once; its

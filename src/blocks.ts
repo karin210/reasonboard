@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { PreviewData } from './preview.js';
+import { PreviewData, previewTabSchema, previewTabsIssue } from './preview.js';
 import { Change, checkGraph, formatIssues, Id, Level, lineCount, RelPath } from './common.js';
 
 // Deep-dive pages are composed from a catalog of generic blocks. Blocks are named after the SHAPE of
@@ -230,11 +230,15 @@ export const BLOCKS = {
   preview: {
     schema: PreviewData,
     spec:
-      'a mockup of ONE standalone UI component, ONLY when the choice is how it looks (the project is not touched). First read the component and its styles: use the real colours, type, spacing, radius and texts. ' +
-      'Same content in every option and in "today" (always include it), so only the design differs. width: the px it takes in the app. ' +
-      'Plain HTML and CSS: translate Tailwind or a component library to CSS. No scripts, links to files or images (inline SVG, or a box for a photo); no vh units or fixed position. ' +
-      'Hover and focus work through CSS; if the app has a dark theme, put it under ".dark". 1-4 states, with the same names in every option. ' +
-      '{"width":320,"css":".card{...}.card:hover{...}.dark .card{...}","states":[{"name":"Default","html":"<article class=\\"card\\">...</article>"}],"note":"optional"}',
+      'ONE UI component or section (a card, a hero) as it is and as each option leaves it, ONLY when the choice is how it looks (the project is not touched). ' +
+      '"today" is the REAL component, not a drawing of it: read its code and copy ALL of its markup and CSS, with the variables and global styles it uses, its @media rules and real texts ' +
+      '(Tailwind or a component library: the CSS it amounts to). Use its real images and logo by their path in the project, in src or url(): "public/hero.jpg". Never redraw, simplify or replace them. ' +
+      'Each option sends ONLY what it changes in "today": {"change":".hero__logo{background:none}"}, CSS that comes after today\'s; if its markup changes, also "states" with those states whole. {} = looks like today. ' +
+      'If they asked to see one change, that change exactly as asked is the FIRST option and nothing else moves in it; ideas of your own go after it. ' +
+      'width: the px it takes in the app, or "full" if it spans the window (a hero, a header), shown in a real window (1440x900, phone 375x812; vh works). ' +
+      'The page has a Desktop/Phone switch that the @media rules follow, so states are never screen sizes: they are the component\'s own (Default, Error, Sold out), 1-4. ' +
+      'No scripts, web files or fixed position. Hover and focus work through CSS; a dark theme goes under ".dark". ' +
+      '"today": {"width":320,"css":".card{...}@media(max-width:600px){...}","states":[{"name":"Default","html":"<article class=\\"card\\"><img src=\\"public/shoe.jpg\\" alt=\\"\\">...</article>"}],"note":"optional"}. Without perOption (a deep dive), send it whole, like "today"',
   },
   wireframes: {
     schema: z
@@ -420,12 +424,14 @@ export function checkOverview(overview: Overview, optionIds: Set<string>, ctx: z
       for (const [key, data] of entries) {
         const path = key ? [...at, 'perOption', key] : [...at, 'data'];
         if (key && key !== 'today' && !optionIds.has(key)) issue(path, `"${key}" is not an option id (or "today")`);
-        const r = BLOCKS[kind].schema.safeParse(data);
+        const r = blockSchema(kind, key, data).safeParse(data);
         if (!r.success) {
           failed = true;
           for (const x of r.error.issues) issue([...path, ...x.path], x.message);
         }
       }
+      const odd = !failed && kind === 'preview' && b.perOption ? previewTabsIssue(b.perOption) : undefined;
+      if (odd) issue([...at, 'perOption', odd.tab], odd.message);
       if (failed) issue([...at, 'kind'], `expected the ${kind} format: ${BLOCKS[kind].spec}`);
     })
   );
@@ -433,10 +439,12 @@ export function checkOverview(overview: Overview, optionIds: Set<string>, ctx: z
 }
 
 /** Block data with its defaults applied (validated already). */
-export function parseBlockData(kind: string, data: unknown): unknown {
-  const b = BLOCKS[kind as BlockKind];
-  return b ? b.schema.parse(data) : data;
+export function parseBlockData(kind: string, data: unknown, tab = ''): unknown {
+  return BLOCKS[kind as BlockKind] ? blockSchema(kind as BlockKind, tab, data).parse(data) : data;
 }
+
+/** The format of a block's data in one of its tabs ("" without tabs). Only a preview's differs: an option may send just its change. */
+export const blockSchema = (kind: BlockKind, tab: string, data: unknown): z.ZodType => (kind === 'preview' ? previewTabSchema(tab, data) : BLOCKS[kind].schema);
 
 // ---------- what the agent is told, only when it needs it ----------
 
@@ -450,7 +458,7 @@ const PICK_VISUALS =
   'from its trigger to its effect (e.g. add to cart > store > what re-renders), so the tabs differ only where the options do. ' +
   'What it is like to write (API, syntax, query, config): code, the same small piece of this project per option (about 5-20 lines). ' +
   'Who calls whom, and when: sequence. How much: metrics or chart. Where files go: tree. Data shapes: entities. Which parts exist or connect: graph or diagram. ' +
-  'How a UI component looks (design, style, variants): preview, one per option plus "today". ' +
+  'How a UI component looks (design, style, variants, "show me X without Y"): preview, "today" plus what each option changes in it. ' +
   'Code must show the part that differs in daily use, never installation or setup boilerplate (creating a store, a provider, a client): it looks alike in every option.';
 
 /** Which blocks tend to explain which kind of decision. A hint, not a rule. */

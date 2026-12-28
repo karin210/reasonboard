@@ -10,6 +10,7 @@
 // with preview.es.json (another payload stays as it is; other languages only change the page's own text).
 // Usage: npm run preview -- [payload.json] [--no-open] [--layout=a|b] [--lang=es]
 import { existsSync, readFileSync } from 'node:fs';
+import { wholePreviews } from '../dist/preview.js';
 
 const args = process.argv.slice(2);
 if (args.includes('--no-open')) process.env.REASONBOARD_NO_OPEN = '1';
@@ -219,7 +220,7 @@ function simulatedEdit(decision, threadId, block, asked) {
     sequence: (x) => ({ ...x, messages: [...x.messages, { ...x.messages[0], label, change: 'added' }] }),
     graph: (x) => ({ ...x, nodes: [...x.nodes, { id: 'simulated', label, change: 'added' }], edges: [...(x.edges ?? []), { from: x.nodes[0].id, to: 'simulated' }] }),
     comparison: (x) => [{ ...x[0], name: label }, ...x.slice(1)],
-    preview: (x) => ({ ...x, css: `${x.css}#component{outline:3px dashed tomato}` }),
+    preview: (x) => (x.width ? { ...x, css: `${x.css}#component{outline:3px dashed tomato}` } : x), // an option only holds its change: it follows today's
     diagram: (x) => ({ ...x, nodes: [...(x.nodes ?? []), { id: 'simulated', label }] }),
   }[kind];
   const edit = { threadId, block, kind };
@@ -451,8 +452,9 @@ function simulatedDeepDive(decision, optionId) {
     }))
     .filter((sec) => sec.blocks.length);
   // a decision about how a component looks: its page starts with that option's mockup
-  const mockup = decision.request.overview?.flatMap((sec) => sec.blocks).find((b) => b.kind === 'preview')?.perOption?.[optionId];
-  if (mockup) sections.unshift({ title: 'The component', blocks: [{ kind: 'preview', data: mockup }] });
+  const mockup = decision.request.overview?.flatMap((sec) => sec.blocks).find((b) => b.kind === 'preview')?.perOption;
+  const { same, ...whole } = (mockup && wholePreviews(mockup)[optionId]) ?? {};
+  if (whole.width) sections.unshift({ title: 'The component', blocks: [{ kind: 'preview', data: whole }] });
   return { optionId, benefits: chips.length ? chips : ['Simpler code'], sections };
 }
 

@@ -181,6 +181,16 @@ export type ReadResult = { ok: true; content: string } | { ok: false; status: nu
 
 /** Current content of one project file (relative path), with all the safety checks. */
 export async function readProjectFile(root: string, rel: string): Promise<ReadResult> {
+  const f = await locate(root, rel);
+  if (!f.ok) return f;
+  if (f.size > MAX_FILE_BYTES) return { ok: false, status: 413, error: 'too large to show' };
+  const buf = await readFile(f.real);
+  if (buf.includes(0)) return { ok: false, status: 415, error: 'binary file' };
+  return { ok: true, content: buf.toString('utf8') };
+}
+
+/** Where a file of the project really is, if it may be read at all. */
+async function locate(root: string, rel: string): Promise<{ ok: true; real: string; size: number } | { ok: false; status: number; error: string }> {
   if (isSecretPath(rel)) return { ok: false, status: 403, error: 'looks like a secrets file: not shown' };
   const abs = path.resolve(root, rel);
   if (!inside(abs, root)) return { ok: false, status: 403, error: 'outside the project' };
@@ -194,8 +204,41 @@ export async function readProjectFile(root: string, rel: string): Promise<ReadRe
   if (!inside(real, realRoot)) return { ok: false, status: 403, error: 'outside the project' };
   const st = await stat(real);
   if (!st.isFile()) return { ok: false, status: 404, error: 'not a file' };
-  if (st.size > MAX_FILE_BYTES) return { ok: false, status: 413, error: 'too large to show' };
-  const buf = await readFile(real);
-  if (buf.includes(0)) return { ok: false, status: 415, error: 'binary file' };
-  return { ok: true, content: buf.toString('utf8') };
+  return { ok: true, real, size: st.size };
+}
+
+// ---------- images and fonts for the mockups of components (src/preview.ts) ----------
+
+const MEDIA_TYPES: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml', ico: 'image/x-icon',
+  woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf',
+};
+const MAX_MEDIA_BYTES = 6_000_000;
+// Code names an image as the site serves it ("/hero.jpg", "~/assets/hero.jpg"): these are the folders that stands for.
+const MEDIA_ROOTS = ['', 'public/', 'static/', 'src/', 'app/'];
+
+/** An image or a font of the project as a data: URI, by its path in the project or the one its code uses. */
+export async function readProjectMedia(root: string, ref: string): Promise<{ ok: true; uri: string } | { ok: false; error: string; uri?: undefined }> {
+  let rel = ref.replace(/[?#].*$/s, '');
+  try {
+    rel = decodeURIComponent(rel);
+  } catch {
+    // a % that is part of the name
+  }
+  rel = rel.replace(/^(?:[~@]?\/|\.\/)+/, '');
+  const type = MEDIA_TYPES[path.extname(rel).slice(1).toLowerCase()];
+  if (!type) return { ok: false, error: `not an image or a font (${Object.keys(MEDIA_TYPES).join(', ')})` };
+  let error = `not in the project (${root}); give its path from there, e.g. public/${path.posix.basename(rel)}`;
+  for (const base of MEDIA_ROOTS) {
+    const f = await locate(root, base + rel);
+    if (!f.ok) {
+      if (f.status === 403) error = f.error;
+      continue;
+    }
+    if (f.size > MAX_MEDIA_BYTES) return { ok: false, error: `too heavy (${(f.size / 1e6).toFixed(1)} MB, at most ${MAX_MEDIA_BYTES / 1e6} MB)` };
+    // the real file's name counts too: a link called x.png does not make anything else an image
+    if (isSecretPath(f.real.replace(/\\/g, '/')) || !MEDIA_TYPES[path.extname(f.real).slice(1).toLowerCase()]) return { ok: false, error: 'not an image or a font' };
+    return { ok: true, uri: `data:${type};base64,${(await readFile(f.real)).toString('base64')}` };
+  }
+  return { ok: false, error };
 }

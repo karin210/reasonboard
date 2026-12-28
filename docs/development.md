@@ -18,10 +18,12 @@
 ```bash
 npm run preview -- examples/zustand-to-jotai.json
 npm run preview -- examples/monorepo-vs-split.json
+npm run preview -- examples/product-card-design.json
 ```
 
 The monorepo example also has a composed `overview`, so its decision page shows the agent's own sections
-(per-option tabs, the diagram and the comparison placed among them). The other example shows the default.
+(per-option tabs, the diagram and the comparison placed among them). The zustand example shows the default, and the product card
+shows [component previews](decision-view.md#component-previews), on the decision page and at the top of each deep dive.
 
 This opens the decision view for a payload, with a **simulated agent**:
 
@@ -30,7 +32,6 @@ This opens the decision view for a payload, with a **simulated agent**:
 - An option typed next to **Options** is added with made-up data. With the word "none" in it, it's turned down.
 - A metric or a risk added under its block gets made-up data. With "none" in it, it's turned down; a risk with "only" in it goes to the first option alone.
 - Pointing at a block and asking to "change" or "add" something changes that block; with "impossible" in it, the answer says it can't.
-- `npm run preview -- examples/product-card-design.json` shows [component previews](decision-view.md#component-previews).
 - A criterion added under the comparison gets made-up scores, or is turned down with "none" in it.
 - Asking about an "alternative" adds an option, so you can see revisions.
 - Asking for a "graph", "chart", "diagram" or "table" adds a section on the page you asked from (a deep dive
@@ -60,12 +61,12 @@ runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, a
 
 | Suite | Covers |
 |---|---|
-| `scripts/smoke-http.mjs` | Tokens, Host check, CSP, assets, path traversal, expiry, no HTML assignment in the page code |
+| `scripts/smoke-http.mjs` | Tokens, Host check, CSP, assets, path traversal, expiry, no HTML assignment in the page code, and component previews: their policy, unsafe markup rejected, images only from the project, and options as changes of today's |
 | `scripts/smoke-i18n.mjs` | Every text the UI asks for is in `en.json` and the other way round, each translation has the same keys and placeholders, the English in the HTML matches, and a decision's language reaches the page |
 | `scripts/smoke-setup.mjs` | `reasonboard setup`, `reasonboard allow` and `reasonboard uninstall` on a throwaway home folder: each agent's registration and rule, added and removed, existing settings and comments kept, broken files left alone |
 | `scripts/smoke-open.mjs` | Which command opens the browser on each OS, run for real against stand-ins on macOS and Linux; the display and editor found when the client passes few variables; the home folder check |
 | `scripts/smoke-handoff.mjs` | Choose, stop, timeout, a cancelled call leaving the view open, progress heartbeats, CSRF checks, first-outcome-wins, short waits ("still waiting"), presence (leaving the view, never looking at it), `close_decision` |
-| `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the decision page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
+| `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the decision page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
 
 They play both sides: the developer with raw HTTP requests, like the page, and the agent through the same
 functions the MCP tools use.
@@ -102,7 +103,8 @@ For a graphical client, use the MCP Inspector: `npx @modelcontextprotocol/inspec
 
 - **Never write to stdout** in the server (`console.log`). Stdout carries the MCP protocol, and a stray line
   breaks the connection. Use `console.error`.
-- **Never render agent text as HTML** in `ui/app.js`. Use the `h()` helper and text nodes. There are no
+- **Never render agent text as HTML** in the page. Use the `h()` helper and text nodes. The mockups of `preview` blocks are the one exception,
+  in documents of their own (`src/preview.ts`). There are no
   `style` attributes either, because the CSP blocks them: use classes, or `element.style` from JavaScript.
 - **No text in the code**: what the page says goes in `ui/locales/`, in every language. See
   [Text in the code](languages.md#text-in-the-code).

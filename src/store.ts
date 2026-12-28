@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { BLOCKS, MAX_DIVE_BLOCKS, MAX_DIVE_SECTIONS, parseBlockData, validateDive, type BlockKind, type DeepDive, type DeepDiveInput } from './blocks.js';
 import { DEFAULT_ROOT } from './files.js';
+import { wholePreviews } from './preview.js';
 import { activeCriteria, addressOf, freeId, mapPlaces, pageSections, pointedBlock, prepareEdit, sameBlock, samePage, type PreparedEdit } from './edits.js';
 import { blockAt, follow, labelOf, labelsIn, parseCriterion, parseItems, placeOf, sameText, type Place, type Placed, type Sections, type Spot } from './items.js';
 import { DecisionRequest, expandTopology, MAX_CRITERIA, MAX_OPTIONS, type BlockItemAction, type BlockTarget, type ContinueDecision, type CriteriaAction, type DeveloperMessage, type MessagePage, type ReferenceTarget, type WithdrawMessage } from './schema.js';
@@ -1125,10 +1126,15 @@ function pageRequest(r: DecisionRequest) {
       blocks: sec.blocks.map((b) => ({
         ...b,
         data: b.data === undefined ? undefined : parseBlockData(b.kind, b.data),
-        perOption: b.perOption ? Object.fromEntries(Object.entries(b.perOption).map(([k, v]) => [k, parseBlockData(b.kind, v)])) : undefined,
+        perOption: b.perOption ? parsedTabs(b.kind, b.perOption) : undefined,
       })),
     })),
   };
+}
+
+function parsedTabs(kind: string, perOption: Record<string, unknown>) {
+  const tabs = Object.fromEntries(Object.entries(perOption).map(([k, v]) => [k, parseBlockData(kind, v, k)]));
+  return kind === 'preview' ? wholePreviews(tabs) : tabs;
 }
 
 /** The "today" paths of the files a deep dive (or a part of one) shows: what it edits, moves or removes. */

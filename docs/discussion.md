@@ -115,7 +115,7 @@ thread says which block changed, and **Show it** takes you there.
 - A question about a block is just a question: nothing changes. You can also name the block instead of pointing at it.
 
 How it works: the picker sends the block's place with the reference (`target`, `targetOf` in `ui/picker.js`). The agent gets the
-block's address (such as `decision/1.0`), what it shows now and its format, and answers with `editBlocks` in `continue_decision`
+block's address (such as `decision/1.0`), what it shows now (past 12,000 characters, it works from what it last sent) and its format, and answers with `editBlocks` in `continue_decision`
 ([`src/edits.ts`](../src/edits.ts)). If it tries to add a section for a question that points at a block, reasonBoard asks it once
 whether it meant to change that block; a request for something new still goes through.
 

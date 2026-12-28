@@ -30,10 +30,13 @@ options in reasonBoard".
 
 - **You decide.** The agent's recommendation is shown, never preselected.
 - **On record.** Add why you chose it, if you like. The agent develops your reason and documents the decision (an ADR) following your project's conventions, or in `docs/`.
+- **Your criteria.** Set how much each one matters and recalculate the totals. Add your own criteria, metrics, risks or another option, and the agent
+  works them out; take off what doesn't matter to you.
+- **See it before building it.** Compare designs of a UI component, with your own code and images, next to today's, without touching your project.
 - **Discussion.** Ask questions next to the options. The agent can read your code, revise the options or add new ones.
 - **Deep dives.** Open any option in its own tab, with diagrams, data models, code and risks.
 - **Your language.** Ask in Spanish and the whole view is in Spanish, buttons included.
-- **UI on demand.** Ask for another chart, diagram or table and it's added to the page.
+- **UI on demand.** Ask for another chart, diagram or table and it's added to the page. Point at one that's there and ask for a change, and it changes in place.
 - **Local.** The page is served from `127.0.0.1`, behind a secret token for each decision. See [Security](docs/security.md).
 
 ## Known limitations
@@ -44,6 +47,7 @@ This is a beta: the tools and settings may still change between versions.
   the rest in English. [Adding a language](docs/languages.md#adding-a-language) takes one file.
 - Node.js 20 or later is required, whatever language your project is in.
 - The decision record (ADR) is written by your agent, not by reasonBoard: check it like any other change it makes.
+- Component previews are the agent's copy of your code, for one component or section and not a whole screen: the final result may differ a little, and web fonts aren't loaded.
 - Over plain SSH, or without a desktop, the page doesn't open by itself: see
   [Remote machines](docs/configuration.md#macos-linux-wsl-and-remote-machines).
 - On WSL, links to project files don't open an editor on Windows yet.

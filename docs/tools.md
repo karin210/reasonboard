@@ -19,7 +19,7 @@ clients that decide by that whether to ask first. Many ask anyway: see
 ## `get_block_catalog`
 
 No input. Returns the formats of every block kind, hints on which blocks suit which kind of decision, and how
-to compose the decision page's `overview` and the deep dives (about 1,700 tokens). The agent calls it once,
+to compose the decision page's `overview` and the deep dives (about 10,200 characters, some 2,600 tokens). The agent calls it once,
 before `request_decision`, when the decision deserves more than the option cards, the criteria matrix and the
 diagram. Keeping the formats out of the other tools' schemas keeps them out of the agent's context on every
 turn. If the agent fetched the catalog in the last 30 minutes, the first deep-dive request of the decision
@@ -40,7 +40,7 @@ same. See [When the agent opens a view by itself](configuration.md#when-the-agen
 | `language` | no | language code, ≤ 35 chars | The language the developer writes in (`es`, `pt-BR`). The agent writes the view in it, and the page's own text follows when there is a catalog for it, else it's in English. Default: English. See [Languages](languages.md) |
 | `context` | yes | 1–2000 chars | Markdown: the problem, constraints and facts from the codebase |
 | `options` | yes | 2–6 | See below. Include the status quo when it's a real option |
-| `criteria` | no | ≤ 8 | Decision drivers to score the options against |
+| `criteria` | no | ≤ 8 asked for, 12 accepted | Decision drivers to score the options against |
 | `topologyTitle` | no | ≤ 40 chars | What the diagram shows, e.g. "Service topology", "CI pipeline", "Module dependencies". Default: "Architecture" |
 | `currentTopology` | no | | The diagram as it is today |
 | `overview` | no | ≤ 6 sections, ≤ 8 blocks | The decision page's visual sections, shown below the option cards, composed for this decision: see below |
@@ -60,7 +60,7 @@ pipeline, firmware tasks, a data pipeline… and the [deep dives](#deep-dives) a
 | `pros`, `cons` | 1–6 each, ≤ 140 chars | |
 | `effort`, `risk` | `low` / `medium` / `high` | |
 | `reversibility` | `easy` / `moderate` / `hard` | |
-| `scores` | ≤ 8 | `{ criterionId, score 1–5, note? (≤ 100) }` |
+| `scores` | one per criterion | `{ criterionId, score 1–5, note? (≤ 100) }` |
 | `topology` | optional | How the diagram **changes** with this option (below) |
 
 **Criterion:** `{ id, name (≤ 48), weight 1–5 (default 3), description? (≤ 120) }`
@@ -124,8 +124,9 @@ diagram, a recommendation for an option that doesn't exist, or an overview block
 kind (the error then includes the expected format). The agent gets an error that names each problem by path, for example
 `recommendation.optionId: "redux" is not an option id`, so it can fix the payload and call again.
 
-Full examples: [`examples/zustand-to-jotai.json`](../examples/zustand-to-jotai.json) (frontend state) and
-[`examples/monorepo-vs-split.json`](../examples/monorepo-vs-split.json) (repositories and CI).
+Full examples: [`examples/zustand-to-jotai.json`](../examples/zustand-to-jotai.json) (frontend state),
+[`examples/monorepo-vs-split.json`](../examples/monorepo-vs-split.json) (repositories and CI) and
+[`examples/product-card-design.json`](../examples/product-card-design.json) (the design of a UI component, with mockups).
 
 ## `continue_decision`
 
@@ -228,7 +229,7 @@ Blocks are named after the **shape** of their data, not a topic, so they cover a
 | `risks` | Likelihood × impact matrix and mitigations | Risks, including the health of anything pulled in |
 | `files` | Today's files from disk next to the agent's changes | The main files that change (≤ 4) |
 | `code` | An illustrative snippet, optionally before/after | API usage, config, queries |
-| `preview` | A mockup of one UI component: `{ width (40–1200), css (≤ 10,000), states: [{ name, html (≤ 8,000) }] (1–4), note? }`. One per option plus `today`, in `perOption`. No scripts, event handlers, files or `className`; the dark theme goes under `.dark` | Only when the choice is how a component looks |
+| `preview` | One UI component or section as it is and as each option leaves it, in `perOption`. `today`: `{ width (40–1200, or "full" if it spans the window), css (≤ 16,000), states: [{ name, html (≤ 8,000) }] (1–4), note? }`, with the component's real markup and styles. Each option: only what it changes, `{ change?: css, states?, note? }` (`{}` looks like today), or a whole mockup. Images and fonts by their path in the project (`public/hero.jpg`; also `/hero.jpg`, as the site serves it), up to 6 MB each; nothing from the web. States aren't screen sizes: the page has a switch. No scripts, event handlers or `className`; the dark theme goes under `.dark` | Only when the choice is how a component looks |
 | `wireframes` | 1–3 example screens, before/after | Only when users would see something different |
 | `steps` | Ordered flows, one tab each | User journeys, runbooks, release procedures |
 | `areas` | Which parts of the codebase change, and how much | Code impact |
@@ -265,10 +266,8 @@ to estimate how long the work takes: no hours, days, weeks, sprints or dates, in
 `effort` is a relative size (low / medium / high), and the `timeline` block is an order of phases with no
 durations. Measured durations, like build time or latency in `metrics`, are fine.
 
-The tools' schemas and descriptions together take about 5,000 tokens (about 4,100 before `wait_decision`,
-`close_decision`, `suggestedQuestions` and the "when to use it" rule); before these changes, the schemas
-alone took about 6,400. The server instructions add about 300 (about 200 before the rule that every reply
-ends with a line saying the view is paused, while the agent isn't waiting on it).
+The tools' schemas and descriptions together are about 25,000 characters, some 6,000 tokens. The server instructions add about
+1,700 characters, some 400 tokens.
 
 ## Results
 

@@ -94,10 +94,87 @@ check('path traversal -> 404', (await get('/d/../../etc/passwd')).status === 404
   for (const tag of ['<script>x</script>', '<iframe src="#">', '<object>', '<embed>', '<link rel="x">', '<META http-equiv="refresh">', '<base href="/">', '< script >'])
     check(`mockup: ${tag} -> rejected`, why(`<p>a</p>${tag}`).startsWith('no <'), why(tag));
   check('mockup: event handlers and JSX -> rejected', why('<b\nonclick="x()">a</b>').includes('event handlers') && why('<b onClick={x}>a</b>').includes('event handlers') && why('<b className="x">a</b>').includes('not JSX'));
-  check('mockup: files from elsewhere -> rejected', why('<img alt="" src="https://x.y/a.png">').includes('images') && why('<b>a</b>', '@import "x.css";').includes('nothing is loaded') && why('<b>a</b>', 'b{background:url(/a.png)}').includes('nothing is loaded'));
+  check('mockup: files from elsewhere -> rejected', why('<img alt="" src="https://x.y/a.png">').includes('images') && why('<img src=//x.y/a.png>').includes('images') && why('<img src="file:///C:/a.png">').includes('images') && why('<b style="background:url(https://x.y/a.png)">a</b>').includes('url()') && why('<b>a</b>', '@import "x.css";').includes('no @import') && why('<b>a</b>', 'b{background:url( "https://x.y/a.png")}').includes('url()') && why('<b>a</b>', 'b{background:url(//x.y/a.png)}').includes('url()') && why('<img srcset="a.png 2x">').includes('srcset'));
+  check('mockup: images of the project, as the code names them -> accepted', why('<img src="public/a.png"><img src=/a.png>', 'b{background:url("/a.png")}') === '');
   check('mockup: tags in the CSS -> rejected', why('<b>a</b>', 'b{}</style><script>x</script>').includes('only CSS'));
   check('mockup: ordinary markup, inline SVG and data: images -> accepted', why('<header><button disabled>on = off</button><svg><use href="#a"/></svg><img src="data:image/png;base64,AA=="></header>', 'b{background:url(data:image/png;base64,AA==);fill:url(#g)}') === '');
   check('mockup: links lead nowhere', previewDocument({ width: 300, css: '', states: [{ name: 'a', html: '<a class="x" href="https://evil.example/">a</a><a href=/cart>b</a>' }] }, 0).includes('<a class="x" href="#">a</a><a href="#">b</a>'));
+}
+
+// A mockup is the project's own component: its images are read from the project, and an option sends only its change
+{
+  const { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { DecisionRequest } = await import('../dist/schema.js');
+  const { mediaErrors, previewDocument, wholePreviews } = await import('../dist/preview.js');
+  const { readProjectMedia } = await import('../dist/files.js');
+  const { snapshot } = await import('../dist/store.js');
+  const { continueDecision } = await import('../dist/handoff.js');
+  const root = mkdtempSync(join(tmpdir(), 'reasonboard-media-'));
+  const outside = mkdtempSync(join(tmpdir(), 'reasonboard-outside-'));
+  mkdirSync(join(root, 'public'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const uri = `data:image/png;base64,${png.toString('base64')}`;
+  for (const f of ['hero.jpg', 'my logo.png', 'x(1).png']) writeFileSync(join(root, 'public', f), png);
+  writeFileSync(join(root, '.env'), 'SECRET=1');
+  writeFileSync(join(root, 'public', 'notes.txt'), 'x');
+  writeFileSync(join(root, 'public', 'heavy.png'), Buffer.alloc(6_000_001));
+  writeFileSync(join(outside, 'photo.png'), png);
+
+  const media = async (ref) => (await readProjectMedia(root, ref)).uri ?? (await readProjectMedia(root, ref)).error;
+  check('image by its path, or as the site serves it', (await media('public/my logo.png')) === uri && (await media('/my%20logo.png?v=2')) === uri && (await media('~/public/x(1).png')) === uri && (await media('./public/my logo.png')) === uri);
+  check('image outside the project -> refused', (await media('../' + outside.split(/[\\/]/).pop() + '/photo.png')).includes('outside') && (await media('public/../../x.png')).includes('outside'));
+  check('not an image, a secrets file, missing, too heavy -> refused', (await media('.env')).includes('not an image') && (await media('public/notes.txt')).includes('not an image') && (await media('nope.png')).includes('not in the project') && (await media('/heavy.png')).includes('too heavy'));
+  let linked = true;
+  try {
+    symlinkSync(outside, join(root, 'public', 'link'), 'junction');
+  } catch {
+    linked = false;
+  }
+  if (linked) check('image through a link that leaves the project -> refused', (await media('public/link/photo.png')).includes('outside'));
+
+  const today = {
+    width: 'full',
+    css: '.hero{height:90vh;background:url("/hero.jpg")}.logo{background:#535353}@media(max-width:768px){.hero{height:auto}}',
+    states: [{ name: 'Default', html: '<section class="hero"><div class="logo"><img alt="a > b" src="/my logo.png"></div></section>' }],
+  };
+  const base = JSON.parse(readFileSync(new URL('../examples/product-card-design.json', import.meta.url), 'utf8'));
+  const [a, b] = base.options.map((o) => o.id);
+  const ask = (perOption) => ({ ...base, projectRoot: root, overview: [{ title: 'Look', blocks: [{ kind: 'preview', perOption }] }] });
+  const problem = (perOption) => DecisionRequest.safeParse(ask(perOption)).error?.issues.map((i) => i.message).join(' | ') ?? '';
+  const good = { today, [a]: { change: '.logo{background:none}' }, [b]: {} };
+  check('an option as a change of today -> accepted', problem(good) === '', problem(good));
+  check('a change without today -> rejected', problem({ [a]: { change: 'b{}' } }).includes('no "today"'));
+  check('a change with a state today does not have -> rejected', problem({ today, [a]: { states: [{ name: 'Open', html: 'x' }] } }).includes('not a state of "today"'));
+  check('a change with more than a change -> rejected', problem({ today, [a]: { ...today, change: 'b{}' } }).includes('change goes without') && problem({ today, [a]: { chnage: 'b{}' } }) !== '');
+  check('screen sizes as states -> rejected', ['Desktop', 'mobile', 'Phone (390px)', 'Móvil'].every((name) => problem({ today: { ...today, states: [{ name, html: 'x' }] } }).includes('not a screen size')));
+  check('states that only mention one -> accepted', problem({ today: { ...today, states: [{ name: 'Mobile menu open', html: 'x' }] } }) === '');
+
+  const p = createPending(DecisionRequest.parse(ask(good)), undefined, root);
+  const doc = async (tab) => (await get(`/d/${p.id}/preview?${new URLSearchParams({ t: p.token, at: 'decision/0.0', tab, state: '0' })}`)).body;
+  const [was, now] = [await doc('today'), await doc(a)];
+  check('the images are in the document, and nothing else is asked for', was.includes(`src="${uri}"`) && was.includes(`background:url(data:image/jpeg;base64,`) && !/(src="|url\(["']?)(?!data:)/.test(was));
+  check('an option differs from today only by its change', was !== now && now.replace('\n.logo{background:none}', '') === was);
+  check('a "full" one has no padding, and vh goes by a window', was.includes('padding:0px') && was.includes('#component{width:100%') && was.includes('height:calc(90 * var(--rb-vh))'));
+  const shown = snapshot(p).request.overview[0].blocks[0].perOption;
+  check('the page gets whole mockups, and which one looks like today', shown[a].states.length === 1 && shown[a].width === 'full' && !shown[a].same && shown[b].same === true);
+  check('vh: only lengths, in the CSS and in style', (() => {
+    const html = previewDocument({ width: 300, css: '.h-50vh{top:-10vh;height:clamp(1px,1.5dvh,2px)}.h-\\[90vh\\]{margin:0}b{background:url(data:image/png;base64,9vh=)}', states: [{ name: 'a', html: '<b style="height:5vh">90vh</b>' }] }, 0);
+    return html.includes('.h-50vh{top:calc(-10 * var(--rb-vh));height:clamp(1px,calc(1.5 * var(--rb-vh)),2px)}.h-\\[90vh\\]') && html.includes('base64,9vh=') && html.includes('style="height:calc(5 * var(--rb-vh))">90vh<');
+  })());
+  check('changed markup: only the states sent', (() => {
+    const two = { width: 300, css: '', states: [{ name: 'A', html: 'a' }, { name: 'B', html: 'b' }] };
+    return wholePreviews({ today: two, x: { states: [{ name: 'B', html: 'c' }] } }).x.states.map((s) => s.html).join() === 'a,c';
+  })());
+
+  check('files that are not there are told to the agent', (await mediaErrors(good && ask(good), root)).length === 0 && (await mediaErrors(ask({ today, [a]: { change: '.logo{background:url(gone.png)}' } }), root)).join().startsWith('gone.png: not in the project'));
+  const edit = (perOption) => continueDecision({ decisionId: p.id, revise: { updateOptions: [], addOptions: [], addOverview: [{ title: 'More', blocks: [{ kind: 'preview', perOption }] }] } });
+  const refused = await edit({ today: { ...today, css: 'b{background:url(/gone.png)}' } });
+  check('a later preview with a missing file -> nothing applied', !refused.ok && refused.error.includes('gone.png') && p.request.overview.length === 1, refused.error);
+  removePending(p.id);
+  rmSync(root, { recursive: true, force: true });
+  rmSync(outside, { recursive: true, force: true });
 }
 
 removePending(d.id);

@@ -1,7 +1,8 @@
 import * as z from 'zod/v4';
-import { BLOCKS, BUILTIN_KINDS, type BlockKind } from './blocks.js';
+import { BLOCKS, blockSchema, BUILTIN_KINDS, type BlockKind } from './blocks.js';
 import { formatIssues, Id } from './common.js';
 import { blockAt, isItemKind, labelOf, placeOf, sameText, type ItemKind, type Place, type Placed, type Sections, type Spot } from './items.js';
+import { previewTabsIssue, wholePreviews } from './preview.js';
 import { CriterionItem, DecisionRequest, MAX_CRITERIA, type ContinueDecision, type MessagePage } from './schema.js';
 import type { PendingDecision, Reference } from './store.js';
 
@@ -91,12 +92,13 @@ export function pointedBlock(d: PendingDecision, r: Reference): string | undefin
   return address && currentData(d, address) ? address : undefined;
 }
 
-/** What a block shows in one of its tabs ("" without tabs), as the agent sent it. */
+/** What a block shows in one of its tabs ("" without tabs). */
 export function blockContent(d: PendingDecision, address: string, tab: string): { kind: string; data: unknown } | undefined {
   const at = parseAddress(address);
   const b = at && pageSections(d, at.page)[at.section]?.blocks[at.block];
   if (!b) return undefined;
-  const data = b.perOption ? (Object.hasOwn(b.perOption, tab) ? b.perOption[tab] : undefined) : b.data;
+  const tabs = b.kind === 'preview' && b.perOption ? wholePreviews(b.perOption) : b.perOption;
+  const data = tabs ? (Object.hasOwn(tabs, tab) ? tabs[tab] : undefined) : b.data;
   return data === undefined ? undefined : { kind: b.kind, data };
 }
 
@@ -152,12 +154,14 @@ export function prepareEdit(d: PendingDecision, e: Edit, request: DecisionReques
   const edited: Record<string, unknown> = {};
   for (const [tab, data] of e.perOption ? Object.entries(e.perOption) : e.data !== undefined ? [['', e.data] as const] : []) {
     if (tab && tab !== 'today' && !optionIds.includes(tab)) return { error: `${where}: "${tab}" is not an option id (or "today")` };
-    const r = BLOCKS[kind].schema.safeParse(data);
+    const r = blockSchema(kind, tab, data).safeParse(data);
     if (!r.success) return { error: `${formatIssues(r.error.issues, `${where}.${tab ? `perOption.${tab}` : 'data'}`).slice(0, 8).join('; ')}\nFormat of ${kind}: ${BLOCKS[kind].spec}\n${NO_FIT}` };
     edited[tab] = r.data;
   }
 
   let content: Record<string, unknown> = { ...(b.perOption ?? { '': b.data }), ...edited };
+  const odd = kind === 'preview' && b.perOption ? previewTabsIssue(content) : undefined;
+  if (odd) return { error: `${where}.perOption.${odd.tab}: ${odd.message}` };
   let baked: string[] = [];
   let sent: string[] = [];
   // In a list, what the developer added becomes part of the block (the agent saw it and sent it back, or left it out

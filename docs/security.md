@@ -59,10 +59,10 @@ Every string in a decision was written by an LLM, which can be influenced by wha
 
 | Measure | Protects against |
 |---|---|
-| All agent text is rendered as **text nodes** and never as HTML. The Markdown renderer builds DOM elements itself, and a test checks the page code never assigns HTML | Script injection (XSS) through option names, pros/cons, answers… |
-| Strict **Content-Security-Policy**: `script-src 'self'; style-src 'self'; font-src 'self'`, with no inline scripts or styles | Injected scripts or styles running even if something slipped through |
+| All agent text in the page is rendered as **text nodes** and never as HTML (the one exception, [component previews](#component-previews), stays out of the page). The Markdown renderer builds DOM elements itself, and a test checks the page code never assigns HTML | Script injection (XSS) through option names, pros/cons, answers… |
+| Strict **Content-Security-Policy**: `script-src 'self'; style-src 'self'; font-src 'self'; frame-src 'self'`, with no inline scripts or styles | Injected scripts or styles running even if something slipped through |
 | **Language**: the agent's `language` is written into the page's `<html>` tag, so only a valid language code (letters, digits and hyphens) gets through validation. Catalogs are served by exact name | Script injection through the language |
-| `frame-ancestors 'none'`, `X-Frame-Options: DENY` | Clickjacking (the page embedded in another site) |
+| `frame-ancestors 'none'`, `X-Frame-Options: DENY` (a mockup's document: only this page may frame it) | Clickjacking (the page embedded in another site) |
 | `Referrer-Policy: no-referrer`, `Cache-Control: no-store` | The tokenised URL leaking through referrers or caches |
 | **Image export** (`ui/export.js`) copies a section and draws it only as an **image**: an SVG `<foreignObject>` loaded into an `<img>` and painted onto a canvas. Styles are set through the CSSOM, and the page's stylesheet is added only to the copy after it has left the page, so the CSP stays as it is | Agent text in an exported section running as script: no script runs in an image, and nothing is ever parsed as HTML in the page |
 | **Presence**: each page request carries `x-reasonboard-presence: <random tab id>:<0 or 1>`, whether that tab has the focus. It's read only on the token-checked status route, and only ever ends a wait early | A page faking presence: at worst the agent stops waiting (`away`) or keeps waiting until the next 45-second slice; it can't make or block a decision |
@@ -121,11 +121,13 @@ The place a reference points at (`target`) is validated, and dropped if it isn't
 The mockups are the one place where HTML written by the agent is rendered. It never enters the page: each one is a document of its own
 (`/d/<id>/preview`, same token), in a sandboxed frame.
 
-- **Its policy lets nothing run or load:** no scripts, network, forms or outside images, only its own styles and `data:` images (`PREVIEW_CSP`, `src/preview.ts`).
+- **Its policy lets nothing run or load:** no scripts, network or forms, only its own styles and the images and fonts written into it as `data:` (`PREVIEW_CSP`, `src/preview.ts`).
   The sandbox forbids scripts too, so neither depends on the other.
+- **Images and fonts come only from the project.** The server reads the files a mockup names and writes them into it (`readProjectMedia`, `src/files.ts`): only image and
+  font files, inside the project once links are resolved, none that looks like a secrets file, at most 6 MB each and 12 per mockup.
 - **`allow-same-origin`** is there so that the page can measure a mockup's height. Without scripts, it gives the mockup itself no access to anything.
 - **It can't go elsewhere:** links are made to lead nowhere, and the page's `frame-src 'self'` stops a frame from opening another site.
-- The checks on the markup (no `<script>`, handlers, files…) are there to tell the agent early. The protection is the policy.
+- The checks on the markup (no `<script>`, handlers, web addresses…) are there to tell the agent early. The protection is the policy.
 
 ## Not covered
 

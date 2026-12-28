@@ -112,19 +112,21 @@ While a decision is open, the agent is in one of three states:
 |---|---|
 | `src/index.ts` | MCP server: registers the five tools, formats the results for the agent |
 | `src/schema.ts` | zod schemas: the decision request, submissions, developer messages, `continue_decision` input |
-| `src/blocks.ts` | The deep-dive block catalog: each kind's schema and the spec the agent is sent, the page structure, validation |
+| `src/blocks.ts` | The block catalog, for the overview and the deep dives: each kind's schema and the spec the agent is sent, the page structure, validation |
 | `src/common.ts` | Shared schema pieces: ids, change marks, graph checks, project paths |
 | `src/allow.ts` | The coding agents reasonBoard can set up: how reasonBoard is registered in each, and the "don't ask for reasonBoard's tools" rule. `reasonboard allow` adds the rule. Also how to take both out. Only runs from the command line |
 | `src/setup.ts` | `reasonboard setup`: registers reasonBoard in every agent found and, if you accept a second question, adds the rule |
 | `src/uninstall.ts` | `reasonboard uninstall`: removes the registration and the rules from every agent, after asking |
 | `src/store.ts` | In-memory decisions, threads, outcomes, limits, waiting logic, revisions |
-| `src/items.ts` | Metrics and risks the developer adds or removes: finding their block again when a page is resent, and checking the agent's entries |
+| `src/items.ts` | Metrics, risks and criteria the developer adds or removes: finding their block again when a page is resent, and checking the agent's entries |
+| `src/edits.ts` | Blocks changed in place from the discussion: a block's address, what it shows now, and checking the agent's edit |
+| `src/preview.ts` | Component previews: what a mockup may contain, an option's change on top of today's, the project's images in it, its document and its security policy |
 | `src/record.ts` | What the agent is told after a decision: how to record it in the project, what the view showed, and to ask before building |
 | `src/handoff.ts` | Opens the decision, opens the browser, heartbeats, `continueDecision` rules |
 | `src/http.ts` | The local HTTP server: routes, security checks, serving the page |
 | `src/open.ts` | Opens the default browser without a shell, on Windows, macOS, Linux and WSL; finds the session variables a client left out |
 | `src/editor.ts` | Which editor project references open (picker, `REASONBOARD_EDITOR`, detection) |
-| `src/files.ts` | Read-only project access: the file tree, the current content of files a deep dive lists, and symbol definitions for editor links, with the safety checks |
+| `src/files.ts` | Read-only project access: the file tree, the current content of files a deep dive lists, symbol definitions for editor links, and the images and fonts of component previews, with the safety checks |
 | `ui/index.html` | Decision page skeleton |
 | `ui/dive.html` | Deep-dive page skeleton |
 | `ui/shared.js` | Shared by both pages: DOM helpers, API client, Markdown, the graph renderer and layout |

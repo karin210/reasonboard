@@ -23,8 +23,7 @@ or two per option.
 
 **Which project:** the one the agent researched. It always names it (`projectRoot`, required): its own
 working directory, or the folder you named ("…for the site in `C:\projects\dental-site`"). The file tree,
-today's files and the editor links all come from that folder, so they match what the agent read. The top bar
-shows the folder's name (hover for the full path), and each deep-dive request reminds the agent which folder
+today's files and the editor links all come from that folder, so they match what the agent read. Each deep-dive request reminds the agent which folder
 it is. If a deep dive changes files that folder doesn't have, the agent is told: it most likely researched
 somewhere else.
 
@@ -61,6 +60,7 @@ with files, a timeline and a runbook.
 | **Risks** | A likelihood × impact matrix with numbered risks, and the list with mitigations. You can [add and remove](decision-view.md#add-and-remove-metrics-and-risks) them |
 | **Files** | See below |
 | **Code** | An illustrative snippet, optionally *Today* and *With this option* side by side |
+| **Preview** | **Only when the option changes how a UI component looks.** A live mockup of it, with its states, phone width and dark theme. See [Component previews](decision-view.md#component-previews) |
 | **Wireframes** | **Only when the option changes what users see or do.** 1–3 **example** screens, *Today* → *With this option*, with added, modified and removed blocks marked |
 | **Steps** | One tab per flow (a user journey, a runbook, a release procedure), its steps in order with changes marked |
 | **Areas** | Which parts of the codebase change, as small/medium/large bars with file counts |
@@ -106,6 +106,9 @@ section to the end of this deep dive (`deepDives[].add`) without redoing the pag
 fades in, and open tabs and file views stay as they are. Ask to assess another option, and it goes on the
 decision page, since options live there. The thread's note says so, with a link back to the decision page.
 See [Asking for new UI](discussion.md#asking-for-new-ui).
+
+**Change what's here.** Point at a block and ask for a change: it's edited in place instead of adding another. See
+[Changing a block](discussion.md#changing-a-block).
 
 ## Deciding from a deep dive
 
