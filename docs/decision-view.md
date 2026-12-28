@@ -150,8 +150,9 @@ leaves it. Nothing in your project changes.
 - **Theme** appears when the mockups have a dark version.
 - **Side by side** or **Stacked:** by default, phones and small components go in one row and wide views one under the other. A row with many options scrolls sideways.
 - **Zoom** with **−** and **+**, <kbd>Ctrl</kbd> + scroll, or the <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> keys on a mockup, up to 400%. Drag to move around. The number is the real scale; click it to go back.
-- **Full screen** gives them the whole page, with the decision bar and the discussion still at hand. <kbd>Esc</kbd> goes back.
+- **They take the full width of the window,** or what the discussion leaves when it's open, so there is as much room as possible to compare.
 - **The buttons, the zoom and the scroll position apply to every mockup at once,** so you always compare like with like. If one doesn't have the state you picked, it says so.
+- **Sync views** is on by default. Turn it off to zoom and move each mockup on its own: the zoom buttons then act on the outlined one, the last you used. Turn it on again and the others go to where that one is.
 - They can also appear on a [deep dive](deep-dive.md), and [saved as an image](#saving-sections-as-images) as you see them.
 - **To change one,** [point at it](discussion.md#changing-a-block) in the discussion and say what: "make the button smaller". The picker goes inside the mockup: pick one button and only that button changes, only in that option. **Today** doesn't change: it's your project as it is.
 - **An entire view comes in parts:** its first section shows at once and the others join it as the agent draws them. **Still drawing** names the ones to come, and **Not drawn** the ones the agent had to leave out. An option can also drop, add or reorder sections.

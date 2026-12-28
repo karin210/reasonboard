@@ -1,5 +1,6 @@
 // reasonBoard previews: a mockup of a UI component, or of an entire view, per option next to today's. They are compared
-// as one: the buttons, the zoom and the scroll position apply to all of them at once. The page of one component on its
+// as one: the buttons, the zoom and the scroll position apply to all of them at once. With Sync views off, the zoom and
+// the scroll position are each mockup's own. The page of one component on its
 // own (ui/focus.js) draws the same mockups, each cut to that component.
 // SECURITY: the agent's HTML never enters this page. Each mockup is a document of its own, served with a policy that runs
 // and loads nothing (src/preview.ts), in a sandboxed frame. This page only reads it, sets its theme and listens to it.
@@ -47,7 +48,7 @@ function marks(doc) {
  * @param {object} [cut] - tab -> { status, state, n, note }: show only that element of each mockup (src/focus.ts)
  */
 export function previewBlock(b, at, options = [], cut = null) {
-  const view = views.get(at) ?? { phone: false, dark: false, state: null, layout: null, zoom: 1, full: false, heights: {} };
+  const view = views.get(at) ?? { phone: false, dark: false, state: null, layout: null, sync: true, zoom: 1, zooms: {}, active: null, heights: {} };
   views.set(at, view);
   const root = h('div', { class: 'previews' });
   const tools = h('div', { class: 'pv-tools', 'data-noexport': '', 'data-pick-through': '' });
@@ -58,7 +59,6 @@ export function previewBlock(b, at, options = [], cut = null) {
   let mockups = [];
   let width = 0;
   let groups = [];
-  let fullButton;
 
   // ---------- the buttons ----------
   const group = (label, entries, key, now = () => view[key]) => {
@@ -67,13 +67,13 @@ export function previewBlock(b, at, options = [], cut = null) {
     return h('div', { class: 'pv-group', role: 'group', 'aria-label': label }, buttons);
   };
   const zoom = zoomButtons(tr('preview.zoom'), tr('preview.zoom.hint'), { by: (f) => zoomBy(f), reset: () => zoomTo(1) });
+  const syncButton = h('button', { type: 'button', class: 'pv-btn', title: tr('preview.sync.tip'), onclick: () => setSync(!view.sync) }, tr('preview.sync'));
   const layoutNow = () => view.layout ?? (cut || view.phone || width <= NARROW ? 'row' : 'stack');
 
   function drawTools(shown) {
     const states = [...new Set(shown.flatMap((x) => x.data.states.map((s) => s.name)))];
     if (!states.includes(view.state)) view.state = states[0];
     groups = [];
-    fullButton = h('button', { type: 'button', class: 'pv-btn pv-full', onclick: () => setFull(!view.full) });
     tools.replaceChildren(
       ...[
         states.length > 1 && !cut ? group(tr('preview.state'), states.map((s) => [s, s]), 'state') : null,
@@ -81,7 +81,7 @@ export function previewBlock(b, at, options = [], cut = null) {
         shown.some((x) => x.data.dark) ? group(tr('preview.theme'), [[false, tr('preview.light')], [true, tr('preview.dark')]], 'dark') : null,
         shown.length > 1 ? group(tr('preview.layout'), [['row', tr('preview.row')], ['stack', tr('preview.stack')]], 'layout', layoutNow) : null,
         zoom.el,
-        h('div', { class: 'pv-group' }, fullButton),
+        shown.length > 1 ? h('div', { class: 'pv-group' }, syncButton) : null,
       ].filter(Boolean)
     );
   }
@@ -130,69 +130,77 @@ export function previewBlock(b, at, options = [], cut = null) {
   function draw() {
     const row = layoutNow() === 'row';
     root.classList.toggle('is-row', row);
-    root.classList.toggle('is-full', view.full);
     // side by side: one row whatever their number, which scrolls when they would get too narrow
     grid.style.setProperty('--pv-min', `${Math.min(view.phone || cut ? 260 : 340, width)}px`);
-    fullButton.textContent = tr(view.full ? 'preview.full.exit' : 'preview.full');
-    fullButton.setAttribute('aria-pressed', String(view.full));
     groups.forEach((update) => update());
     mockups.forEach((m) => m.draw());
     drawZoom();
   }
 
-  // ---------- zoom and scroll: one for all the mockups ----------
+  // ---------- zoom and scroll: one for all the mockups, or each its own ----------
   const ready = () => mockups.filter((m) => m.scale);
+  const synced = () => view.sync || mockups.length < 2;
+  /** The one the zoom buttons follow: the last one used, or the first. */
+  const active = () => ready().find((m) => m.id === view.active) ?? ready()[0];
+  const zoomOf = (id) => (synced() ? view.zoom : (view.zooms[id] ?? view.zoom));
   function drawZoom() {
-    const first = ready()[0];
-    const { min, max } = limits();
-    zoom.show(first ? first.scale : 1, { isDefault: Math.abs(view.zoom - 1) < EPS, canOut: view.zoom > min + EPS, canIn: view.zoom < max - EPS });
+    const m = active();
+    const now = m ? zoomOf(m.id) : 1;
+    const { min, max } = limits(m);
+    zoom.show(m ? m.scale : 1, { isDefault: Math.abs(now - 1) < EPS, canOut: now > min + EPS, canIn: now < max - EPS });
+    zoom.el.title = synced() || !m ? tr('preview.zoom.hint') : tr('preview.zoom.hint.one', { option: m.el.querySelector('.pv-name').textContent });
+    syncButton.setAttribute('aria-pressed', String(view.sync));
+    mockups.forEach((x) => x.el.classList.toggle('is-active', !synced() && x === m));
   }
-  function limits() {
-    const list = ready();
+  function setSync(on) {
+    const m = active();
+    if (on && m) view.zoom = zoomOf(m.id);
+    view.zooms = {}; // from here on, each starts at the zoom they shared
+    view.sync = on;
+    if (on) zoomTo(view.zoom, m); // the others come to where this one is
+    drawZoom();
+  }
+  function limits(m) {
+    const list = synced() ? ready() : m ? [m] : [];
     if (!list.length) return { min: 1, max: 1 };
     return { min: Math.min(1, ...list.map((m) => m.wholeHeight())), max: Math.max(1, MAX_SCALE / Math.max(...list.map((m) => m.fitScale))) };
   }
-  function zoomTo(next, m = ready()[0], point = m?.middle()) {
+  function zoomTo(next, m = active(), point = m?.middle()) {
     if (!m) return;
-    const { min, max } = limits();
+    const { min, max } = limits(m);
     const hold = m.hold(point);
-    view.zoom = Math.min(max, Math.max(min, next));
-    ready().forEach((x) => x.fit());
+    const value = Math.min(max, Math.max(min, next));
+    if (synced()) view.zoom = value;
+    else view.zooms[m.id] = value;
+    (synced() ? ready() : [m]).forEach((x) => x.fit());
     hold();
     link.moved(m);
     drawZoom();
   }
-  const zoomBy = (factor, m, point) => zoomTo(view.zoom * factor, m, point);
+  const zoomBy = (factor, m = active(), point = m?.middle()) => m && zoomTo(zoomOf(m.id) * factor, m, point);
 
   const link = {
     zoomBy,
     zoomTo,
+    zoomOf,
     changed: drawZoom,
+    /** One is being used. */
+    use(m) {
+      if (view.active === m.id) return;
+      view.active = m.id;
+      drawZoom();
+    },
     /** One was scrolled: the others show the same place of theirs. */
     moved(m) {
+      link.use(m);
+      if (!synced()) return;
       const place = m.place();
       for (const x of ready()) if (x !== m) x.goTo(place);
     },
   };
 
-  // ---------- full screen: over the page, under the decision bar and beside the discussion ----------
-  function setFull(on) {
-    view.full = on;
-    draw();
-    fullButton.focus();
-  }
   const page = new AbortController();
   const gone = () => !root.isConnected && page.abort();
-  document.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key !== 'Escape' || !view.full || !root.isConnected) return void gone();
-      if (document.body.classList.contains('panel-open') || e.target.closest?.('input, textarea, select')) return; // it closes the panel first
-      e.stopPropagation();
-      setFull(false);
-    },
-    { capture: true, signal: page.signal }
-  );
   window.addEventListener('resize', () => gone() || (ready().forEach((m) => m.fit()), drawZoom()), { signal: page.signal });
 
   if (!fill(b)) return null;
@@ -295,21 +303,21 @@ function mockup(x, at, view, link) {
     const [border, bar] = [2, scrollbar()];
     const box = stage.offsetWidth - border;
     if (box <= 0) return;
+    const zoom = link.zoomOf(id);
     const cap = tallest();
     const most = cut ? MAX_CUT_SCALE : 1;
     const wide = Math.min(most, box / area.w);
     // a view only a little too tall shows whole: a scrollbar for a few pixels is worse
-    const scrolls = area.h * wide > cap * (view.full ? 1 : 1.15);
+    const scrolls = area.h * wide > cap * 1.15;
     m.fitScale = scrolls ? Math.min(most, (box - bar) / area.w) : wide;
-    const scale = (m.scale = m.fitScale * view.zoom);
+    const scale = (m.scale = m.fitScale * zoom);
     const [w, ht] = [area.w * scale, area.h * scale];
     Object.assign(canvas.style, { width: `${w}px`, height: `${ht}px` });
     Object.assign(frame.style, { transform: `scale(${scale})`, left: `${-area.x * scale}px`, top: `${-area.y * scale}px` });
     const across = w > box - (ht > cap ? bar : 0) + 1 ? bar : 0;
-    const stageHeight = Math.ceil(Math.min(ht, !scrolls && view.zoom <= 1 ? ht : cap)) + across + border;
-    const fills = view.full && el.closest('.is-row'); // it takes the height there is
-    stage.style.height = fills ? '' : `${stageHeight}px`;
-    if (!view.full) view.heights[id] = stageHeight;
+    const stageHeight = Math.ceil(Math.min(ht, !scrolls && zoom <= 1 ? ht : cap)) + across + border;
+    stage.style.height = `${stageHeight}px`;
+    view.heights[id] = stageHeight;
     mark('can-pan', w > box + 1 || ht > stage.clientHeight + 1);
     // for the image of the section (ui/export.js): all of it, at its default size
     const f = m.fitScale;
@@ -317,10 +325,7 @@ function mockup(x, at, view, link) {
     goTo(place, true);
   }
 
-  function tallest() {
-    if (!view.full) return Math.max(420, innerHeight * 0.85);
-    return el.closest('.is-row') ? stage.offsetHeight : Math.max(240, el.parentElement.clientHeight - 60);
-  }
+  const tallest = () => Math.max(420, innerHeight * 0.85);
   /** The zoom at which all of it shows. */
   function wholeHeight() {
     return Math.min(1, (tallest() - 2) / area.h / m.fitScale);
@@ -393,6 +398,7 @@ function mockup(x, at, view, link) {
     frame?.contentDocument?.documentElement.classList.toggle(`rb-${name}`, on);
   }
   function onDown(e) {
+    link.use(m);
     if (e.button !== 0 || e.pointerType === 'touch' || !stage.classList.contains('can-pan') || e.target.closest?.('input, textarea, select')) return;
     if (e.target === stage) return; // its scrollbars
     drag = { id: e.pointerId, from: point(e), left: stage.scrollLeft, top: stage.scrollTop, target: e.target, on: false };
@@ -428,6 +434,7 @@ function mockup(x, at, view, link) {
     target.addEventListener('dragstart', (e) => e.preventDefault());
   }
   listen(stage);
+  stage.addEventListener('focus', () => link.use(m));
   stage.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === '+' || e.key === '=') link.zoomBy(ZOOM_STEP, m);

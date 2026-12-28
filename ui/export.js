@@ -163,7 +163,6 @@ function layout(el, mockups) {
     Object.assign(img.parentElement.style, { width: `${whole.width}px`, height: `${whole.height}px` });
     Object.assign(stage.style, { height: 'auto', overflow: 'hidden' });
   });
-  for (const n of [clone, ...clone.querySelectorAll('.is-full')]) n.classList.remove('is-full');
   for (const n of clone.querySelectorAll('[data-noexport]')) n.remove();
   clone.classList.add('xp-root');
   clone.style.margin = '0';
@@ -207,7 +206,8 @@ function layout(el, mockups) {
     frame.style.width = `${w}px`;
     return Math.max(0, ...scrollers.map((n) => n.scrollWidth - n.clientWidth));
   };
-  let width = Math.ceil(el.getBoundingClientRect().width) + 2 * PAD;
+  // the mockups are wider than their section (ui/preview.js)
+  let width = Math.ceil(Math.max(...[el, ...el.querySelectorAll('.pv-grid')].map((n) => n.getBoundingClientRect().width))) + 2 * PAD;
   let deficit = deficitAt(width);
   let share = 1;
   for (let i = 0; i < 8 && deficit > 1 && width < MAX_WIDTH; i++) {

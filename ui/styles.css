@@ -710,6 +710,9 @@ body.closed .btn-dive { opacity: 0.8; }
 .pv-stage[hidden] { display: none; }
 .pv-stage:focus-visible { outline-offset: -2px; }
 .pv.col-sel .pv-stage { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* Sync views off: the one the zoom buttons follow */
+.pv.is-active .pv-stage:not(:focus-visible) { outline: 2px solid var(--muted); outline-offset: -2px; }
+.xp-frame .pv.is-active .pv-stage { outline: 0; }
 .pv-canvas { position: relative; margin: 0 auto; overflow: hidden; }
 .pv-frame { position: absolute; top: 0; left: 0; display: block; max-width: none; border: 0; transform-origin: 0 0; background: #fff; }
 .pv-frame.is-loading { visibility: hidden; }
@@ -720,14 +723,10 @@ body.closed .btn-dive { opacity: 0.8; }
 .pv-note { margin: 0; }
 .pv-probe { position: absolute; visibility: hidden; width: 50px; height: 50px; overflow: scroll; scrollbar-width: thin; }
 html.picking .pv-frame { pointer-events: none; } /* the picker works on this page: it looks into the frame itself (ui/picker.js) */
-/* Full screen: over the page. The decision bar and the discussion stay at hand. */
-.previews.is-full { position: fixed; inset: 0 0 var(--bar-h, 0px) 0; z-index: 9; display: flex; flex-direction: column; padding: 14px 18px; background: var(--bg); }
-.is-full > .pv-grid { flex: 1; min-height: 0; overflow: auto; }
-.is-full > .pv-note { display: none; }
-.is-full.is-row > .pv-grid { grid-template-rows: auto auto minmax(0, 1fr); align-items: stretch; }
-.is-full.is-row .pv-stage { height: auto; min-height: 0; align-self: stretch; }
-html:has(.previews.is-full) { overflow: hidden; }
-@media (min-width: 1100px) { body.panel-open .previews.is-full { right: var(--panel-w); } }
+/* The mockups take the whole width of the window, beside the discussion; the text around them stays in the page's column. */
+.pv-grid { --pv-w: calc(100vw - var(--pv-beside, 0px) - 48px); width: var(--pv-w); margin-inline: calc(50% - var(--pv-w) / 2); }
+.xp-frame .pv-grid { width: auto; margin-inline: 0; } /* the image of the section (ui/export.js) */
+@media (min-width: 1100px) { body.panel-open { --pv-beside: var(--panel-w); } }
 
 /* wireframes */
 .wire-examples { display: grid; gap: 12px; }
