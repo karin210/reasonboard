@@ -27,6 +27,7 @@ The monorepo example also has a composed `overview`, so its decision page shows 
 shows [component previews](decision-view.md#component-previews), on the decision page and at the top of each deep dive.
 The landing example is an entire view, which arrives section by section. Point at an element inside a mockup and ask to "change it to teal", or to "focus on it".
 On the tab that opens, ask it to "suggest other texts", or "how would it look bigger?": every option changes. "Why is it so big?" only gets an answer. The terminal shows what each message says was on screen.
+Ask there "what fonts could work here?" and answer **Yes** (or write "compare fonts"): the tab gets [its own decision](decision-view.md#a-decision-of-its-own). **Apply now** only pretends to change the project; *Courier New* shows one that can't be done on its own. **Save change** shows it in the main options you check.
 
 Add `--parts` to open the page first, with the options and the recommendation, and get its sections one by one, as a real agent sends them.
 
@@ -75,7 +76,7 @@ runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, a
 | `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the decision page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
 | `scripts/smoke-options.mjs` | How many options there may be, removing one with everything about it, putting it back exactly, what the agent hears and is still asked for, and giving a new option its tabs and mockup |
 | `scripts/smoke-parts.mjs` | The decision page in parts, mockups copied from the project's files (JSX, Svelte, Vue, HTML and CSS), and the size of the tools |
-| `scripts/smoke-views.mjs` | Entire views in parts and the reminders of what is left, one element of a mockup changed alone, one component on its own page, and what the agent reads about them |
+| `scripts/smoke-views.mjs` | Entire views in parts and the reminders of what is left, one element of a mockup changed alone, one component on its own page, the decision of its tab from the question to the change (applied, or saved in the main options), and what the agent reads about them |
 
 They play both sides: the developer with raw HTTP requests, like the page, and the agent through the same
 functions the MCP tools use.

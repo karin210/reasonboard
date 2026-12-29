@@ -1,0 +1,349 @@
+// reasonBoard: what the tab of one component is about, when it is no longer the main decision (src/tab-decision.ts).
+// Its options drawn on that component, as one of the main options has it; their pros and cons; the comparison; and, in the
+// bar, what to do with one: apply it in the project now, or save it as part of the main options. The main decision stays
+// open, on its own page.
+// SECURITY: all of it was written by an LLM: text nodes only, never HTML.
+import { h, api, pageUrl, decisionId, prosCons, scoreChip, queuedHint, enhanceRefs } from './shared.js';
+import { tr, serverText } from './i18n.js';
+import { blockEl } from './items.js';
+import { previewBlock, updatePreview } from './preview.js';
+
+const dots = () => h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+/** "Fraunces, as in Editorial" */
+export const nameAs = (name, base) => (base ? tr('tab.as', { name, option: base }) : name);
+/** Which main options have it: "in all main options". `names`: "all", or a list of them. */
+export const inOptions = (names) => (names === 'all' ? tr('tab.in.all') : names.length ? tr('tab.in.some', { options: names.join(', ') }) : tr('tab.in.none'));
+
+/**
+ * @param {object} o
+ * @param {string} o.focusId
+ * @param {() => Promise<void>} o.refresh - fetch the snapshot again
+ * @param {(status: string) => void} o.onClosed
+ */
+export function createTabDecision({ focusId, refresh, onClosed }) {
+  let focus = null;
+  let data = null;
+  let about = null;
+  let base = null; // the main option it is seen in; kept while it can be
+  let aboutId = null;
+  const picked = {}; // decision of the tab -> the option chosen in the bar
+  const scopes = {}; // decision of the tab -> the main options it goes in: 'all' or a list of ids
+  let busy = false;
+  let closed = false;
+  let drawn = {}; // what each part shows: the same again is not drawn again
+
+  // ---------- on the page ----------
+  const tabs = h('div', { class: 'pv-group tab-about', role: 'group', 'aria-label': tr('tab.switch') });
+  const news = h('div', { class: 'tab-news', role: 'status', hidden: true });
+  const bases = h('div', { class: 'tab-bases' });
+  const mockups = h('div');
+  const cards = h('div', { class: 'options tab-options' });
+  const table = h('section', { class: 'block', hidden: true });
+  const body = h('div', { class: 'tab-decision' }, bases, mockups, cards, table);
+  const error = h('p', { class: 'bar-error', role: 'alert', hidden: true });
+
+  // ---------- in the bar ----------
+  const choice = h('select', { id: 'tab-choice', class: 'choice-select', onchange: () => pick(choice.value || null) });
+  const scope = h('fieldset', { class: 'tab-scope', hidden: true });
+  const save = h('button', { type: 'button', class: 'btn btn-plain tab-save', onclick: () => act({ action: 'save', ...chosen() }) });
+  const submit = h('button', { type: 'button', class: 'btn btn-primary tab-submit', onclick: () => act({ action: 'choose', ...chosen(), base }) });
+  const help = h('span');
+  const bar = h(
+    'div',
+    { class: 'bar-inner tab-bar' },
+    h('p', { class: 'bar-help' }, h('strong', { class: 'bar-help-step' }, tr('tab.bar.step')), ' ', help),
+    h('div', { class: 'bar-choice' }, h('label', { class: 'bar-label', for: 'tab-choice' }, tr('tab.bar.choice')), h('div', { class: 'choice-dock' }, choice)),
+    scope,
+    h('div', { class: 'bar-actions' }, save, submit),
+    error
+  );
+
+  const optionName = (id) => data.request.options.find((o) => o.id === id)?.name ?? null;
+  const baseName = (id) => (id === 'today' ? tr('today') : optionName(id));
+  const status = () => about.choice?.status;
+  const isWorking = () => status() === 'working';
+
+  /** Something the developer does here: the agent hears of it if it has something to do. */
+  async function act(body) {
+    if (busy || closed) return;
+    busy = true;
+    error.hidden = true;
+    drawBar();
+    try {
+      const r = await api('/tab', { method: 'POST', body: JSON.stringify({ focusId, do: body }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 404 || (r.status === 409 && j.status)) return onClosed(j.status ?? 'expired');
+      if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+      await refresh();
+    } catch (e) {
+      error.textContent = tr('tab.error', { error: serverText(e.message ?? e) });
+      error.hidden = false;
+      if (!about) showNews(h('p', { class: 'bar-error' }, error.textContent), 'error');
+    } finally {
+      busy = false;
+      drawBar();
+    }
+  }
+  const chosen = () => ({ id: about.id, optionId: picked[about.id], in: scopes[about.id] });
+  const savedNow = (optionId) => about.saved.find((s) => s.optionId === optionId);
+  function pick(optionId) {
+    picked[about.id] = optionId;
+    const now = savedNow(optionId);
+    if (now) scopes[about.id] = now.in; // where it is already, to change that
+    drawBar();
+  }
+  /** Check or uncheck a main option, or all of them (no id). */
+  function toggle(id, on) {
+    const all = about.scope;
+    const was = scopes[about.id] === 'all' ? all : scopes[about.id];
+    const next = id ? all.filter((x) => (x === id ? on : was.includes(x))) : on ? all : [];
+    scopes[about.id] = next.length === all.length ? 'all' : next;
+    drawBar();
+  }
+  const same = (a, b) => (a === 'all' || b === 'all' ? a === b : a.length === b.length && a.every((x) => b.includes(x)));
+
+  function redraw(part, key, draw) {
+    const now = JSON.stringify(key);
+    if (drawn[part] === now) return;
+    drawn[part] = now;
+    draw();
+  }
+
+  /** The main options, or one of the decisions of this tab. */
+  function drawTabs() {
+    redraw('tabs', [focus.decisions, about?.id, closed], () => {
+      tabs.hidden = !focus.decisions.length;
+      const button = (id, text) =>
+        h('button', { type: 'button', class: 'pv-btn', disabled: closed, 'aria-pressed': String((about?.id ?? null) === id), onclick: () => act({ action: 'show', id }) }, text);
+      tabs.replaceChildren(button(null, tr('tab.main')), ...focus.decisions.map((x) => button(x.id, x.title)));
+    });
+  }
+
+  function showNews(content, key, kind = '') {
+    redraw('news', [key, kind], () => {
+      news.hidden = !content;
+      news.className = `tab-news ${kind}`;
+      news.replaceChildren(...[content].flat().filter(Boolean));
+      if (content) void enhanceRefs(news); // its files, as links to the editor
+    });
+  }
+  /** What is part of the main options from here, with a way to take it out. */
+  const savedLines = () =>
+    about.saved.map((s) =>
+      h(
+        'p',
+        { class: 'tab-saved' },
+        h('span', {}, h('strong', {}, tr(s.applied ? 'tab.part.applied' : 'tab.part.saved', { choice: s.name })), ' ', about.scope.length ? inOptions(s.in === 'all' ? s.in : s.in.map(optionName).filter(Boolean)) : ''),
+        s.changed ? h('span', { class: 'hint' }, tr('tab.saved.changed')) : null,
+        h('button', { type: 'button', class: 'linkbtn tab-drop', 'aria-label': tr('tab.drop.name', { choice: s.name }), onclick: () => act({ action: 'drop', id: about.id, optionId: s.optionId }) }, tr('tab.drop'))
+      )
+    );
+  /** How the choice is going, what is saved, or that the options are on their way. */
+  function drawNews() {
+    const away = data.agentAway ? queuedHint(data.agentSilent) : null;
+    if (closed) return showNews(null, null);
+    if (focus.preparing) return showNews(h('p', {}, dots(), away ?? tr('tab.preparing', { subject: focus.preparing })), [focus.preparing, away]);
+    const c = about?.choice;
+    if (!c && !about?.saved.length) return showNews(null, null);
+    const everywhere = about.saved.some((s) => s.in === 'all');
+    const open = h('p', { class: 'hint' }, tr('tab.open'), ...(everywhere ? [] : [' ', tr('tab.wins')]));
+    const saved = about.saved.length ? [...savedLines(), open] : [];
+    const names = data.request.options.map((o) => o.name);
+    if (!c) return showNews(saved, [about.saved, names], 'ok');
+    const what = nameAs(c.name, c.base === 'today' ? null : c.baseName);
+    const key = [c, away, about.saved, names];
+    if (c.status === 'queued') return showNews([h('p', {}, dots(), away ?? tr('tab.queued', { choice: what })), ...saved], key);
+    if (c.status === 'working') return showNews([h('p', {}, dots(), tr('tab.working', { choice: what })), ...saved], key);
+    if (c.status === 'applied')
+      return showNews(
+        [
+          h('p', {}, h('strong', {}, `✓ ${tr('tab.applied', { choice: what })}`)),
+          c.files.length ? h('p', { class: 'tab-files' }, tr('tab.files'), ' ', ...c.files.flatMap((f, i) => [i ? ', ' : '', h('code', {}, f)])) : null,
+          c.note ? h('p', {}, c.note) : null,
+          c.changed ? h('p', { class: 'tab-changed' }, tr('tab.changed')) : null,
+          ...(saved.length ? saved : [open]),
+        ],
+        key,
+        'ok'
+      );
+    showNews(
+      [
+        h('p', {}, h('strong', {}, tr('tab.blocked', { choice: what }))),
+        h('p', {}, c.reason),
+        h(
+          'div',
+          { class: 'tab-ways' },
+          h('a', { class: 'btn btn-primary', href: pageUrl(), target: `reasonboard-decision-${decisionId}` }, tr('tab.blocked.main')),
+          h('button', { type: 'button', class: 'btn tab-keep', onclick: () => act({ action: 'save', id: about.id, optionId: c.optionId, in: c.in.length ? c.in : 'all' }) }, tr('tab.blocked.keep'))
+        ),
+        h('p', { class: 'hint' }, tr('tab.blocked.other')),
+        ...saved,
+      ],
+      key,
+      'warn'
+    );
+  }
+
+  /** Which main option the component is seen as in: the change is carried out as it is there. */
+  function drawBases() {
+    const ids = Object.keys(about.bases);
+    redraw('bases', [ids, base, data.request.options.map((o) => o.name)], () => {
+      bases.hidden = ids.length < 2;
+      bases.replaceChildren(
+        h('span', { class: 'bar-label' }, tr('tab.bases')),
+        h('div', { class: 'pv-group', role: 'group', 'aria-label': tr('tab.bases') }, ids.map((id) => h('button', { type: 'button', class: 'pv-btn', 'aria-pressed': String(id === base), onclick: () => ((base = id), draw()) }, baseName(id))))
+      );
+    });
+  }
+
+  function drawMockups() {
+    const { revs, state, n, rev, ...look } = about.bases[base];
+    const one = (src, r) => ({ ...look, note: undefined, rev: r, src });
+    const list = [{ id: 'now', name: tr('tab.now') }, ...about.options];
+    const block = {
+      kind: 'preview',
+      perOption: { now: one({ at: `${about.id}@${base}`, tab: 'now' }, rev), ...Object.fromEntries(about.options.map((o) => [o.id, one({ at: `${about.id}@${base}`, tab: o.id }, revs[o.id])])) },
+    };
+    const cut = Object.fromEntries(list.map(({ id, font }) => [id, { status: 'there', state, n, checkFont: !!font }]));
+    const names = JSON.stringify([about.id, list.map((x) => [x.id, x.name])]);
+    const old = mockups.firstChild;
+    if (old && drawn.names === names && updatePreview(old, block, cut)) return;
+    drawn.names = names;
+    const el = previewBlock(block, focus.block, list, cut);
+    mockups.replaceChildren(...(el ? [blockEl({ ...block, title: null }, el, focus.block)] : []));
+  }
+
+  function drawCards() {
+    const chosen = picked[about.id] ?? null;
+    redraw('cards', [about.options, about.recommendation, chosen], () => {
+      const rec = about.recommendation;
+      cards.replaceChildren(
+        ...about.options.map((o) =>
+          h(
+            'article',
+            { class: `card${o.id === chosen ? ' is-selected' : ''}`, 'data-id': o.id },
+            h('header', { class: 'card-top' }, h('h3', {}, o.name), rec?.optionId === o.id ? h('span', { class: 'tag-rec' }, tr('card.recommended')) : null),
+            h('p', { class: 'summary' }, o.summary),
+            rec?.optionId === o.id ? h('p', { class: 'tab-why' }, rec.rationale) : null,
+            o.pros.length || o.cons.length ? h('div', { class: 'pc' }, prosCons(o)) : null
+          )
+        )
+      );
+    });
+  }
+
+  function drawTable() {
+    redraw('table', [about.criteria, about.options.map((o) => o.name)], () => {
+      const { criteria, options } = about;
+      table.hidden = !criteria.length;
+      const best = (c) => Math.max(0, ...Object.values(c.scores).map((x) => x.score));
+      table.replaceChildren(
+        h('header', { class: 'block-head' }, h('h2', {}, tr('matrix.title')), h('p', { class: 'hint' }, tr('tab.scores'))),
+        h(
+          'div',
+          { class: 'table-wrap' },
+          h(
+            'table',
+            { class: 'matrix' },
+            h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, tr('matrix.criterion')), options.map((o) => h('th', { scope: 'col' }, o.name)))),
+            h(
+              'tbody',
+              {},
+              criteria.map((c) =>
+                h(
+                  'tr',
+                  {},
+                  h('th', { scope: 'row' }, c.name),
+                  options.map(({ id }) => {
+                    const s = c.scores[id];
+                    return s ? h('td', { class: s.score === best(c) ? 'best' : null }, scoreChip(s.score), s.note ? h('span', { class: 'note' }, s.note) : null) : h('td', {}, h('span', { class: 'na' }, '–'));
+                  })
+                )
+              )
+            )
+          )
+        )
+      );
+    });
+  }
+
+  function drawScope() {
+    const now = scopes[about.id];
+    const off = busy || closed || isWorking();
+    redraw('scope', [about.id, about.scope, now, data.request.options.map((o) => o.name), off], () => {
+      scope.hidden = about.scope.length < 2;
+      const box = (id, text, on) => {
+        const el = h('input', { type: 'checkbox', value: id ?? '', disabled: off, onchange: (e) => toggle(id, e.target.checked) });
+        el.checked = on;
+        el.indeterminate = !id && !on && now.length > 0;
+        return h('label', {}, el, text);
+      };
+      const focused = document.activeElement?.closest('.tab-scope') && document.activeElement.value;
+      scope.replaceChildren(h('legend', { class: 'bar-label' }, tr('tab.scope')), h('div', { class: 'tab-scope-list' }, box(null, tr('tab.scope.all'), now === 'all'), ...about.scope.map((id) => box(id, optionName(id), now === 'all' || now.includes(id)))));
+      if (typeof focused === 'string') [...scope.querySelectorAll('input')].find((x) => x.value === focused)?.focus();
+    });
+  }
+
+  function drawBar() {
+    if (!about) return;
+    redraw('choices', [about.id, about.options.map((o) => o.name)], () =>
+      choice.replaceChildren(h('option', { value: '' }, tr('bar.select')), ...about.options.map((o, i) => h('option', { value: o.id }, `${i + 1}. ${o.name}`)))
+    );
+    const id = about.options.some((o) => o.id === picked[about.id]) ? picked[about.id] : null;
+    choice.value = id ?? '';
+    const name = about.options.find((o) => o.id === id)?.name;
+    const done = id && about.choice?.optionId === id && about.choice.base === base && !about.choice.changed && ['applied', 'queued'].includes(status());
+    const now = id && savedNow(id);
+    const isSaved = !!now && !now.changed && same(now.in, scopes[about.id]);
+    const as = name && nameAs(name, base === 'today' ? null : baseName(base));
+    help.replaceChildren(...(name ? [h('strong', {}, tr('tab.submit')), ' ', tr('tab.bar.apply', { choice: as }), ' ', h('strong', {}, tr('tab.save')), ' ', tr(about.scope.length > 1 ? 'tab.bar.save' : 'tab.bar.save.one')] : [tr('tab.bar.help')]));
+    submit.textContent = isWorking() ? tr('tab.submit.working') : tr('tab.submit');
+    save.textContent = isSaved ? tr('tab.save.done') : tr('tab.save');
+    const off = busy || closed || isWorking();
+    choice.disabled = off;
+    submit.disabled = off || !id || !!done;
+    save.disabled = off || !id || isSaved || !scopes[about.id].length;
+    drawScope();
+    drawCards();
+  }
+
+  function draw() {
+    drawTabs();
+    drawNews();
+    if (!about) return;
+    drawBases();
+    drawMockups();
+    drawTable();
+    drawBar();
+  }
+
+  return {
+    tabs,
+    news,
+    body,
+    bar,
+    act,
+    /** The main option it is seen in, for the agent: what "this" is when they write. */
+    get base() {
+      return about ? base : null;
+    },
+    update(snap, f) {
+      data = snap;
+      focus = f;
+      about = f.about;
+      if (about) {
+        if (aboutId !== about.id) base = about.choice?.base ?? about.base;
+        if (!about.bases[base]) base = about.base;
+        if (!(about.id in picked)) picked[about.id] = about.choice?.optionId ?? about.saved.at(-1)?.optionId ?? null;
+        scopes[about.id] ??= savedNow(picked[about.id])?.in ?? about.choice?.in ?? 'all';
+        if (scopes[about.id] !== 'all') scopes[about.id] = scopes[about.id].filter((x) => about.scope.includes(x)); // an option was removed
+      }
+      aboutId = about?.id ?? null;
+      draw();
+    },
+    close() {
+      closed = true;
+      if (focus) draw();
+    },
+  };
+}

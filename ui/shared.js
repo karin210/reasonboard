@@ -254,7 +254,7 @@ export const queuedHint = (silent) =>
 export function showBanner(kind, title, detail) {
   const b = $('banner');
   b.className = `banner ${kind}`;
-  b.replaceChildren(h('p', { class: 'banner-title' }, h('strong', {}, title)), detail ? h('p', { class: 'banner-detail' }, detail) : null);
+  b.replaceChildren(h('p', { class: 'banner-title' }, h('strong', {}, title)), ...(detail ? [h('p', { class: 'banner-detail' }, detail)] : []));
   b.hidden = false;
 }
 

@@ -29,6 +29,7 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
   let selected = null;
   let closed = false;
   let busy = false; // sending the decision, or stopping the task
+  let instead = null; // other controls in place of these: on the tab of a component that has a decision of its own
 
   const choice = h('select', { id: 'choice', class: 'choice-select', 'aria-labelledby': 'choice-label', 'aria-describedby': 'bar-help' });
   const why = h('textarea', { id: 'why', class: 'why-input', rows: 2, maxlength: 2000, placeholder: tr('bar.why.placeholder') });
@@ -102,7 +103,7 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
   why.addEventListener('input', save);
   el.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (selected) send();
+    if (selected && !instead) send();
   });
 
   // ---------- finishing: send the decision, or stop the task ----------
@@ -176,6 +177,7 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
   // at the top they would have to scroll to. Its last line always says what to do now.
   function receipt(title, detail) {
     inner.hidden = true;
+    instead?.remove();
     done.replaceChildren(
       h('span', { class: 'bar-done-icon', 'aria-hidden': 'true' }, '✓'),
       h(
@@ -222,6 +224,14 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
         if (was && !selected) save(); // that option was taken off: no longer the choice on any page
       }
       if (!closed) el.hidden = false;
+    },
+    /** Other controls in place of these, or null for these again. */
+    replace(node) {
+      if (node === instead || closed) return;
+      instead?.remove();
+      instead = node;
+      inner.hidden = !!node;
+      if (node) el.prepend(node);
     },
     /** The decision closed some other way: the bar goes away (the page says what happened). */
     close() {

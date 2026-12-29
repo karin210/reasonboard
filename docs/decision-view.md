@@ -199,6 +199,27 @@ A new tab shows only that component, as it is today and in each option, enlarged
 - reasonBoard finds the component in the other options when its markup is alike. The agent finds it in the rest, and the page says so when an option doesn't have it.
 - Up to 12 per decision. If the browser blocks the tab the agent opens, the link is in the thread.
 
+#### A decision of its own
+
+You may open a component's tab to compare art styles and end up looking for a font. When what you ask for there is no longer about the main decision, the agent answers and asks:
+"Seems like you're focusing on the font of this title. Do you want to change the decision focus for this tab?"
+
+- **Yes, change it:** the tab gets its own title, options, pros and cons and, if it helps, a comparison, all about that. **No, keep it:** nothing changes, and it doesn't ask about that again. If you already said it ("let's compare fonts here"), it changes without asking.
+- The main decision stays as it was, on its own page. **Original options** takes the tab back to it, and you can switch whenever you like.
+- **Seen as in** picks which main option the component is drawn as in, or *Today*. What you choose is applied as you see it there.
+- **Apply now** asks the agent to do it in your project, **for that component only**, as you see it there, with what the component itself needs from that main option. The tab shows the files it changed, the main decision stays open, and it doesn't choose the main option.
+- **Save change** leaves your project as it is. The change becomes part of the main options: their mockups show it, on the decision page too, and it's built with the one you choose in the end.
+- **Show it in** says which main options have it: all of them (also the ones added later) or the ones you check. It counts for both buttons. You can save one choice for some options and another for the rest. To move one, pick it again, check others and save.
+- **Remove** takes a change out of the main options, on the tab or on the decision page. If it was applied, your project doesn't change back: ask the agent in its chat.
+- **If it can't be applied on its own** (the component is part of something the project doesn't have yet), the page says why. You can go and make the main decision, save the change for it, or choose something else.
+- **When you choose the main option,** the changes it has are part of it. What you applied but left out of that option gives way where the two don't fit, and the agent tells you what changes.
+- A saved change stays as it was when you saved it. If you ask for a change to that option later, the tab says so, and you can save or apply it again.
+- A tab can have several of these, such as the font and then the color. Each is compared with the others already in place.
+- The decision page lists them under **Chosen for one component**. *Today* is always your project as it was when the page opened. A saved change shows in the mockup the component comes from, not in other mockups of the same page (a deep dive's, for example).
+- If a font isn't in your project or on your computer, the page says that another one is showing.
+
+From 2 to 6 options, and up to 6 of these decisions per tab. **Stop task** isn't in the bar while the tab has its own decision; it's on the decision page.
+
 ## Comparison
 
 A matrix of criteria × options:

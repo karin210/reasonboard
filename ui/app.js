@@ -1,11 +1,12 @@
 // reasonBoard decision view.
-import { $, h, s, api, pageUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
+import { $, h, s, api, pageUrl, focusUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
 import { tr, serverText } from './i18n.js';
 import { previewBlock } from './preview.js';
 import { renderMatrix } from './matrix.js';
 import { blockEl, drawBlock, flashEdited, focusedForm, itemsPending, redrawEdited, setupItems, updateItems } from './items.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
+import { inOptions, nameAs } from './tab-decision.js';
 import { enableExport } from './export.js';
 import { zoomable } from './zoom.js';
 // SECURITY: every string in the request was written by an LLM that read arbitrary code.
@@ -150,6 +151,7 @@ function applySnapshot(data) {
     enableExport($('main'));
   }
   updateItems(data, typing);
+  renderTabChoices(data.tabChoices ?? []);
   flashEdited(data);
   const answered = state.optionRequests.filter((x) => (x.optionId || x.reason) && wasAsked.has(x.requestId));
   if (answered.length) state.optionError = null; // it may have been about one of these ("already being weighed")
@@ -161,6 +163,41 @@ function applySnapshot(data) {
   renderDiveStatus();
   renderStatus();
   if (data.status !== 'pending' && !state.closed) showClosed(data.status);
+}
+
+/** Takes a saved change out of the main options. */
+async function dropSaved(button, { focusId, id, optionId }) {
+  button.disabled = true;
+  try {
+    const r = await api('/tab', { method: 'POST', body: JSON.stringify({ focusId, do: { action: 'drop', id, optionId } }) });
+    if (!r.ok && r.status !== 409) throw new Error(`HTTP ${r.status}`); // 409: it is gone already
+    await refresh();
+  } catch {
+    button.disabled = false;
+  }
+}
+
+// What the developer chose for one component, on a tab of its own, while this decision is open.
+function renderTabChoices(list) {
+  const key = JSON.stringify(list);
+  if (key === state.tabChoices) return;
+  state.tabChoices = key;
+  $('tab-choices').hidden = !list.length;
+  $('tab-choices-list').replaceChildren(
+    ...list.map((x) =>
+      h(
+        'li',
+        {},
+        h('a', { href: focusUrl(x.focusId), target: `reasonboard-focus-${decisionId}-${x.focusId}` }, x.component),
+        ` · ${x.title}: `,
+        h('strong', {}, nameAs(x.name, x.baseName)),
+        ' ',
+        inOptions(x.in),
+        h('span', { class: `tab-state is-${x.status}` }, tr(`tab.state.${x.status}`)),
+        x.status === 'saved' && !state.closed ? h('button', { type: 'button', class: 'linkbtn tab-drop', 'aria-label': tr('tab.drop.name', { choice: x.name }), onclick: (e) => dropSaved(e.currentTarget, x) }, tr('tab.drop')) : null
+      )
+    )
+  );
 }
 
 function renderIntro() {

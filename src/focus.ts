@@ -1,10 +1,12 @@
 import { addressOf, mockupsAt, sameBlock } from './edits.js';
 import type { Placed, Spot } from './items.js';
+import { after, drawn, onPage } from './saved.js';
 import { counterpart, drawnAt, nameOf, sourceOf, tagsOf, unmarked, type Locator } from './markup.js';
 import type { Mockup } from './preview.js';
 import { isRemoved } from './options.js';
 import type { ContinueDecision } from './schema.js';
 import type { PendingDecision } from './store.js';
+import { tabView, type TabAsk, type TabDecision } from './tab-decision.js';
 
 // One component of the mockups in a tab of its own: the same mockups, each cut to that component, so a change made in
 // one place shows in both. The server finds the component in the other options when its markup is the same or alike;
@@ -20,6 +22,9 @@ export interface Focus {
   delivered: boolean; // has the agent received it?
   answered: boolean;
   time: number;
+  decisions: TabDecision[]; // what the developer decides on it, apart from the main decision (src/tab-decision.ts)
+  about?: string; // the one the tab shows; none: the main options
+  asks: TabAsk[]; // did the agent ask whether to change what it is about?
 }
 /** What the agent is asked to complete. */
 export interface FocusAsk {
@@ -59,7 +64,7 @@ export function createFocus(d: PendingDecision, at: Placed<Spot>, from: Locator,
       return loc ? [[tab, { loc }]] : [];
     })
   );
-  return { id: `f${d.focuses.length + 1}`, at, title: o.title ?? nameOf(source), from, tabs, ...(o.threadId ? { threadId: o.threadId } : {}), delivered: false, answered: false, time: Date.now() };
+  return { id: `f${d.focuses.length + 1}`, at, title: o.title ?? nameOf(source), from, tabs, ...(o.threadId ? { threadId: o.threadId } : {}), delivered: false, answered: false, time: Date.now(), decisions: [], asks: [] };
 }
 
 /** The one that is already open for an element. */
@@ -87,7 +92,9 @@ export function componentNow(d: PendingDecision, f: Focus): { tabs: string[]; so
   const out: { tabs: string[]; source?: string }[] = [];
   for (const tab of Object.keys(m)) {
     const loc = f.tabs[tab]?.missing ? undefined : locatorIn(f, m, tab);
-    const source = loc && sourceOf(m[tab]!, loc);
+    const x = loc && drawn(d, addressOf(f.at!), tab, m[tab]!);
+    const now = x && after(x, loc);
+    const source = now && sourceOf(x.m, now);
     const same = out.find((x) => x.source === source);
     if (same) same.tabs.push(tab);
     else out.push({ tabs: [tab], source });
@@ -157,9 +164,11 @@ export function focusView(d: PendingDecision, f: Focus) {
     threadId: f.threadId ?? null,
     at: f.time,
     ready: f.answered,
+    ...tabView(d, f),
     tabs: Object.fromEntries(
       Object.keys(m ?? {}).map((tab) => {
-        const there = f.tabs[tab]?.missing ? undefined : isThere(f, m!, tab);
+        const loc = f.tabs[tab]?.missing ? undefined : locatorIn(f, m!, tab);
+        const there = loc && onPage(drawn(d, addressOf(f.at!), tab, m![tab]!), loc);
         return [tab, { ...(there ?? {}), status: there ? 'there' : f.tabs[tab]?.missing || f.answered ? 'missing' : 'finding', note: f.tabs[tab]?.note ?? null }];
       })
     ),

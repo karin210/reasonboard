@@ -24,6 +24,7 @@ const FORCED_LAYOUT = args.find((a) => a.startsWith('--layout='))?.slice(9);
 const { prepareRequest, runDecision, continueDecision, waitDecision, closeDecision } = await import('../dist/handoff.js');
 const { currentText, pointedBlock } = await import('../dist/edits.js');
 const { componentNow } = await import('../dist/focus.js');
+const { aboutNow } = await import('../dist/tab-decision.js');
 const { createInterface } = await import('node:readline');
 
 // Parse exactly like the MCP SDK does, so defaults (e.g. node.change) are applied.
@@ -105,6 +106,8 @@ for (;;) {
   for (const x of outcome.newItems) console.log(`[add ${x.requestId}] ${x.at.kind}: ${x.text}`);
   for (const x of outcome.newCriteria) console.log(`[criterion ${x.requestId}] ${x.text}`);
   for (const x of outcome.focuses) console.log(`[focus ${x.focusId}] ${x.title}: find it in ${x.unmatched.join(', ') || '(nowhere: it is all there)'}`);
+  for (const x of outcome.switches) console.log(`[new focus of ${x.focusId}] ${x.subject}`);
+  for (const x of outcome.choices) console.log(`[carry out, ${x.focusId}] ${x.choice.name}, as in ${x.choice.base || 'the mockup'}`);
   if (outcome.sections.length) console.log(`[page] still to send: ${outcome.sections.join(', ')}`);
   for (const x of outcome.views) console.log(`[view ${x.block}] still to send: ${x.more.join(', ')}`);
   if (outcome.weights) console.log(`[weights] ${outcome.weights.join('; ') || "(back to the agent's)"}`);
@@ -150,12 +153,33 @@ for (;;) {
   const editElements = [];
   const focusViews = outcome.focuses.map((x) => ({ focusId: x.focusId, perOption: Object.fromEntries([...x.found.map((k, i) => [k, { note: `What it is like here, ${i + 1} (simulated)` }]), ...x.unmatched.map((k) => [k, { missing: true }])]) }));
   const aboutBlocks = new Set(); // threads answered here
+  // Demo of a tab with a decision of its own: asking there about fonts makes the agent ask whether the tab should be about
+  // that ("let's compare fonts" is a yes already). Choosing there "changes the project"; Courier New shows one that can't be done alone.
+  const tabDecisions = outcome.switches.map((x) => ({ focusId: x.focusId, ...simulatedFonts() }));
+  if (outcome.choices.length) await new Promise((r) => setTimeout(r, 3000));
+  for (const { focusId, choice } of outcome.choices)
+    tabDecisions.push(choice.optionId === 'courier' ? { focusId, blocked: 'The headline is part of the new hero, which the project does not have yet (simulated).' } : { focusId, applied: { files: ['app/components/hero.tsx'], note: 'Nothing was really changed (simulated).' } });
   for (const q of outcome.questions) {
     const block = (q.references ?? []).map((r) => pointedBlock(decision, r)).find(Boolean);
     const asked = q.text.replace(/^Reference: #\d+\s*$/gm, '').trim();
     const a = answers.find((x) => x.threadId === q.threadId);
     // On the tab of one component: "suggest", "change", "how would it look"... changes it in each option; "why", "which"... only answers.
     const own = decision.focuses.find((f) => f.id === q.focus);
+    const tab = own && aboutNow(own);
+    if (own && !tab && /\b(fonts?|typefaces?|fuentes?|tipograf[ií]as?)(?!\p{L})/iu.test(asked) && !tabDecisions.some((x) => x.focusId === own.id)) {
+      aboutBlocks.add(q.threadId);
+      const already = /\b(compare|comparemos|yes|s[ií])(?!\p{L})/iu.test(asked);
+      tabDecisions.push({ focusId: own.id, threadId: q.threadId, ...(already ? simulatedFonts() : { ask: language?.startsWith('es') ? 'la fuente de este componente' : 'the font of this component' }) });
+      a.answer = already ? 'This tab compares fonts now (simulated).' : 'Georgia, Verdana or Fraunces could work here (simulated).';
+      continue;
+    }
+    if (tab && /bigger|smaller|m[aá]s (grande|peque)/i.test(asked)) {
+      aboutBlocks.add(q.threadId);
+      const size = /bigger|m[aá]s grande/i.test(asked) ? 1.3 : 0.75;
+      tabDecisions.push({ focusId: own.id, threadId: q.threadId, options: tab.options.map((o) => ({ id: o.id, css: `${o.css};font-size:${size * 2}em` })) });
+      a.answer = 'Done: every option of this tab has another size (simulated).';
+      continue;
+    }
     const wantsChange = /\b(suggest|other|another|change|make|how would|what if|bigger|smaller|sugiere|sugerencias?|otr[oa]s?|cambia|haz|c[oó]mo (?:se ver[ií]a|quedar[ií]a)|y si|m[aá]s (?:grande|peque[ñn][oa]))(?!\p{L})/iu.test(asked);
     if (own && wantsChange && !/^(why|which|por qu[eé]|cu[aá]l)(?!\p{L})/iu.test(asked)) {
       const { perOption, lines } = simulatedVersions(decision, own, asked);
@@ -232,7 +256,7 @@ for (;;) {
   const viewSections = outcome.views.map(({ block }) => rest.get(block)?.shift()).filter(Boolean);
   if (viewSections.length || nextSections) await new Promise((r) => setTimeout(r, nextSections ? 3500 : 1500));
   const suggestedQuestions = (outcome.suggestions ?? []).map((x) => simulatedSuggestions(x));
-  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks, editElements, focusViews }), viewSections, nextSections }, { signal: ac.signal });
+  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks, editElements, focusViews, tabDecisions }), viewSections, nextSections }, { signal: ac.signal });
   if (!r.ok) {
     console.error('continue failed:', r.error);
     process.exit(1);
@@ -377,6 +401,22 @@ function simulatedVersions(decision, focus, asked) {
     }
   }
   return { perOption, lines };
+}
+
+// The options of a tab that is about the font of its component.
+function simulatedFonts() {
+  const option = (id, name, css, summary, pros, cons) => ({ id, name, css: `font-family:${css}`, summary, pros: [pros], cons: [cons] });
+  return {
+    title: 'Choose the font of this component',
+    options: [
+      option('georgia', 'Georgia', 'Georgia,serif', 'A classic serif that every computer has.', 'Nothing to download', 'Looks less modern'),
+      option('verdana', 'Verdana', 'Verdana,sans-serif', 'A wide sans serif made for screens.', 'Very easy to read', 'Takes more room'),
+      option('fraunces', 'Fraunces', '"Fraunces Display",serif', 'A soft serif with a lot of character.', 'The most distinctive one', 'A file to download'),
+      option('courier', 'Courier New', '"Courier New",monospace', 'A typewriter look.', 'Stands out', 'Hard to read when long'),
+    ],
+    criteria: [{ name: 'Readability', scores: { georgia: { score: 4 }, verdana: { score: 5, note: 'Large and open letters' }, fraunces: { score: 3 }, courier: { score: 2 } } }],
+    recommendation: { optionId: 'georgia', rationale: 'Easy to read, with nothing to download (simulated).' },
+  };
 }
 
 // Two questions about what was picked. A real agent writes them for the element and this decision.

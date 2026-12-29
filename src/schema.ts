@@ -1,6 +1,6 @@
 import * as z from 'zod/v4';
 import { checkOverview, DeepDiveInput, Overview } from './blocks.js';
-import { viewChanges } from './preview.js';
+import { Css, Html, viewChanges } from './preview.js';
 import { checkGraph, Id, Level } from './common.js';
 import { ElementCss } from './markup.js';
 
@@ -284,10 +284,49 @@ export const MessageReference = z.object({
 /** How one element of a mockup changes. */
 const ElementChange = { css: ElementCss.optional(), html: z.string().max(12_000).optional() };
 
+// What the agent says about the tab of one component (src/tab-decision.ts): a question, the decision it is about now, or
+// how the developer's choice there went. Its format travels in the tool results: the tools only say that it exists.
+const TabChange = { css: ElementCss.pipe(Css).optional(), html: Html.max(12_000).optional() };
+const Words = z.array(z.string().min(1).max(140)).max(4).optional();
+const TabEntry = z.object({
+  focusId: z.string(),
+  threadId: z.string().optional(),
+  ask: z.string().trim().min(1).max(80).optional(),
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .refine((t) => !t.endsWith('?'), 'a sentence, not a question: "Choose the font of the headline"')
+    .optional(),
+  options: z.array(z.object({ id: Id, name: z.string().min(1).max(60).optional(), summary: z.string().min(1).max(300).optional(), pros: Words, cons: Words, ...TabChange, perOption: z.record(z.string(), z.object(TabChange)).optional() })).max(6).optional(),
+  criteria: z.array(z.object({ name: z.string().min(1).max(48), scores: z.record(Id, z.object({ score: z.number().int().min(1).max(5), note: z.string().max(100).optional() })) })).max(6).optional(),
+  styles: Css.optional(),
+  recommendation: z.object({ optionId: Id, rationale: z.string().min(1).max(400) }).optional(),
+  seenIn: z.string().optional(),
+  applied: z.object({ files: z.array(z.string().min(1).max(300)).max(30).default([]), note: z.string().trim().min(1).max(300).optional() }).optional(),
+  blocked: z.string().trim().min(1).max(300).optional(),
+});
+export type TabEntry = z.infer<typeof TabEntry>;
+
 const FocusId = z.string().regex(/^f\d{1,2}$/, 'a focusId from the question result, e.g. "f1"');
 /** The developer opens one element of the mockups on its own. */
 export const FocusRequest = z.object({ target: z.object({ ...BlockSpot, kind: z.literal('preview'), element: PointedElement }) });
 export type FocusTarget = z.infer<typeof FocusRequest>['target'];
+
+const TabScope = z.union([z.literal('all'), z.array(Id).max(MAX_ASKED_OPTIONS * 4)]); // the main options that have it
+const TabDecisionId = z.string().regex(/^f\d{1,2}\.\d$/);
+/** What the developer does on that tab: answer whether to change what it is about, look at another of its decisions, or choose. */
+export const TabRequest = z.object({
+  focusId: FocusId,
+  do: z.discriminatedUnion('action', [
+    z.object({ action: z.literal('answer'), answer: z.enum(['yes', 'no']) }),
+    z.object({ action: z.literal('show'), id: TabDecisionId.nullable() }),
+    z.object({ action: z.literal('choose'), id: TabDecisionId, optionId: Id, base: z.string().max(41), in: TabScope }),
+    z.object({ action: z.literal('save'), id: TabDecisionId, optionId: Id, in: TabScope }),
+    z.object({ action: z.literal('drop'), id: TabDecisionId, optionId: Id }),
+  ]),
+});
 
 // One thing the developer had on screen when they wrote: a block by its address, and how they were looking at it.
 const OnScreen = z.object({
@@ -401,7 +440,7 @@ export const ContinueDecision = z.object({
     )
     .max(MAX_OPTIONS)
     .default([])
-    .describe('Options the developer asked you to weigh, one entry per requestId'),
+    .describe('Options the developer asked you to weigh, one per requestId'),
   blockItems: z
     .array(
       z
@@ -415,7 +454,7 @@ export const ContinueDecision = z.object({
     )
     .max(20)
     .default([])
-    .describe('Metrics, risks or criteria the developer asked to add, one entry per requestId'),
+    .describe('Metrics, risks or criteria the developer asked to add, one per requestId'),
   editBlocks: z
     .array(
       z.object({
@@ -480,7 +519,12 @@ export const ContinueDecision = z.object({
     )
     .max(4)
     .default([])
-    .describe('One component of the mockups on its own, compared across the options in its own tab'),
+    .describe('One component of the mockups, compared across the options in its own tab'),
+  tabDecisions: z
+    .array(z.looseObject({ focusId: FocusId }).pipe(TabEntry))
+    .max(4)
+    .default([])
+    .describe('About the tab of one component, as the result says'),
   suggestedQuestions: z
     .array(
       z.object({
@@ -490,7 +534,7 @@ export const ContinueDecision = z.object({
     )
     .max(4)
     .default([])
-    .describe('Questions the developer might ask about what they pointed at, one entry per requestId'),
+    .describe('Questions they might ask about what they pointed at, one per requestId'),
 });
 
 // What the agent sends to wait_decision.

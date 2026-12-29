@@ -720,6 +720,10 @@ body.closed .btn-dive { opacity: 0.8; }
 .is-row .pv-name { grid-row: 1; }
 .is-row figcaption { grid-row: 2; }
 .is-row .pv > :is(.pv-stage, .pv-missing) { grid-row: 3; }
+.is-row > .pv-grid:has(> .pv > .pv-font:not([hidden])) { grid-template-rows: auto auto auto auto; }
+.is-row > .pv-grid:has(> .pv > .pv-font:not([hidden])) > .pv { grid-row: 1 / 5; }
+.is-row .pv-font { grid-row: 4; }
+.pv > .pv-font { color: var(--mid); }
 .pv { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .pv > .hint { margin: 0; }
 .pv-name { margin: 0; font-size: 14px; font-weight: 600; }
@@ -738,6 +742,51 @@ body.closed .btn-dive { opacity: 0.8; }
 .pv-stage.is-panning .pv-canvas { cursor: grabbing; }
 .pv-missing { display: flex; align-items: center; gap: 8px; padding: 24px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
 .pv-note { margin: 0; }
+
+/* the tab of one component, with a decision of its own (ui/tab-decision.js) */
+.tab-about { margin-bottom: 16px; flex-wrap: wrap; }
+.tab-about .pv-btn { white-space: normal; text-align: left; }
+.tab-news { margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--soft); }
+.tab-news.ok { border-color: color-mix(in srgb, var(--good) 40%, transparent); background: var(--good-soft); }
+.tab-news.warn { border-color: color-mix(in srgb, var(--mid) 40%, transparent); background: var(--mid-soft); }
+.tab-news p { margin: 0; overflow-wrap: anywhere; }
+.tab-news p + p, .tab-news .tab-ways + p { margin-top: 6px; }
+.tab-news .dots { margin-right: 8px; }
+.tab-ways, .switch-ways { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.tab-ways a { text-decoration: none; }
+.tab-keep, .btn-plain { border-color: var(--line-strong); background: var(--panel); }
+.tab-keep:hover, .btn-plain:not(:disabled):hover { border-color: var(--accent); }
+.tab-decision { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.tab-bases:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tab-decision > .block { margin-top: 14px; }
+.tab-why { margin: 0; font-size: 14px; }
+.tab-bar { grid-template-columns: minmax(180px, 1fr) minmax(0, 1.4fr) auto; }
+.tab-bar:has(.tab-scope[hidden]) { grid-template-columns: minmax(0, 1fr) auto; }
+@container (max-width: 900px) {
+  .tab-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .tab-bar .tab-scope { grid-column: 1 / -1; grid-row: 3; }
+}
+@media (max-width: 760px) {
+  .tab-bar, .tab-bar:has(.tab-scope[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .tab-bar .tab-scope { grid-row: auto; }
+}
+.tab-scope { margin: 0; padding: 0; border: 0; min-width: 0; align-self: start; }
+.tab-scope legend { padding: 0; }
+.tab-scope-list { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 76px; padding: 6px 2px; overflow-y: auto; scrollbar-width: thin; font-size: 14px; }
+.tab-scope label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.tab-scope input { margin: 0; accent-color: var(--accent); }
+.tab-bar .choice-dock { display: flex; }
+.tab-saved { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.tab-drop { font-size: 13px; }
+.tab-list .tab-drop { margin-left: 10px; }
+.tab-submit, .tab-save { max-width: 100%; white-space: normal; }
+.switch-ask { padding: 12px 13px; border: 1px solid var(--accent); border-radius: var(--radius-s); background: var(--accent-soft); font-size: 14px; }
+.switch-ask p { margin: 0; }
+.switch-ways .btn { padding: 7px 14px; }
+.tab-list { margin: 0 0 10px; padding-left: 1.2em; display: grid; gap: 6px; }
+.tab-state { margin-left: 8px; padding: 1px 7px; border-radius: var(--radius-xs); font-size: 12px; font-weight: 600; color: var(--muted); background: var(--soft); }
+.tab-state.is-applied { color: var(--good); background: var(--good-soft); }
+.tab-state.is-blocked { color: var(--mid); background: var(--mid-soft); }
 .pv-probe { position: absolute; visibility: hidden; width: 50px; height: 50px; overflow: scroll; scrollbar-width: thin; }
 html.picking .pv-frame { pointer-events: none; } /* the picker works on this page: it looks into the frame itself (ui/picker.js) */
 /* The mockups take the whole width of the window, beside the discussion; the text around them stays in the page's column. */

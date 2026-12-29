@@ -9,12 +9,14 @@ import { blockEl, flashEdited } from './items.js';
 import { previewBlock, updatePreview } from './preview.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
+import { createTabDecision } from './tab-decision.js';
 
 const focusId = location.pathname.split('/')[4];
 const POLL_MS = 2000;
 const state = { snap: null, version: -1, closed: false, timers: [] };
 let panel;
 let bar;
+let own; // the decision of this tab, when it is no longer about the main one
 
 boot();
 
@@ -30,7 +32,9 @@ async function boot() {
   }
   setWorkspace(data.workspace);
   bar = createDecisionBar({ onSent: () => stop('decided'), onStopped: () => stop('stopped'), onClosed: closed });
-  panel = createPanel({ bar: bar.el, refresh: poll, onClosed: closed, examples, focus: { id: focusId, page: pageOf(focusIn(data)) } });
+  own = createTabDecision({ focusId, refresh: poll, onClosed: closed });
+  $('content').before(own.tabs, own.news);
+  panel = createPanel({ bar: bar.el, refresh: poll, onClosed: closed, examples, focus: { id: focusId, page: pageOf(focusIn(data)), seenIn: () => own.base } });
   apply(data);
   if (state.closed) return;
   state.timers.push(setInterval(poll, POLL_MS));
@@ -70,9 +74,10 @@ function apply(data) {
   setWorkspace(data.workspace);
   const req = data.request;
   const focus = focusIn(data);
-  document.title = tr('page.focus.tab', { name: focus?.title ?? '' });
-  $('title').textContent = focus?.title ?? tr('page.focus.unavailable');
-  $('decision-title').textContent = req.title;
+  const title = focus?.about?.title ?? focus?.title;
+  document.title = tr('page.focus.tab', { name: title ?? '' });
+  $('title').textContent = title ?? tr('page.focus.unavailable');
+  $('decision-title').textContent = focus?.about ? tr('tab.part', { name: focus.title, title: req.title }) : req.title;
   bar.setOptions(req.options);
   panel.update(data);
 
@@ -88,8 +93,16 @@ function draw(block, focus, options) {
   const { optionId } = pageOf(focus);
   $('back').replaceChildren(h('a', { href: pageUrl(optionId), target: optionId ? `reasonboard-dive-${decisionId}-${optionId}` : `reasonboard-decision-${decisionId}` }, tr('focus.back')));
   $('back').hidden = false;
+  if (focus.about) {
+    if ($('content').firstChild !== own.body) $('content').replaceChildren(own.body); // before it is drawn: the mockups measure their place
+    bar.replace(own.bar);
+    own.update(state.snap, focus);
+    return void enhanceRefs($('main'));
+  }
+  bar.replace(null);
+  own.update(state.snap, focus);
   const old = $('content').firstChild;
-  if (old?.dataset.at === focus.block && updatePreview(old, block, focus.tabs)) return;
+  if (old !== own.body && old?.dataset.at === focus.block && updatePreview(old, block, focus.tabs)) return;
   const body = previewBlock(block, focus.block, options, focus.tabs);
   if (body) $('content').replaceChildren(blockEl({ ...block, title: null }, body, focus.block));
   enhanceRefs($('main'));
@@ -105,8 +118,8 @@ function renderStatus(focus, data) {
 }
 
 const examples = () => {
-  const name = focusIn(state.snap)?.title;
-  return name ? [{ topic: name.slice(0, 80), msg: tr('focus.example', { name }) }] : [];
+  const focus = focusIn(state.snap);
+  return focus ? [{ topic: focus.title.slice(0, 80), msg: tr('focus.example', { name: focus.title }) }] : [];
 };
 
 // ---------- end states ----------
@@ -116,6 +129,7 @@ function stop(how = 'closed') {
   document.body.classList.add('closed');
   state.timers.forEach(clearInterval);
   panel?.close();
+  own?.close();
   showConnection('done', tr('conn.closed', { state: tr(`ended.${how}`) }));
 }
 

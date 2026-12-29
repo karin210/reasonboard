@@ -20,7 +20,7 @@ const NOT_IN_A_MOCKUP = /<\s*\/?\s*(script|iframe|frame|frameset|object|embed|ap
 const FROM_PROJECT = "come from the project's files, by their path in it (public/hero.jpg): nothing is loaded from the web or from outside the project";
 const FROM_THE_WEB = /url\(\s*["']?\s*(?:(?!data:)[a-z][a-z0-9+.-]*:|\/\/)/i;
 
-const Html = z
+export const Html = z
   .string()
   .min(1)
   .max(60_000) // copied from the project (src/source.ts), it is as long as it is there
@@ -35,7 +35,7 @@ const Html = z
     if (FROM_THE_WEB.test(html)) issue(`url() ${FROM_PROJECT}`);
   });
 
-const Css = z
+export const Css = z
   .string()
   .max(400_000)
   .superRefine((css, ctx) => {
@@ -358,7 +358,13 @@ export async function mediaErrors(input: unknown, root: string): Promise<string[
     if (!x || typeof x !== 'object') return;
     const b = x as { kind?: unknown; data?: unknown; perOption?: unknown };
     if ('ref' in x) return void parts.push({ states: [x] }); // an element (editElements)
-    if ('focusId' in x) return void parts.push({ states: b.perOption && typeof b.perOption === 'object' ? Object.values(b.perOption) : [x] }); // one in several options
+    if ('focusId' in x) {
+      // one element in several options, or the options of the decision of its tab (src/tab-decision.ts)
+      const { options, styles } = x as { options?: unknown; styles?: unknown };
+      const of = (y: { perOption?: unknown }) => (y.perOption && typeof y.perOption === 'object' ? Object.values(y.perOption) : []);
+      const each = Array.isArray(options) ? options.flatMap((o) => [o, ...of(o)]) : of(b).length ? of(b) : [x];
+      return void parts.push({ css: styles, states: each });
+    }
     if (b.kind === 'preview' || (b.kind === undefined && 'block' in x)) parts.push(...[b.data, ...(b.perOption && typeof b.perOption === 'object' ? Object.values(b.perOption) : [])].filter((p): p is Parts => !!p && typeof p === 'object'));
     else Object.values(x).forEach(visit);
   };

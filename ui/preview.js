@@ -74,7 +74,9 @@ export function previewBlock(b, at, options = [], cut = null) {
   };
   const zoom = zoomButtons(tr('preview.zoom'), tr('preview.zoom.hint'), { by: (f) => zoomBy(f), reset: () => zoomTo(1) });
   const syncButton = h('button', { type: 'button', class: 'pv-btn', title: tr('preview.sync.tip'), onclick: () => setSync(!view.sync) }, tr('preview.sync'));
-  const layoutNow = () => view.layout ?? (cut || view.phone || width <= NARROW ? 'row' : 'stack');
+  // wide ones that are many are too small side by side to tell a font: the options of a component's own decision
+  const manyWide = () => !!cut?.now && !view.phone && width > NARROW && mockups.length > 3;
+  const layoutNow = () => view.layout ?? (manyWide() ? 'stack' : cut || view.phone || width <= NARROW ? 'row' : 'stack');
 
   function drawTools(shown) {
     const states = [...new Set(shown.flatMap((x) => x.data.states.map((s) => s.name)))];
@@ -190,6 +192,7 @@ export function previewBlock(b, at, options = [], cut = null) {
     zoomBy,
     zoomTo,
     zoomOf,
+    manyWide,
     changed: drawZoom,
     /** One is being used. */
     use(m) {
@@ -228,7 +231,8 @@ function mockup(x, at, view, link) {
   const canvas = h('div', { class: 'pv-canvas' });
   const stage = h('div', { class: 'pv-stage', tabindex: '0', role: 'group' }, canvas);
   const missing = h('p', { class: 'hint pv-missing', hidden: true });
-  const el = h('figure', { class: 'pv', 'data-col': id || null, 'data-tab': id }, title, note, stage, missing);
+  const noFont = h('p', { class: 'hint pv-font', hidden: true });
+  const el = h('figure', { class: 'pv', 'data-col': id || null, 'data-tab': id }, title, note, stage, missing, noFont);
   let frame = null; // the one on the page
   let coming = null; // the one that takes its place once it has loaded
   let area = null; // the part of the document to show, in its own pixels
@@ -263,7 +267,7 @@ function mockup(x, at, view, link) {
         cut ? tr(finding ? 'focus.finding' : 'focus.missing') : tr('preview.missing', { state: view.state })
       );
     }
-    const url = `${pageUrl().replace('?', '/preview?')}&at=${encodeURIComponent(at)}&tab=${encodeURIComponent(id)}&state=${i}&rev=${data.rev}`;
+    const url = `${pageUrl().replace('?', '/preview?')}&at=${encodeURIComponent(data.src?.at ?? at)}&tab=${encodeURIComponent(data.src?.tab ?? id)}&state=${i}&rev=${data.rev}`;
     if ((coming ?? frame)?.dataset.url !== url) load(url, label, i);
     else if (!coming) measure();
   }
@@ -301,6 +305,9 @@ function mockup(x, at, view, link) {
     area = { x: (seen - w) / 2, y: 0, w, h: height };
     if (cut) area = around(doc.querySelector(`[data-rb-n="${cut.n}"]`), seen, height) ?? area;
     sections = data.view ? sectionsIn(doc, height, data.view.sections) : [];
+    const font = cut?.checkFont ? missingFont(doc.querySelector(`[data-rb-n="${cut.n}"]`)) : null;
+    noFont.textContent = font ? tr('tab.font', { font }) : '';
+    noFont.hidden = !font;
     fit();
     link.changed();
   }
@@ -312,7 +319,7 @@ function mockup(x, at, view, link) {
     if (box <= 0) return;
     const zoom = link.zoomOf(id);
     const cap = tallest();
-    const most = cut ? MAX_CUT_SCALE : 1;
+    const most = cut && !link.manyWide() ? MAX_CUT_SCALE : 1; // many, one under another: at their own size, to see more at once
     const wide = Math.min(most, box / area.w);
     // a view only a little too tall shows whole: a scrollbar for a few pixels is worse
     const scrolls = area.h * wide > cap * 1.15;
@@ -460,6 +467,18 @@ function mockup(x, at, view, link) {
     link.changed();
   }).observe(stage);
   return m;
+}
+
+const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|math|emoji|-apple-system|BlinkMacSystemFont|(system|ui)-.*)$/i;
+/** The font an element asks for, if this computer does not have it: another one shows in its place. */
+function missingFont(el) {
+  const doc = el?.ownerDocument;
+  const first = doc?.defaultView.getComputedStyle(el).fontFamily.match(/^\s*("[^"]*"|'[^']*'|[^,]+)/)?.[1].trim();
+  if (!first || GENERIC.test(first)) return null;
+  const ctx = doc.createElement('canvas').getContext('2d'); // of the mockup's document: it knows the fonts it brings
+  const width = (font) => ((ctx.font = `72px ${font}`), ctx.measureText('mmmmmmwwwiiill@&0123').width);
+  // with a font that is there, what comes after it makes no difference
+  return ['monospace', 'serif', 'sans-serif'].every((x) => width(`${first}, ${x}`) === width(x)) ? first.replace(/^["']|["']$/g, '') : null;
 }
 
 /** The part of a document around one element. */

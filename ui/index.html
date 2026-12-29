@@ -59,6 +59,15 @@
       <p id="options-says" class="visually-hidden" role="status" data-noexport></p>
     </section>
 
+    <!-- What was chosen for one component, on a tab of its own (app.js renderTabChoices). -->
+    <section id="tab-choices" class="block" aria-labelledby="tab-choices-h" hidden>
+      <header class="block-head">
+        <h2 id="tab-choices-h" data-i18n="tab.list">Chosen for one component</h2>
+      </header>
+      <ul id="tab-choices-list" class="tab-list"></ul>
+      <p class="hint" data-i18n="tab.list.hint">What you saved or applied is part of the main options named next to it, and the mockups show it there. In the others, the option you choose wins if something doesn’t fit it. “Today” shows the project as it was when this page opened.</p>
+    </section>
+
     <!-- Below the option cards: the agent composes sections here, around the comparison and the diagram (app.js renderOverview). -->
     <div id="overview" class="overview">
       <section id="matrix-block" class="block" data-at="comparison" aria-labelledby="matrix-h" hidden>

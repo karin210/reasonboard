@@ -21,7 +21,8 @@ const WIDTH_KEY = 'reasonboard:panel-width'; // the same for every decision
  * @param {() => Promise<void>} o.refresh - re-fetch the snapshot now (the page then calls update)
  * @param {(status: string) => void} o.onClosed - the decision closed or expired while sending
  * @param {(req: object) => {topic: string, msg: string}[]} o.examples - example questions for a new topic
- * @param {{ id: string, page: object }} [o.focus] - on the page of one component: which, and the page its block is on
+ * @param {{ id: string, page: object, seenIn: () => string | null }} [o.focus] - on the page of one component: which, the
+ *   page its block is on, and, if the tab has a decision of its own, the main option it is seen in
  */
 export function createPanel({ bar, refresh, onClosed, examples, focus = null }) {
   const data = { threads: [], revisions: [], edits: [], focuses: [], removedOptions: [], req: null, questionsAsked: 0, maxQuestions: 12, maxTopics: 8, agentAway: false, agentSilent: false, agentWaiting: false, questionSuggestions: [] };
@@ -51,7 +52,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     const parts = [['recommendation', $('rec')], ['options', $('options')]].filter(([, el]) => el && seen(el)).map(([at]) => ({ at }));
     const blocks = [...document.querySelectorAll('[data-at]')].filter(seen).map((el) => {
       const { at } = el.dataset;
-      const tab = el.querySelector('[role="tab"][data-key][aria-selected="true"]')?.dataset.key;
+      const tab = focus?.seenIn() || el.querySelector('[role="tab"][data-key][aria-selected="true"]')?.dataset.key;
       return { at, ...(tab ? { tab } : {}), ...lookOf(at) };
     });
     return [...parts, ...blocks].slice(0, 8);
@@ -396,7 +397,8 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
       onDone: (text, el) => {
         $('pick-btn').setAttribute('aria-pressed', 'false');
         if (!text) return void $('pick-btn').focus();
-        const target = targetOf(el);
+        // what the tab of a component shows of its own is in no block of the page: the words say what it is
+        const target = focus?.seenIn() == null ? targetOf(el) : null;
         const key = addReference(text, target);
         if (!key) return;
         saveLocation(key, el);
@@ -643,6 +645,11 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     data.focuses.forEach((x, j) => {
       if (x.threadId === t.id) items.push({ at: x.at, ord: 3e6 + j, el: h('li', { class: 'sysnote' }, tr('focus.note', { name: x.title }), ' ', x.id === focus?.id ? null : h('a', { href: focusUrl(x.id), target: `reasonboard-focus-${decisionId}-${x.id}` }, tr('rev.block.show'))) });
     });
+    data.focuses.forEach((x) =>
+      x.asks.forEach((ask, j) => {
+        if (ask.threadId === t.id) items.push({ at: ask.at, ord: 4e6 + j, el: switchNote(x, ask) });
+      })
+    );
     items.sort((a, b) => a.at - b.at || a.ord - b.ord);
 
     let status = null;
@@ -729,6 +736,33 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     // On a deep dive, a new option lands on the decision page: say so, with the way there.
     const there = (focus || here.kind === 'dive') && r.added.length ? [' ', ...rich('rev.there', { link: h('a', { href: pageUrl(), target: `reasonboard-decision-${decisionId}` }, tr('rev.there.link')) })] : [];
     return h('li', { class: 'sysnote' }, parts.length ? tr('rev.did', { changes: parts.join(', ') }) : tr('rev.page'), ...there);
+  }
+
+  // The agent thinks that the developer moved on to something else on the tab of a component: should the tab follow?
+  function switchNote({ id }, { subject, answer }) {
+    if (answer) return h('li', { class: 'sysnote' }, tr(answer === 'yes' ? 'tab.ask.yes.done' : 'tab.ask.no.done', { subject }));
+    const reply = (value, text, cls) =>
+      h('button', { type: 'button', class: `btn ${cls}`, disabled: ui.closed, onclick: (e) => answerSwitch(id, value, e.currentTarget.parentElement) }, text);
+    return h(
+      'li',
+      { class: 'msg agent switch-ask' },
+      h('p', {}, tr('tab.ask', { subject })),
+      h('div', { class: 'switch-ways' }, reply('yes', tr('tab.ask.yes'), 'btn-primary'), reply('no', tr('tab.ask.no'), 'btn-plain'))
+    );
+  }
+  async function answerSwitch(focusId, answer, buttons) {
+    for (const b of buttons.children) b.disabled = true;
+    try {
+      const r = await api('/tab', { method: 'POST', body: JSON.stringify({ focusId, do: { action: 'answer', answer } }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 404 || (r.status === 409 && j.status)) return onClosed(j.status ?? 'expired');
+      if (!r.ok && r.status !== 409) throw new Error(j.error ?? `HTTP ${r.status}`); // 409: answered in another tab
+      announce();
+      await refresh();
+    } catch (e) {
+      showComposerError(tr('tab.error', { error: serverText(e.message ?? e) }));
+      for (const b of buttons.children) b.disabled = false;
+    }
   }
 
   // A block changed in place, with the way to it.

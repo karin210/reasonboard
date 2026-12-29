@@ -313,6 +313,186 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   check('the other states of a component', d.focuses.length === 1 && otherStates(d, d.focuses[0]).join() === states.slice(1).map((s) => s.name).join() && states.length > 1, JSON.stringify(otherStates(d, d.focuses[0])));
 }
 
+// 4d. A tab with a decision of its own: asked about, sent, chosen, carried out while the main decision is open
+{
+  const info = await open(withTabs(tabs));
+  const { type, ...own } = target(await element(info, 'warm', 'card', 1));
+  await http(info, 'POST', '/focus', { target: own });
+  await waitDecision(info.id, quick);
+  await agent(info, { focusViews: [{ focusId: 'f1', perOption: {} }] });
+  const tab = (body, focusId = 'f1') => http(info, 'POST', '/tab', { focusId, do: body });
+  const askThere = async (text) => {
+    const r = await http(info, 'POST', '/messages', { text, focus: 'f1', page: { kind: 'decision' }, screen: [{ at: VIEW, tab: 'warm' }] });
+    await waitDecision(info.id, quick);
+    return r.json.threadId;
+  };
+  const say = (threadId, entry) => agent(info, { ...(threadId ? { answers: [{ threadId, answer: 'Done.' }] } : {}), tabDecisions: [{ focusId: 'f1', ...(threadId ? { threadId } : {}), ...entry }] });
+  const f = async () => (await snap(info)).focuses[0];
+  const fonts = {
+    title: 'Choose the font of the card',
+    options: [
+      { id: 'georgia', name: 'Georgia', summary: 'A serif', pros: ['Classic'], cons: ['Old'], css: 'font-family:Georgia,serif' },
+      { id: 'mono', name: 'Mono', summary: 'A mono', css: 'font-family:monospace', perOption: { night: { html: '<li class="card is-mono"><b>Mono at night</b></li>' } } },
+    ],
+    criteria: [{ name: 'Readability', scores: { georgia: { score: 5 }, mono: { score: 2, note: 'Wide' } } }],
+    recommendation: { optionId: 'georgia', rationale: 'Easy to read' },
+  };
+  const was = JSON.stringify([await doc(info, 'today'), await doc(info, 'warm'), await doc(info, 'night')]);
+
+  // the question
+  const t1 = await askThere('What fonts could work here?');
+  check('asking without the answer to a question -> error', (await say(null, { ask: 'its font' })).error?.includes('threadId'));
+  check('two things in one -> error', (await say(t1, { ask: 'its font', blocked: 'x' })).error?.includes('one thing'));
+  const asked = await say(t1, { ask: 'the font of this card' });
+  let now = await f();
+  check('the page asks, and nothing changes until they answer', asked.ok && now.asks.length === 1 && now.asks[0].answer === null && now.asks[0].threadId === t1 && now.about === null && now.preparing === null, asked.error ?? JSON.stringify(now));
+  await tab({ action: 'answer', answer: 'no' });
+  check('no: the tab stays, and the agent is not woken', (await f()).asks[0].answer === 'no' && (await f()).about === null && (await waitDecision(info.id, quick)).outcome.status === 'waiting');
+  check('answered already -> 409', (await tab({ action: 'answer', answer: 'yes' })).status === 409);
+  const again = await say(await askThere('And which font is more modern?'), { ask: 'The font of this card' });
+  check('the same question is not asked again', again.warnings?.some((w) => w.includes('already said no')) && (await f()).asks.length === 1, JSON.stringify(again.warnings));
+  await say(await askThere('Other fonts?'), { ask: 'its typeface' });
+  await tab({ action: 'answer', answer: 'yes' });
+  const yes = (await waitDecision(info.id, quick)).outcome;
+  check('yes: the agent is asked for the options, and the page says that they are coming', yes.switches.length === 1 && yes.switches[0].subject === 'its typeface' && (await f()).preparing === 'its typeface', JSON.stringify(yes.switches));
+  check('and it cannot wait without sending them', (await waitDecision(info.id, quick)).outcome.reminder === true && (await agent(info, {})).error?.includes('its typeface'));
+
+  // the options
+  const wrong = async (name, entry, text) => {
+    const r = await say(null, { ...fonts, ...entry });
+    check(name, !r.ok && r.error.includes(text), r.error);
+  };
+  const [g, m] = fonts.options;
+  await wrong('one option -> error', { options: [g], criteria: [] }, 'from 2 to 6');
+  await wrong('the id of a main option -> error', { options: [g, { ...m, id: 'warm' }], criteria: [] }, 'is taken');
+  await wrong('an option that changes nothing -> error', { options: [g, { id: 'x', name: 'X', summary: 'x' }], criteria: [] }, 'nothing to see');
+  await wrong('a change in an option that is not there -> error', { options: [g, { ...m, perOption: { nope: { css: 'color:red' } } }] }, 'not a tab');
+  await wrong('scores of another option -> error', { criteria: [{ name: 'x', scores: { nope: { score: 1 } } }] }, 'not one of its options');
+  await wrong('a file the project does not have -> error', { styles: '@font-face{font-family:X;src:url(nope/none.woff2)}' }, 'none.woff2');
+  await wrong('a file of an option -> error', { options: [g, { ...m, css: 'background:url(nope/other.png)' }] }, 'other.png');
+  const refused = (o) => !ContinueDecision.safeParse({ decisionId: info.id, tabDecisions: [{ focusId: 'f1', ...fonts, options: [g, { ...m, ...o }] }] }).success;
+  check('css that would leave its rule, or the style, and scripts -> refused', refused({ css: 'color:red}*{color:red' }) && refused({ css: 'color:red;/*</style>*/' }) && refused({ css: 'background:url(https://x.io/a.png)' }) && refused({ html: '<script>1</script>' }) && !refused({}));
+  const sent = await say(null, fonts);
+  now = await f();
+  check('the tab is about that now', sent.ok && now.about.id === 'f1.1' && now.about.title === fonts.title && now.preparing === null && now.about.options.map((o) => o.id).join() === 'georgia,mono' && !('css' in now.about.options[0]) && now.decisions.length === 1, sent.error ?? JSON.stringify(now));
+  check('seen in every main option that has it, first the one it was opened from', Object.keys(now.about.bases).join() === 'today,warm,night' && now.about.base === 'warm', JSON.stringify(now.about.bases));
+  const own1 = async (base, id) => (await fetch(`${origin}/d/${info.id}/preview?${new URLSearchParams({ t: info.token, at: `f1.1@${base}`, tab: id, state: 0 })}`)).text();
+  const cardIn = (html, n) => new RegExp(`<li data-rb-n="${n}"[^>]*>`).exec(html)?.[0] ?? '';
+  const warm = await own1('warm', 'georgia');
+  check('drawn on that component alone, where the page looks for it', warm.includes('{font-family:Georgia,serif}') && cardIn(warm, now.about.bases.warm.n).includes('data-rb="tab"') && warm.match(/<[^>]* data-rb="tab"/g).length === 1);
+  check('and another way where it says so', (await own1('night', 'mono')).includes('Mono at night') && cardIn(await own1('night', 'mono'), now.about.bases.night.n).includes('is-mono') && !(await own1('today', 'mono')).includes('Mono at night'));
+  check('what is not there -> 404', (await fetch(`${origin}/d/${info.id}/preview?${new URLSearchParams({ t: info.token, at: 'f1.1@nope', tab: 'mono', state: 0 })}`)).status === 404 && (await fetch(`${origin}/d/${info.id}/preview?${new URLSearchParams({ t: info.token, at: 'f1.1@warm', tab: 'nope', state: 0 })}`)).status === 404);
+  check('the main mockups stay as they were', JSON.stringify([await doc(info, 'today'), await doc(info, 'warm'), await doc(info, 'night')]) === was);
+
+  // changed, left and gone back to
+  const revs = now.about.bases.warm.revs;
+  const patched = await say(await askThere('Make Georgia bigger'), { options: [{ id: 'georgia', css: 'font-family:Georgia,serif;font-size:2em' }] });
+  now = await f();
+  check('one option changed: the rest stays, and only its mockup loads again', patched.ok && now.about.options[0].summary === 'A serif' && now.about.bases.warm.revs.georgia !== revs.georgia && now.about.bases.warm.revs.mono === revs.mono, patched.error);
+  await tab({ action: 'show', id: null });
+  check('back to the main options, and to these again', (await f()).about === null && (await f()).decisions.length === 1 && (await tab({ action: 'show', id: 'f1.1' })).status === 200 && (await f()).about.id === 'f1.1');
+
+  // chosen
+  check('malformed, unknown or elsewhere -> refused', (await tab({ action: 'x' })).status === 400 && (await tab({ action: 'choose', id: 'f1.1', optionId: 'nope', base: 'warm', in: 'all' })).status === 409 && (await tab({ action: 'choose', id: 'f1.1', optionId: 'mono', base: 'nope', in: 'all' })).status === 409 && (await tab({ action: 'drop', id: 'f1.1', optionId: 'mono' })).status === 409 && (await tab({ action: 'save', id: 'f1.1', optionId: 'mono', in: [] })).status === 400 && (await tab({ action: 'save', id: 'f1.1', optionId: 'mono', in: ['today'] })).status === 409 && (await tab({ action: 'show', id: null }, 'f9')).status === 400);
+  await tab({ action: 'choose', id: 'f1.1', optionId: 'georgia', base: 'warm', in: 'all' });
+  check('chosen while the agent is busy: it waits its turn, and can change', (await f()).about.choice.status === 'queued' && (await tab({ action: 'choose', id: 'f1.1', optionId: 'mono', base: 'night', in: 'all' })).status === 200);
+  const todo = (await waitDecision(info.id, quick)).outcome;
+  check('the agent gets it, as seen in which option, and the main decision is open', todo.choices.length === 1 && todo.choices[0].choice.optionId === 'mono' && todo.choices[0].choice.base === 'night' && (await f()).about.choice.status === 'working' && (await snap(info)).status === 'pending', JSON.stringify(todo));
+  check('another one meanwhile -> 409', (await tab({ action: 'choose', id: 'f1.1', optionId: 'georgia', base: 'warm', in: 'all' })).status === 409);
+  check('it says how it went before it waits again', (await waitDecision(info.id, quick)).outcome.choices?.length === 1);
+  await say(null, { blocked: 'The card is not in the project.' });
+  now = await f();
+  check('it could not be done alone: the page says why, and they decide', now.about.choice.status === 'blocked' && now.about.choice.reason === 'The card is not in the project.' && (await tab({ action: 'save', id: 'f1.1', optionId: 'mono', in: ['night'] })).status === 200 && (await f()).about.choice === null && (await f()).about.saved[0].in.join() === 'night');
+  await tab({ action: 'choose', id: 'f1.1', optionId: 'georgia', base: 'warm', in: 'all' });
+  await waitDecision(info.id, quick);
+  check('not part of the main options until it is applied', !(await doc(info, 'warm')).includes('data-rb="f1.1"'));
+  const applied = await say(null, { applied: { files: ['app/card.tsx'] } });
+  const list = (await snap(info)).tabChoices;
+  check('applied: the files, on the tab and on the decision page', applied.ok && applied.outcome.status === 'waiting' && (await f()).about.choice.status === 'applied' && list.length === 1 && list[0].files.join() === 'app/card.tsx' && list[0].baseName === example.options[0].name && list[0].name === 'Georgia' && list[0].in === 'all', JSON.stringify(list));
+  check('applied for all: every main option has it, in place of what was saved, and today does not', (await doc(info, 'warm')).includes('data-rb="f1.1"') && !(await doc(info, 'night')).includes('Mono at night') && (await doc(info, 'today')) === JSON.parse(was)[0]);
+  check('as it was applied: nothing to choose again', (await f()).about.choice.changed === false);
+  await say(await askThere('Smaller'), { options: [{ id: 'georgia', css: 'font-family:Georgia,serif;font-size:1em' }] });
+  check('changed after it was applied: the page says so, to choose it again', (await f()).about.choice.changed === true && (await f()).about.choice.status === 'applied');
+  check('nothing to report twice -> error', (await say(null, { applied: { files: [] } })).error?.includes('no choice'));
+
+  // decided while the agent was at it: what it reports still counts
+  await tab({ action: 'choose', id: 'f1.1', optionId: 'mono', base: 'today', in: 'all' });
+  await waitDecision(info.id, quick);
+  await http(info, 'POST', '/submit', { optionId: 'night' });
+  const late = await say(null, { applied: { files: ['app/other.tsx'] } });
+  check('decided meanwhile: it is noted as applied', late.ok && late.outcome.status === 'decided' && (await snap(info)).tabChoices[0].status === 'applied', late.error);
+  check('closed: nothing else can be chosen', (await tab({ action: 'choose', id: 'f1.1', optionId: 'mono', base: 'warm', in: 'all' })).status === 409);
+}
+
+// 4e. Saved instead of applied: part of the main options the developer picks, drawn over what the agent sent
+{
+  const info = await open(withTabs(tabs));
+  const { type, ...own } = target(await element(info, 'warm', 'card', 1));
+  await http(info, 'POST', '/focus', { target: own });
+  await waitDecision(info.id, quick);
+  await agent(info, { focusViews: [{ focusId: 'f1', perOption: {} }] });
+  const tab = (body, focusId = 'f1') => http(info, 'POST', '/tab', { focusId, do: body });
+  const f = async (i = 0) => (await snap(info)).focuses[i];
+  const decide = async (title, options, focusId = 'f1') => {
+    const r = await http(info, 'POST', '/messages', { text: title, focus: focusId, page: { kind: 'decision' }, screen: [] });
+    await waitDecision(info.id, quick);
+    return agent(info, { answers: [{ threadId: r.json.threadId, answer: 'Done.' }], tabDecisions: [{ focusId, threadId: r.json.threadId, title, options: options.map((o) => ({ name: o.id, summary: o.id, ...o })) }] });
+  };
+  const at = async (base, id, own = 'f1.1') => (await fetch(`${origin}/d/${info.id}/preview?${new URLSearchParams({ t: info.token, at: `${own}@${base}`, tab: id, state: 0 })}`)).text();
+  const [today, warm, night] = [await doc(info, 'today'), await doc(info, 'warm'), await doc(info, 'night')];
+  const revs = async () => Object.fromEntries(Object.entries(await block(info)).map(([k, m]) => [k, m.rev]));
+  const before = await revs();
+  const sent = JSON.stringify(getById(info.id).request.overview);
+  await decide('Choose the font', [{ id: 'serif', css: 'font-family:serif' }, { id: 'short', html: '<li class="card short"><b>Short</b></li>' }]);
+  check('the main options it can go in, not today', (await f()).about.scope.join() === 'warm,night');
+
+  // some, all, moved and taken out
+  await tab({ action: 'save', id: 'f1.1', optionId: 'serif', in: ['warm'] });
+  let now = await revs();
+  check('saved in one: its mockup has it and loads again, the others stay', (await doc(info, 'warm')).includes('[data-rb="f1.1"]{font-family:serif}') && (await doc(info, 'night')) === night && (await doc(info, 'today')) === today && now.warm !== before.warm && now.night === before.night, JSON.stringify([before, now]));
+  check('the agent has nothing to do for it, and what it sent is as it was', (await waitDecision(info.id, quick)).outcome.status === 'waiting' && JSON.stringify(getById(info.id).request.overview) === sent);
+  check('the tab still compares with the component without it', !(await at('warm', 'now')).includes('font-family:serif') && (await at('warm', 'serif')).includes('font-family:serif'));
+  check('the page lists it, and where it is', (await snap(info)).tabChoices.map((x) => `${x.name} ${x.status} ${x.in}`).join() === `serif saved ${example.options[0].name}`);
+  await tab({ action: 'save', id: 'f1.1', optionId: 'short', in: ['night'] });
+  check('another one in another option: each has its own', (await doc(info, 'night')).includes('<b data-rb-n=') && (await doc(info, 'night')).includes('>Short</b>') && (await doc(info, 'warm')).includes('font-family:serif') && (await f()).about.saved.length === 2);
+
+  // the markup that was saved is shorter: what comes after it has other numbers on the page
+  const { type: _, ...after } = target(await element(info, 'night', 'card', 2));
+  await http(info, 'POST', '/focus', { target: after });
+  const second = (await waitDecision(info.id, quick)).outcome.focuses?.[0];
+  const third = await element({ ...info }, 'warm', 'card', 2);
+  check('pointing at what comes after it still finds the right one', second?.focusId === 'f2' && second.source.includes('Antigua') && second.from.open === '<li class="card">' && (await f(1)).tabs.night.n === after.element.n && (await f(1)).tabs.warm.n === third.n, JSON.stringify([second, third, (await f(1)).tabs]));
+  await agent(info, { focusViews: [{ focusId: 'f2', perOption: {} }] });
+
+  // a second decision on the same component goes on top; the agent changes it after that
+  await decide('Choose the color', [{ id: 'red', css: 'color:red' }, { id: 'blue', css: 'color:blue' }]);
+  check('the next decision of the tab is seen with what was saved', (await at('warm', 'now', 'f1.2')).includes('font-family:serif') && (await at('warm', 'red', 'f1.2')).includes('color:red'));
+  await tab({ action: 'save', id: 'f1.2', optionId: 'red', in: 'all' });
+  const both = await doc(info, 'warm');
+  check('both are part of the option', both.includes('font-family:serif') && both.includes('color:red') && (await doc(info, 'night')).includes('color:red'));
+  await http(info, 'POST', '/tab', { focusId: 'f1', do: { action: 'show', id: null } });
+  const q = await http(info, 'POST', '/messages', { text: 'Make it green', focus: 'f1', page: { kind: 'decision' }, screen: [] });
+  await waitDecision(info.id, quick);
+  await agent(info, { answers: [{ threadId: q.json.threadId, answer: 'x' }], editElements: [{ threadId: q.json.threadId, focusId: 'f1', perOption: { warm: { css: 'color:green' }, night: { html: '<li class="card"><b>Night again</b></li>' } } }] });
+  const green = await doc(info, 'warm');
+  check('changed by the agent after that: the last one wins', green.lastIndexOf('color:green') > green.lastIndexOf('color:red') && (await doc(info, 'night')).includes('Night again') && !(await doc(info, 'night')).includes('>Short</b>'));
+
+  // an option that comes later
+  await http(info, 'POST', '/options', { name: 'Third' });
+  const asked = (await waitDecision(info.id, quick)).outcome.newOptions?.[0];
+  const base = example.options[0];
+  const added = asked && (await agent(info, { weighedOptions: [{ requestId: asked.requestId, optionId: 'third' }], revise: { addOptions: [{ ...base, id: 'third', name: 'Third' }] }, editBlocks: [{ block: VIEW, kind: 'preview', perOption: { third: { change: 'body{color:navy}' } } }] }));
+  const third2 = await doc(info, 'third');
+  check('an option added later has what was saved in all, and only that', added?.ok && third2.includes('color:red') && !third2.includes('font-family:serif'), added?.error ?? JSON.stringify(asked));
+
+  // taken out
+  await tab({ action: 'drop', id: 'f1.2', optionId: 'red' });
+  await tab({ action: 'drop', id: 'f1.1', optionId: 'serif' });
+  await tab({ action: 'drop', id: 'f1.1', optionId: 'short' });
+  check('taken out: gone from the main options', !(await doc(info, 'warm')).includes('data-rb="f1') && !(await doc(info, 'third')).includes('color:red') && (await snap(info)).tabChoices.length === 0 && (await tab({ action: 'drop', id: 'f1.1', optionId: 'short' })).status === 409);
+  await http(info, 'POST', '/submit', { optionId: 'warm' });
+}
+
 // 5. A component in states, and a mockup without tabs (a deep dive)
 {
   const card = JSON.parse(readFileSync(new URL('../examples/product-card-design.json', import.meta.url), 'utf8'));
@@ -384,6 +564,38 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   await post('/messages', { text: 'Make this shorter', page: { kind: 'decision' }, screen: [{ at: 'options' }, { at: VIEW, phone: true }, { at: 'decision/9.0' }] });
   const seen = await tool('wait_decision', { decisionId });
   check('asked on the page without pointing: what was on screen, without what is not there', seen.includes('asked on: the decision page · on screen: the option cards; decision/0.0 preview "The home page" (phone width)\n'), seen);
+  // the decision of its tab
+  await tool('continue_decision', { decisionId, answers: [{ threadId: 't3', answer: 'x' }] });
+  await post('/messages', { text: 'What fonts could work here?', focus: 'f1', page: { kind: 'decision' } });
+  const moved = await tool('wait_decision', { decisionId });
+  check('asked on a tab: how to tell that they moved on, and to ask', moved.includes('WHAT THE TAB f1 IS ABOUT: the main decision') && moved.includes('"ask":"the font of this headline"') && moved.includes('Never change the focus on your own guess') && !seen.includes('WHAT THE TAB'), moved);
+  await tool('continue_decision', { decisionId, answers: [{ threadId: 't4', answer: 'x' }], tabDecisions: [{ focusId: 'f1', threadId: 't4', ask: 'the font of this button' }] });
+  await post('/tab', { focusId: 'f1', do: { action: 'answer', answer: 'yes' } });
+  const go = await tool('wait_decision', { decisionId });
+  check('they said yes: what to send', go.includes('NEW FOCUS FOR A TAB') && go.includes('the font of this button') && go.includes('"options":[{"id"'), go);
+  const option = (id, css) => ({ id, name: id, summary: id, css });
+  await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', title: 'Choose the font', options: [option('serif-one', 'font-family:serif'), option('mono-one', 'font-family:monospace')] }] });
+  await post('/messages', { text: 'Bigger', focus: 'f1', page: { kind: 'decision' }, screen: [{ at: VIEW, tab: 'warm' }] });
+  const inTab = await tool('wait_decision', { decisionId });
+  check('asked there after: the options of the tab, not how to change the main ones', inTab.includes('which is about "Choose the font"') && inTab.includes('serif-one "serif-one": {"css":"font-family:serif"}') && !inTab.includes('ASKED ON THE TAB OF ONE COMPONENT') && inTab.includes('seen in: tab "Warm and direct" (warm)'), inTab);
+  await tool('continue_decision', { decisionId, answers: [{ threadId: 't5', answer: 'x' }] });
+  await post('/tab', { focusId: 'f1', do: { action: 'choose', id: 'f1.1', optionId: 'mono-one', base: 'warm', in: ['warm'] } });
+  const carry = await tool('wait_decision', { decisionId });
+  check('chosen: carry it out for that component, without asking, with the main decision open', carry.includes('CARRY IT OUT NOW') && carry.includes('they chose "mono-one", on the component as in option "Warm and direct" (warm)') && carry.includes('<element-css>font-family:monospace</element-css>') && carry.includes('<element><button class="btn buy"') && carry.includes('"blocked"') && carry.includes('NOT made and stays open'), carry);
+  await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', applied: { files: ['app/hero.tsx'] } }] });
+  await post('/tab', { focusId: 'f1', do: { action: 'save', id: 'f1.1', optionId: 'serif-one', in: ['night'] } });
+  await post('/messages', { text: 'Why?', page: { kind: 'decision' } });
+  const told = await tool('wait_decision', { decisionId });
+  check('saved: the agent knows with the next question, once', told.includes('SAVED FROM THE TABS OF COMPONENTS') && told.includes('serif-one, in "After dark" (night), not applied. {"css":"font-family:serif"}'), told);
+  await tool('continue_decision', { decisionId, answers: [{ threadId: 't6', answer: 'x' }] });
+  await post('/messages', { text: 'And?', page: { kind: 'decision' }, threadId: 't6' });
+  check('and not again', !(await tool('wait_decision', { decisionId })).includes('SAVED FROM'));
+  await tool('continue_decision', { decisionId, answers: [{ threadId: 't6', answer: 'x' }] });
+  await post('/submit', { optionId: 'night' });
+  const end = await tool('wait_decision', { decisionId });
+  const [part, other] = [end.indexOf('PART OF "After dark"'), end.indexOf('NOT part of "After dark"')];
+  check('decided: what was saved in that option is part of it', part > 0 && end.slice(part, other).includes('serif-one. Not applied yet. {"css":"font-family:serif"}') && end.includes('ASK BEFORE BUILDING'), end);
+  check('and it wins over what was applied for others', other > part && end.slice(other).includes('mono-one, as in option "Warm and direct" (warm). You applied it, in app/hero.tsx'), end);
   child.kill();
 }
 

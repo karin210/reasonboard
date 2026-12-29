@@ -148,6 +148,9 @@ the agent reads it. How to tell a change from a question is in `WHAT_THEY_MEAN` 
 A question asked on the tab of one component carries the component's id (`focus`). The agent gets its markup in every option (`componentNow`, [`src/focus.ts`](../src/focus.ts)) and
 answers with one `editElements` entry: the `focusId`, and the change for each option (`perOption`).
 
+If the question is about something else than the main decision, the agent does what was asked and sends `tabDecisions` with `ask`: the page puts [the question](decision-view.md#a-decision-of-its-own) under its answer,
+with **Yes, change it** and **No, keep it**. A yes comes back in the next result, as does what the developer applies on that tab ([`src/tab-decision.ts`](../src/tab-decision.ts)). What they save needs no work: the server draws it over the main options ([`src/saved.ts`](../src/saved.ts)), and the agent is told with the next question. From then on, what they write there is about that tab's options.
+
 ## The loop
 
 1. The developer asks a question in the panel.
