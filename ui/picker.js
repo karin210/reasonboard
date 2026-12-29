@@ -68,7 +68,7 @@ export function startPicking({ exclude, onDone }) {
   let dragging = false;
 
   const pickable = (n) =>
-    isElement(n) && n !== document.documentElement && n.isConnected && !own(n) && !n.classList.contains('pv-canvas') && !/^(script|style|title|defs|desc)$/i.test(n.localName) && n.getClientRects().length > 0;
+    isElement(n) && n !== document.documentElement && n.isConnected && !own(n) && !n.classList.contains('pv-canvas') && !/^(script|style|title|defs|desc)$/i.test(n.localName) && n.getClientRects().length > 0 && !n.closest('[data-rb-away]');
 
   function set(el) {
     if (el === cur) return void draw();

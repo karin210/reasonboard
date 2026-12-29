@@ -126,6 +126,7 @@ const ASSETS: Record<string, string> = {
   'tab-decision.js': 'text/javascript; charset=utf-8',
   'picker.js': 'text/javascript; charset=utf-8',
   'shared.js': 'text/javascript; charset=utf-8',
+  'isolate.js': 'text/javascript; charset=utf-8',
   'zoom.js': 'text/javascript; charset=utf-8',
   'styles.css': 'text/css; charset=utf-8',
   'logo.svg': 'image/svg+xml',

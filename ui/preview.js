@@ -3,9 +3,11 @@
 // the scroll position are each mockup's own. The page of one component on its
 // own (ui/focus.js) draws the same mockups, each cut to that component.
 // SECURITY: the agent's HTML never enters this page. Each mockup is a document of its own, served with a policy that runs
-// and loads nothing (src/preview.ts), in a sandboxed frame. This page only reads it, sets its theme and listens to it.
+// and loads nothing (src/preview.ts), in a sandboxed frame. This page only reads it, sets its theme, marks what doesn't
+// show when it is cut to one element (ui/isolate.js) and listens to it.
 import { h, pageUrl } from './shared.js';
 import { tr } from './i18n.js';
+import { isolate, paintedBox } from './isolate.js';
 import { wheelFactor, zoomButtons, ZOOM_STEP } from './zoom.js';
 
 const DESKTOP = 1440; // the width of the window the mockup believes it is in: its media queries go by it (its height: src/preview.ts)
@@ -303,9 +305,13 @@ function mockup(x, at, view, link) {
     frame.style.height = `${height}px`;
     const w = view.phone ? PHONE : outer(data);
     area = { x: (seen - w) / 2, y: 0, w, h: height };
-    if (cut) area = around(doc.querySelector(`[data-rb-n="${cut.n}"]`), seen, height) ?? area;
+    const el = cut && doc.querySelector(`[data-rb-n="${cut.n}"]`);
+    if (cut) {
+      isolate(doc, el?.getClientRects().length ? el : null);
+      area = (el && paintedBox(el, CUT_MARGIN)) ?? area;
+    }
     sections = data.view ? sectionsIn(doc, height, data.view.sections) : [];
-    const font = cut?.checkFont ? missingFont(doc.querySelector(`[data-rb-n="${cut.n}"]`)) : null;
+    const font = cut?.checkFont ? missingFont(el) : null;
     noFont.textContent = font ? tr('tab.font', { font }) : '';
     noFont.hidden = !font;
     fit();
@@ -479,14 +485,6 @@ function missingFont(el) {
   const width = (font) => ((ctx.font = `72px ${font}`), ctx.measureText('mmmmmmwwwiiill@&0123').width);
   // with a font that is there, what comes after it makes no difference
   return ['monospace', 'serif', 'sans-serif'].every((x) => width(`${first}, ${x}`) === width(x)) ? first.replace(/^["']|["']$/g, '') : null;
-}
-
-/** The part of a document around one element. */
-function around(el, width, height) {
-  const r = el?.getBoundingClientRect();
-  if (!r?.width || !r.height) return null;
-  const [x, y] = [Math.max(0, r.left - CUT_MARGIN), Math.max(0, r.top - CUT_MARGIN)];
-  return { x, y, w: Math.min(width, r.right + CUT_MARGIN) - x, h: Math.min(height, r.bottom + CUT_MARGIN) - y };
 }
 
 function sectionsIn(doc, height, names) {

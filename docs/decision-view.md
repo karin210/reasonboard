@@ -194,6 +194,7 @@ animations are shown finished. For flows, and for what goes where rather than ho
 Pick an element inside a mockup and press **Focus on this component** in the discussion, or point at it and ask the agent ("let's focus on this component").
 A new tab shows only that component, as it is today and in each option, enlarged, with a line on how it differs. The same buttons work there.
 
+- You see the component and what is really behind it (the section's background, a photo). What is next to it is hidden, and so is anything built outside it, like an arrow between two cards. **See it in the whole mockup** shows it all together.
 - It's the same decision: the discussion and the decision bar are there too, and a change you ask for shows in the whole mockup as well.
 - What you write there is about that component, without pointing at it. Ask for a change, ideas or "how would it look bigger?" and the mockups show it, in every option. *Today* doesn't change. Ask "why?" and you only get an answer.
 - If the component has several states (default, disabled…), a change is for the one shown, unless you say otherwise.

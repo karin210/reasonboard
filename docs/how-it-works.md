@@ -152,6 +152,7 @@ While a decision is open, the agent is in one of three states:
 | `ui/picker.js` | The panel's context picker: point at the page like the browser inspector, and a line saying where and what lands in the message. It goes inside the mockups too |
 | `ui/items.js` | Metrics and risks: what the developer adds and removes, put together with the agent's data |
 | `ui/preview.js` | Component and view previews: each mockup in a sandboxed frame, with the buttons, zoom and scroll they share |
+| `ui/isolate.js` | One element of a mockup on its own: hides what is around it, keeps what is behind it, and measures all it draws |
 | `ui/matrix.js` | The comparison: the table, the weights and the totals |
 | `ui/export.js` | Copy or download any section (or block) as a PNG image |
 | `ui/zoom.js` | The size of every diagram: a minimum text size, zoom and pan. Its zoom buttons are the mockups' too |
