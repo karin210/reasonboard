@@ -29,11 +29,12 @@
   come in one by one, with a note of what is still on its way or couldn't be drawn.
 - **Look at the mockups your way:** put them **Side by side** or **Stacked**, zoom in and out, or drag to move around (the pointer turns into a hand). They take the full width of the window, and all of them move
   together, section by section, so you always compare the same part. Turn off **Sync views** to move each one on its own.
+- **Mockups easier to tell apart:** each one has its option's name on a band joined to it, with more space between them. The band of the option you choose turns orange.
 - **Point at any element of a mockup:** the context picker now goes inside them. Zoom in, pick a button, ask for another color, and only that button changes, only in that option.
 - **Focus on one component:** press **Focus on this component** after picking it, or ask for it in the discussion, and a new tab compares only that component across the options.
   What you write there is about that component, in every option: "bigger", "how would it look in green?" or "suggest other texts" change the mockups, and "why?" only gets an answer.
 - **A decision of its own for one component:** if you move on to something else on a component's tab (from the art style to the font of a title), the agent asks whether that tab should be about it.
-  Say yes and the tab compares options for that alone. Then **Apply now**, and the agent changes that component in your project while the main decision stays open; or **Save change**, and it becomes part of the main decision.
+  Say yes and the tab compares options for that alone, with new blocks (metrics, risks, code, charts…) chosen to assess it. Then **Apply now**, and the agent changes that component in your project while the main decision stays open; or **Save change**, and it becomes part of the main decision.
   You pick which main options have it, all or some, and their mockups show it. If it can't be done on its own, the page says why and you decide.
 - **No need to point at everything:** each message tells the agent which tab you sent it from and what was on screen (the blocks, their tab, the phone width, the dark theme), so it knows what "this" is
   and changes it on the page when that is what you want.

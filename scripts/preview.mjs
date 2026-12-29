@@ -155,7 +155,14 @@ for (;;) {
   const aboutBlocks = new Set(); // threads answered here
   // Demo of a tab with a decision of its own: asking there about fonts makes the agent ask whether the tab should be about
   // that ("let's compare fonts" is a yes already). Choosing there "changes the project"; Courier New shows one that can't be done alone.
+  // The blocks that assess the fonts come one call later, as a real agent sends them.
   const tabDecisions = outcome.switches.map((x) => ({ focusId: x.focusId, ...simulatedFonts() }));
+  for (const x of outcome.tabBlocks) {
+    console.log(`[tab ${x.focusId}, "${x.title}"] blocks still to send: ${x.more.join(', ')}`);
+    if (tabDecisions.some((y) => y.focusId === x.focusId) || [...outcome.choices, ...outcome.questions.map((q) => ({ focusId: q.focus }))].some((y) => y.focusId === x.focusId)) continue; // that first
+    await new Promise((r) => setTimeout(r, 3000));
+    tabDecisions.push({ focusId: x.focusId, sections: simulatedFontBlocks() });
+  }
   if (outcome.choices.length) await new Promise((r) => setTimeout(r, 3000));
   for (const { focusId, choice } of outcome.choices)
     tabDecisions.push(choice.optionId === 'courier' ? { focusId, blocked: 'The headline is part of the new hero, which the project does not have yet (simulated).' } : { focusId, applied: { files: ['app/components/hero.tsx'], note: 'Nothing was really changed (simulated).' } });
@@ -171,6 +178,12 @@ for (;;) {
       const already = /\b(compare|comparemos|yes|s[ií])(?!\p{L})/iu.test(asked);
       tabDecisions.push({ focusId: own.id, threadId: q.threadId, ...(already ? simulatedFonts() : { ask: language?.startsWith('es') ? 'la fuente de este componente' : 'the font of this component' }) });
       a.answer = already ? 'This tab compares fonts now (simulated).' : 'Georgia, Verdana or Fraunces could work here (simulated).';
+      continue;
+    }
+    if (tab && /\b(graph|chart|table|gr[aá]fic[ao]|tabla)(?!\p{L})/iu.test(asked)) {
+      aboutBlocks.add(q.threadId);
+      tabDecisions.push({ focusId: own.id, threadId: q.threadId, sections: [{ title: 'You asked for this', blocks: [{ kind: 'chart', data: { unit: 'KB', series: ['Download'], items: [{ label: 'Georgia', values: [0] }, { label: 'Verdana', values: [0] }, { label: 'Fraunces', values: [68] }, { label: 'Courier New', values: [0] }] } }] }] });
+      a.answer = 'I added it to this tab (simulated).';
       continue;
     }
     if (tab && /bigger|smaller|m[aá]s (grande|peque)/i.test(asked)) {
@@ -404,6 +417,34 @@ function simulatedVersions(decision, focus, asked) {
 }
 
 // The options of a tab that is about the font of its component.
+// What assesses the fonts, which has nothing to do with what the main decision compares.
+function simulatedFontBlocks() {
+  const loads = (kb, ms) => [
+    { label: 'Font files', unit: 'KB', today: 0, after: kb, better: 'lower', note: 'estimate' },
+    { label: 'Delay of the first text', unit: 'ms', today: 0, after: ms, better: 'lower', note: 'estimate' },
+  ];
+  const reads = (large, small, brand) => [
+    { dimension: 'Large sizes', score: large, note: 'In the headline (simulated)' },
+    { dimension: 'Small sizes', score: small, note: 'On a phone (simulated)' },
+    { dimension: 'Personality', score: brand, note: 'How much it stands out (simulated)' },
+  ];
+  const code = (family, face = '') => ({ language: 'css', after: `${face}.headline {\n  font-family: ${family};\n}` });
+  return [
+    { title: 'What each font loads', blocks: [{ kind: 'metrics', perOption: { georgia: loads(0, 0), verdana: loads(0, 0), fraunces: loads(68, 90), courier: loads(0, 0) } }, { kind: 'risks', title: 'What can go wrong', data: [{ risk: 'The text jumps when the font arrives', likelihood: 'medium', impact: 'low', mitigation: 'A fallback of the same width (simulated)' }] }] },
+    {
+      title: 'How it reads and what it takes',
+      blocks: [
+        { kind: 'impact', title: 'Compared with the font there now', perOption: { georgia: reads(1, 0, 1), verdana: reads(0, 2, 0), fraunces: reads(2, -1, 2), courier: reads(0, -2, 1) } },
+        {
+          kind: 'code',
+          title: 'What it takes to add it',
+          perOption: { georgia: code('Georgia, serif'), verdana: code('Verdana, sans-serif'), fraunces: code('"Fraunces Display", serif', '@font-face {\n  font-family: "Fraunces Display";\n  src: url("/fonts/fraunces.woff2");\n  font-display: swap;\n}\n'), courier: code('"Courier New", monospace') },
+        },
+      ],
+    },
+  ];
+}
+
 function simulatedFonts() {
   const option = (id, name, css, summary, pros, cons) => ({ id, name, css: `font-family:${css}`, summary, pros: [pros], cons: [cons] });
   return {
@@ -416,6 +457,7 @@ function simulatedFonts() {
     ],
     criteria: [{ name: 'Readability', scores: { georgia: { score: 4 }, verdana: { score: 5, note: 'Large and open letters' }, fraunces: { score: 3 }, courier: { score: 2 } } }],
     recommendation: { optionId: 'georgia', rationale: 'Easy to read, with nothing to download (simulated).' },
+    more: ['What each font loads', 'How it reads and what it takes'],
   };
 }
 

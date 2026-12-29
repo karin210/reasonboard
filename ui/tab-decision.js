@@ -1,11 +1,11 @@
 // reasonBoard: what the tab of one component is about, when it is no longer the main decision (src/tab-decision.ts).
-// Its options drawn on that component, as one of the main options has it; their pros and cons; the comparison; and, in the
-// bar, what to do with one: apply it in the project now, or save it as part of the main options. The main decision stays
+// Its options drawn on that component, as one of the main options has it; their pros and cons; the blocks that the agent
+// chose to assess them; the comparison; and, in the bar, what to do with one: apply it in the project now, or save it as part of the main options. The main decision stays
 // open, on its own page.
 // SECURITY: all of it was written by an LLM: text nodes only, never HTML.
 import { h, api, pageUrl, decisionId, prosCons, scoreChip, queuedHint, enhanceRefs } from './shared.js';
 import { tr, serverText } from './i18n.js';
-import { blockEl } from './items.js';
+import { blockEl, comingSections, drawBlock, redrawEdited, setBlocksPage, tabbedBlock } from './items.js';
 import { previewBlock, updatePreview } from './preview.js';
 
 const dots = () => h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
@@ -30,6 +30,9 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
   const scopes = {}; // decision of the tab -> the main options it goes in: 'all' or a list of ids
   let busy = false;
   let closed = false;
+  const blockTabs = new Map(); // block -> the tab it shows
+  let follows = []; // blocks with a tab per option: { at, keys, draw }, to follow the choice in the bar
+  let blocksOf = null; // the decision whose blocks are on the page, and what each section had: { id, names, shape }
   let drawn = {}; // what each part shows: the same again is not drawn again
 
   // ---------- on the page ----------
@@ -38,8 +41,10 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
   const bases = h('div', { class: 'tab-bases' });
   const mockups = h('div');
   const cards = h('div', { class: 'options tab-options' });
+  const blocks = h('div', { class: 'tab-blocks', hidden: true });
   const table = h('section', { class: 'block', hidden: true });
-  const body = h('div', { class: 'tab-decision' }, bases, mockups, cards, table);
+  setBlocksPage({ kind: 'tab', id: null }); // none yet
+  const body = h('div', { class: 'tab-decision' }, bases, mockups, cards, blocks, table);
   const error = h('p', { class: 'bar-error', role: 'alert', hidden: true });
 
   // ---------- in the bar ----------
@@ -90,6 +95,7 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
     picked[about.id] = optionId;
     const now = savedNow(optionId);
     if (now) scopes[about.id] = now.in; // where it is already, to change that
+    for (const x of follows) if (x.keys.includes(optionId)) x.draw(optionId);
     drawBar();
   }
   /** Check or uncheck a main option, or all of them (no id). */
@@ -232,6 +238,55 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
     });
   }
 
+  // ---------- the blocks that assess these options ----------
+  function drawTabBlock(b, section, block) {
+    const at = `tab:${about.id}/${section}.${block}`;
+    if (!b.perOption) return blockEl(b, drawBlock(b, b.data, { section, block }), at);
+    const tabs = tabbedBlock(b, { section, block }, {
+      names: new Map(about.options.map((o) => [o.id, o.name])),
+      today: tr('tab.now'),
+      first: blockTabs.get(at),
+      chosen: () => picked[about.id] ?? null,
+      onTab: (tab) => blockTabs.set(at, tab),
+    });
+    follows = [...follows.filter((x) => x.at !== at), { at, keys: tabs.keys, draw: tabs.draw }];
+    return blockEl(b, tabs.el, at);
+  }
+  function blockSection(sec, i) {
+    const id = `tb${i + 1}`;
+    const items = sec.blocks.map((b, j) => drawTabBlock(b, i, j));
+    return h(
+      'section',
+      { class: 'block dsec', id, 'aria-labelledby': `${id}-h`, 'data-title': sec.title },
+      h('header', { class: 'block-head' }, h('h2', { id: `${id}-h` }, sec.title)),
+      h('div', { class: `dgrid n${items.length}` }, items)
+    );
+  }
+  /** They come after the options, and more of them when the developer asks: what they are reading stays as it is. */
+  function drawBlocks() {
+    const { id, sections, coming } = about;
+    const shape = sections.map((s) => s.blocks.map((b) => `${b.kind}${b.perOption ? '+' : ''}`).join());
+    const names = about.options.map((o) => o.name).join('\n'); // what their tabs say
+    const same = blocksOf?.id === id && blocksOf.names === names && blocksOf.shape.every((x, i) => x === shape[i]);
+    const from = same ? blocksOf.shape.length : 0;
+    if (!same) {
+      setBlocksPage({ kind: 'tab', id });
+      follows = [];
+      blocks.replaceChildren();
+    } else redrawEdited(sections, `tab:${id}`, 'tb', drawTabBlock);
+    for (const el of blocks.querySelectorAll('.section-coming')) el.remove();
+    const fresh = sections.slice(from).map((sec, i) => blockSection(sec, from + i));
+    blocks.append(...fresh, ...comingSections(coming.map((title) => title || tr('tab.blocks')), tr('tab.blocks.coming')));
+    if (same)
+      fresh.forEach((el, i) => {
+        el.classList.add('appear');
+        el.style.setProperty('--i', String(i));
+        el.addEventListener('animationend', () => el.classList.remove('appear'), { once: true });
+      });
+    blocksOf = { id, names, shape };
+    blocks.hidden = !blocks.firstChild;
+  }
+
   function drawTable() {
     redraw('table', [about.criteria, about.options.map((o) => o.name)], () => {
       const { criteria, options } = about;
@@ -313,6 +368,7 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
     if (!about) return;
     drawBases();
     drawMockups();
+    redraw('blocks', [about.id, about.sections, about.coming, about.options.map((o) => o.name)], drawBlocks);
     drawTable();
     drawBar();
   }
@@ -339,6 +395,11 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
         if (scopes[about.id] !== 'all') scopes[about.id] = scopes[about.id].filter((x) => about.scope.includes(x)); // an option was removed
       }
       aboutId = about?.id ?? null;
+      if (!about) {
+        // off the page: drawn from the start when they come back
+        blocksOf = null;
+        delete drawn.blocks;
+      }
       draw();
     },
     close() {

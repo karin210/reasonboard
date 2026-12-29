@@ -3,7 +3,7 @@ import { $, h, s, api, pageUrl, focusUrl, decisionId, markdown, LEVEL, badge, fi
 import { tr, serverText } from './i18n.js';
 import { previewBlock } from './preview.js';
 import { renderMatrix } from './matrix.js';
-import { blockEl, drawBlock, flashEdited, focusedForm, itemsPending, redrawEdited, setupItems, updateItems } from './items.js';
+import { blockEl, comingSections, drawBlock, flashEdited, focusedForm, itemsPending, redrawEdited, setupItems, tabbedBlock, updateItems } from './items.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
 import { inOptions, nameAs } from './tab-decision.js';
@@ -535,7 +535,7 @@ function renderOverview() {
   state.showDiagram = placed.includes('diagram') || state.req.showDiagram;
   const rest = Object.keys(builtin).filter((k) => !placed.includes(k)).map((k) => builtin[k]);
   $('preface').replaceChildren(...before);
-  $('overview').replaceChildren(...nodes.filter(Boolean), ...comingSections(), ...rest);
+  $('overview').replaceChildren(...nodes.filter(Boolean), ...sectionsToCome(), ...rest);
   // Sections the agent added during the discussion (asked for on this page): marked New, and they fade in.
   const titles = (state.req.overview ?? []).map((sec) => sec.title);
   if (state.overviewSeen) {
@@ -552,18 +552,10 @@ function renderOverview() {
 }
 
 // The page opens before the agent has written all of it: these are the sections it said would follow.
-function comingSections() {
+function sectionsToCome() {
   const titles = state.req.more ?? [];
   state.comingDrawn = JSON.stringify(titles);
-  return titles.map((title, i) =>
-    h(
-      'section',
-      { class: 'section-coming', 'data-noexport': '' },
-      h('h2', {}, title),
-      i ? null : h('p', { class: 'card-asked-status', role: 'status' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', {}, tr('overview.coming'))),
-      i ? null : h('ul', { class: 'skeleton', 'aria-hidden': 'true' }, h('li'), h('li'))
-    )
-  );
+  return comingSections(titles, tr('overview.coming'));
 }
 
 // Sections that arrived since the page was drawn: only they are added, so what the developer is reading stays as it is.
@@ -581,7 +573,7 @@ function addSections() {
   });
   const old = [...document.querySelectorAll('.section-coming')];
   const below = fresh.filter((x) => x.sec.placement !== 'before').map((x) => x.node);
-  const next = [...below, ...comingSections()];
+  const next = [...below, ...sectionsToCome()];
   // where the placeholders were; without any, after the sections and before a comparison that has no place of its own
   if (old.length) old[0].before(...next);
   else {
@@ -639,30 +631,16 @@ function overviewBlock(b, i, j) {
 // One block per option (and maybe "today"), as tabs. Follows the selected option.
 function perOptionBlock(b, section, block) {
   const key = `${section}.${block}`;
-  const names = new Map(state.req.options.map((o) => [o.id, o.name]));
-  const keys = ['today', ...state.req.options.map((o) => o.id)].filter((k) => b.perOption[k] !== undefined);
-  if (!keys.length) return null;
-  const wrap = h('div', { class: 'tabbed' });
-  const draw = (sel) => {
-    state.overviewTabs.set(key, sel);
-    const tabs = h(
-      'nav',
-      { class: 'tabs', role: 'tablist', 'aria-label': b.title ?? tr('overview.tabs') },
-      keys.map((k) =>
-        h(
-          'button',
-          { type: 'button', class: 'tab', role: 'tab', 'data-key': k, 'aria-selected': String(k === sel), title: k === 'today' ? tr('today') : names.get(k), onclick: () => draw(k) },
-          k === state.selected ? h('span', { class: 'tab-sel', 'aria-label': tr('tab.choice') }) : null,
-          k === 'today' ? tr('today') : names.get(k)
-        )
-      )
-    );
-    wrap.replaceChildren(tabs, h('div', { class: 'tab-body', role: 'tabpanel' }, drawBlock(b, b.perOption[sel], { section, block, tab: sel })));
-  };
-  const remembered = state.overviewTabs.get(key);
-  draw(keys.includes(remembered) ? remembered : keys.includes(state.selected) ? state.selected : keys.find((k) => k !== 'today') ?? keys[0]);
-  state.overviewDraws = [...state.overviewDraws.filter((x) => x.key !== key), { key, keys, draw }];
-  return wrap;
+  const tabs = tabbedBlock(b, { section, block }, {
+    names: new Map(state.req.options.map((o) => [o.id, o.name])),
+    today: tr('today'),
+    first: state.overviewTabs.get(key),
+    chosen: () => state.selected,
+    onTab: (tab) => state.overviewTabs.set(key, tab),
+  });
+  if (!tabs) return null;
+  state.overviewDraws = [...state.overviewDraws.filter((x) => x.key !== key), { key, keys: tabs.keys, draw: tabs.draw }];
+  return tabs.el;
 }
 
 // ---------- topology ----------

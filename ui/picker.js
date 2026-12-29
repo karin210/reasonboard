@@ -392,9 +392,9 @@ export function targetOf(el) {
   const block = el.closest('[data-at]') ?? (inSection.length === 1 ? inSection[0] : null); // a section's title stands for its only block
   if (block) {
     const { at, kind } = block.dataset;
-    const m = /^(?:decision|dive:(.+))\/(\d+)\.(\d+)$/.exec(at);
+    const m = /^(?:decision|dive:(.+)|tab:(.+))\/(\d+)\.(\d+)$/.exec(at);
     if (!m) return { type: at }; // "comparison" or "diagram"
-    return { type: 'block', page: m[1] ? { kind: 'dive', optionId: m[1] } : { kind: 'decision' }, section: Number(m[2]), block: Number(m[3]), kind };
+    return { type: 'block', page: m[1] ? { kind: 'dive', optionId: m[1] } : m[2] ? { kind: 'tab', id: m[2] } : { kind: 'decision' }, section: Number(m[3]), block: Number(m[4]), kind };
   }
   if (el.closest('#rec')) return { type: 'recommendation' };
   const option = el.closest('.card[data-id]')?.dataset.id ?? (el.closest('.dive-intro, #prior') && decodeURIComponent(location.pathname.split('/')[4] ?? ''));

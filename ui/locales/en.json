@@ -356,6 +356,8 @@
   "tab.main": {"text": "Original options", "note": "Button: back to the options of the main decision"},
   "tab.part": {"text": "Component “{name}” · part of the decision “{title}”"},
   "tab.preparing": {"text": "The agent is preparing the options for {subject}…"},
+  "tab.blocks": {"text": "Comparing these options", "note": "Heading in place of the blocks (charts, metrics, risks...) that the agent has not sent yet"},
+  "tab.blocks.coming": {"text": "The agent is preparing what helps to compare these options. You can already look at them, ask or choose."},
   "tab.bases": {"text": "Seen as in", "note": "Followed by buttons with the names of the main options"},
   "tab.now": {"text": "Without change", "note": "Title of the mockup next to the ones with a change"},
   "tab.as": {"text": "{name}, as in {option}", "note": "e.g. Fraunces, as in Editorial"},

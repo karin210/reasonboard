@@ -24,7 +24,7 @@ import {
   type QuestionResult,
   type WaitResult,
 } from './store.js';
-import { pendingChoices, pendingSwitches } from './tab-decision.js';
+import { pendingChoices, pendingSwitches, pendingTabBlocks } from './tab-decision.js';
 import { getOrigin, maybeIdleShutdown } from './http.js';
 import { listProjectFiles, resolveProjectRoot } from './files.js';
 import { formatIssues } from './common.js';
@@ -178,7 +178,7 @@ async function missingFromProject(d: PendingDecision, delivered: NonNullable<Par
  */
 function stillOpen(d: PendingDecision): QuestionResult | null {
   const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d), newItems: pendingItems(d), newCriteria: pendingCriteria(d), focuses: pendingFocuses(d), switches: pendingSwitches(d), choices: pendingChoices(d), pick: pendingPick(d) };
-  const rest = { views: pendingViews(d), sections: pendingSections(d) };
+  const rest = { views: pendingViews(d), sections: pendingSections(d), tabBlocks: pendingTabBlocks(d) };
   const some = (lists: object) => Object.values(lists).some((list) => list.length);
   if (!some(open)) return some(rest) ? (deliverQueued(d) ?? { status: 'question', ...open, ...rest, ...optionNews(d), reminder: true }) : null;
   return { status: 'question', ...open, ...rest, ...optionNews(d), reminder: true };
@@ -235,6 +235,7 @@ export async function continueDecision(
       ...open.choices.map((x) => `the choice on the tab ${x.focusId}: carry it out and say how it went`),
       ...open.pick.map(() => 'another recommendation'),
       ...(open.sections.length ? [`sections of the page (${open.sections.join(', ')})`] : []),
+      ...open.tabBlocks.map((x) => `the blocks for the tab ${x.focusId}, about "${x.title}"`),
       ...open.views.map((x) => `sections of the view ${x.block} (${x.more.join(', ')})`),
     ];
     return {

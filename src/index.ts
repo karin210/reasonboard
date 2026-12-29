@@ -4,12 +4,12 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { CONFIRM_BEFORE_BUILDING, recordInstructions } from './record.js';
 import { CloseDecision, ContinueDecision, DecisionInput, WaitDecision } from './schema.js';
 import type { Outcome, PendingDecision, Question, QuestionResult, Seen, ViewAsk, WaitResult } from './store.js';
-import { archetypesText, BLOCKS, catalogText, DIVE_SHOWS, fullCatalogText, MAX_DIVE_BLOCKS, NO_TIME_ESTIMATES, STREAM_DIVES } from './blocks.js';
+import { archetypesText, BLOCKS, catalogText, DIVE_SHOWS, fullCatalogText, MAX_DIVE_BLOCKS, MAX_OVERVIEW_BLOCKS, NO_TIME_ESTIMATES, STREAM_DIVES } from './blocks.js';
 import { addressOf, blockContent, blockList, COMPARISON_DATA, currentText, DIAGRAM_FORMAT, formatOf, pointedBlock } from './edits.js';
 import { componentNow, otherStates } from './focus.js';
 import { after, drawn } from './saved.js';
 import { sourceOf, type Locator } from './markup.js';
-import { aboutNow, chosenOnTabs, openAsk, savedText, seenIn, tabElement, type TabDecision } from './tab-decision.js';
+import { aboutNow, chosenOnTabs, openAsk, savedText, seenIn, tabElement, type BlocksAsk, type TabDecision } from './tab-decision.js';
 import { CRITERION_FORMAT } from './items.js';
 import * as z from 'zod/v4';
 import { isRemoved } from './options.js';
@@ -229,17 +229,21 @@ function askedOn(d: PendingDecision, { page, focus }: Question): string {
 
 // What that tab showed when they wrote.
 function onScreen(d: PendingDecision, { screen = [], focus }: Question): string {
-  const nameOf = (tab: string) => (tab === 'today' ? '"today"' : `"${d.request.options.find((o) => o.id === tab)?.name ?? tab}" (${tab})`);
+  const all = [...d.request.options, ...(d.focuses.find((f) => f.id === focus)?.decisions.flatMap((t) => t.options) ?? [])];
+  const nameOf = (tab: string) => (tab === 'today' ? '"today"' : `"${all.find((o) => o.id === tab)?.name ?? tab}" (${tab})`);
   const looks = ({ tab, state, phone, dark }: Seen) => [tab && !isRemoved(d, tab) ? `tab ${nameOf(tab)}` : '', state ? `state "${state}"` : '', phone ? 'phone width' : '', dark ? 'dark theme' : ''].filter(Boolean).join(', ');
-  if (focus) {
-    const how = screen.map(looks).find(Boolean); // there is nothing else on that tab
-    return how ? `, seen in: ${how}` : '';
-  }
-  const parts = screen.map((x) => {
+  const name = (x: Seen) => {
     const what = x.block ? `${addressOf(x.block)} ${x.block.kind} "${x.block.title ?? x.block.sectionTitle}"` : x.part === 'options' ? 'the option cards' : `the ${x.part}`;
     const how = looks(x);
     return how ? `${what} (${how})` : what;
-  });
+  };
+  if (focus) {
+    // the component, and the blocks of its own decision
+    const blocks = screen.filter((x) => x.block?.page.kind === 'tab');
+    const how = screen.filter((x) => !blocks.includes(x)).map(looks).find(Boolean);
+    return `${how ? `, seen in: ${how}` : ''}${blocks.length ? ` · on screen: ${blocks.map(name).join('; ')}` : ''}`;
+  }
+  const parts = screen.map(name);
   return parts.length ? ` · on screen: ${parts.join('; ')}` : '';
 }
 
@@ -343,7 +347,29 @@ const tabFormat = (id: string) =>
   '"criteria":[{"name":"Readability","scores":{"fraunces":{"score":4,"note":"..."}}}],"recommendation":{"optionId","rationale"}}]. ' +
   '2-6 options with ids of their own, 1-4 pros and cons each; criteria (up to 4) only if scoring helps. Each option says how the component changes: "css" (' +
   `${ELEMENT_CSS}) or "html", the whole element. The page draws it on the component of each main option. If one of them needs it another way: "perOption":{"<main optionId>":{"css" or "html"}}. ` +
-  'Different texts are html, for each main option whose markup differs. A font only shows if the project has it, with "styles":"@font-face{...}" and the path of its file, or the computer does: the page says so where it does not. ';
+  'Different texts are html, for each main option whose markup differs. A font only shows if the project has it, with "styles":"@font-face{...}" and the path of its file, or the computer does: the page says so where it does not. ' +
+  'The page then shows blocks that assess this new subject, like those of the decision page. They go in a call of their own, so that the options show first: in this one, name their sections, "more":["What loads","Accessibility"]. ';
+
+// The blocks of a tab: what the developer has to weigh is another thing now, so they are chosen again for it.
+const TAB_BLOCKS =
+  'Compose them for THIS choice, as you would for the decision page if it were about this from the start: ask what the developer must understand to choose between these options, for this component in this project, and show that. ' +
+  'Do not repeat or adapt the blocks of the main decision. For fonts: what each one downloads (metrics), how it reads at that size and in that theme (impact), what it takes to add it (code, steps), licence and coverage (table), what can go wrong (risks). For a text: tone, length, what it promises. For an animation: cost, timing, reduced motion. Any subject has its own. ' +
+  `Usually 1-3 sections with 2-5 blocks in all (max ${MAX_OVERVIEW_BLOCKS}), most important first, from what the project has: read what you need, never make a number up. ` +
+  '{"kind","title"?,"data"} is one block for all its options; {"kind","title"?,"perOption":{"<option id of the tab>"|"today":data}} has a tab for each ("today": the component as it is). ' +
+  'No preview, comparison, diagram or files: the page draws the options and compares their scores already, so do not repeat pros, cons or scores.';
+
+// Its options are there; what assesses them is still to come.
+function describeTabBlocks(d: PendingDecision, asks: BlocksAsk[], call: string): string {
+  const catalog = d.catalogSent ? '' : `\n\n${fullCatalogText()}`;
+  d.catalogSent = true;
+  const [first] = asks;
+  const list = asks.map((x) => `${x.focusId}, "${x.title}"${x.more.length ? `: ${x.more.map((t) => `"${t}"`).join(', ')}` : ''}`).join('; ');
+  return (
+    `BLOCKS FOR THE TAB OF A COMPONENT, still to send: ${list}. The page shows the options there and says that these are coming. ` +
+    `Send them now, all in one call, with ${call}: tabDecisions [{"focusId":"${first!.focusId}","title":"${first!.title}","sections":[{"title":"${first!.more[0] ?? '...'}","blocks":[{"kind","title"?,"data"}]}]}]. ${TAB_BLOCKS} ${NO_TIME_ESTIMATES} ` +
+    `If you no longer need one, say what is left: "more":[].${catalog}`
+  );
+}
 
 const taken = (t: TabDecision) => t.options.map((o) => `${o.id} "${o.name}": ${clipSource(JSON.stringify({ css: o.css, html: o.html, perOption: o.perOption }))}`).join('\n');
 
@@ -370,6 +396,12 @@ function describeTabFocus(d: PendingDecision, questions: Question[]): string {
               t.choice?.applied ? `"${t.choice.name}" is applied in the project already: another choice there comes to you as a new one.` : ''
             }${t.saved?.length ? ` ${t.saved.map((s) => `"${s.option.name}"`).join(', ')} is part of main options as it was when they saved it: if you change it here, they save it again if they want the new one there.` : ''
             }`
+          : '',
+        t?.sections?.length
+          ? `The blocks on this tab, by address: ${blockList(d, { kind: 'tab', id: t.id })}. They are about the options of the tab: change one with editBlocks, also when a change to the options makes it untrue. `
+          : '',
+        t
+          ? `Something new to show or assess that they ask for here (a chart, a table, the cost of these) goes on this tab, not in the overview: tabDecisions [{"threadId","focusId":"${f.id}","sections":[{"title","blocks":[...]}]}], added after the ones there. ${TAB_BLOCKS} Say in the answer that you added it to this tab.`
           : '',
       ]
         .filter(Boolean)
@@ -473,7 +505,9 @@ function describeNewItems(d: PendingDecision, { newItems, reminder }: QuestionRe
   const nameOf = (id: string) => d.request.options.find((o) => o.id === id)?.name ?? id;
   const asked = newItems
     .map((x) => {
-      const page = x.at.page.kind === 'dive' ? `the deep dive of "${nameOf(x.at.page.optionId)}"` : 'the decision page';
+      const on = x.at.page;
+      const own = on.kind === 'tab' ? d.focuses.find((f) => f.decisions.some((t) => t.id === on.id)) : undefined;
+      const page = on.kind === 'dive' ? `the deep dive of "${nameOf(on.optionId)}"` : on.kind === 'tab' ? `the tab of "${own?.title}" on its own, about "${own?.decisions.find((t) => t.id === on.id)?.title}"` : 'the decision page';
       const reply = x.tabs ? `perOption, tabs: ${x.tabs.join(', ')}` : 'item';
       return `[requestId: ${x.requestId}] ${x.at.kind} block${x.at.title ? ` "${x.at.title}"` : ''} in "${x.at.sectionTitle}" on ${page}; send ${reply}; it lists: ${x.has.join(' | ')}\n<developer-item>\n${x.text}\n</developer-item>`;
     })
@@ -608,7 +642,7 @@ function describeQuestion(d: PendingDecision, outcome: QuestionResult): string {
           'on a deep dive is about that option unless the developer says otherwise, and goes on that page: a deepDives entry ' +
           'for its optionId with "add":true and just the new section(s). Asked on the decision page, it goes in the overview: ' +
           'revise.addOverview with the new section(s). A new option to assess always goes on the decision page ' +
-          '(revise.addOptions), wherever it was asked. In your answer, say what you added and where ("I added … to this deep ' +
+          '(revise.addOptions), wherever it was asked, unless it is one for the decision of a tab. In your answer, say what you added and where ("I added … to this deep ' +
           'dive" / "… to the decision page").'
       );
     if (!reminder && questions.some((q) => q.references?.length))
@@ -681,7 +715,7 @@ function describeQuestion(d: PendingDecision, outcome: QuestionResult): string {
 
   if (outcome.choices.length) parts.push((questions.length && !reminder ? 'Answer first; then:\n' : '') + describeChoices(d, outcome, call));
 
-  const rest = [outcome.sections.length ? describeSections(d, outcome.sections, call) : '', outcome.views.length ? describeViews(outcome.views, call) : ''].filter(Boolean);
+  const rest = [outcome.sections.length ? describeSections(d, outcome.sections, call) : '', outcome.views.length ? describeViews(outcome.views, call) : '', outcome.tabBlocks.length ? describeTabBlocks(d, outcome.tabBlocks, call) : ''].filter(Boolean);
   if (rest.length) parts.push((questions.length && !reminder ? 'Answer first; then:\n' : '') + rest.join('\n\n'));
 
   parts.push('Never choose an option for the developer: only their click, or their confirmed answer in chat, decides.');

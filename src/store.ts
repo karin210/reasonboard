@@ -9,8 +9,8 @@ import { activeCriteria, addressOf, freeId, mapPlaces, mockupsAt, pageSections, 
 import { blockAt, follow, labelOf, labelsIn, parseCriterion, parseItems, placeOf, sameText, type Place, type Placed, type Sections, type Spot } from './items.js';
 import { activeOptions, isRemoved, needsPick, onRemovedPage, optionLimit, removedOptions, visibleRequest, visibleSections } from './options.js';
 import { addPageSections } from './sections.js';
-import { deliverTabs, hasTabNews, pendingChoices, prepareTab, tabChoices, type ChoiceAsk, type SwitchAsk } from './tab-decision.js';
-import { expandTopology, MAX_CRITERIA, StoredRequest, type BlockItemAction, type BlockTarget, type ContinueDecision, type CriteriaAction, type DecisionRequest, type DeveloperMessage, type FocusTarget, type MessagePage, type OnScreen, type ReferenceTarget, type WithdrawMessage } from './schema.js';
+import { deliverTabs, hasTabNews, pendingChoices, pendingTabBlocks, prepareTab, tabChoices, type BlocksAsk, type ChoiceAsk, type SwitchAsk, type TabDecision } from './tab-decision.js';
+import { expandTopology, MAX_CRITERIA, StoredRequest, type BlockItemAction, type BlockPage, type BlockTarget, type ContinueDecision, type CriteriaAction, type DecisionRequest, type DeveloperMessage, type FocusTarget, type MessagePage, type OnScreen, type ReferenceTarget, type WithdrawMessage } from './schema.js';
 
 export { activeCriteria, activeOptions, removedOptions };
 
@@ -112,7 +112,7 @@ export interface CriterionAsk {
   requestId: string;
   text: string; // as the developer typed it
 }
-export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; focuses: FocusAsk[]; switches: SwitchAsk[]; choices: ChoiceAsk[]; views: ViewAsk[]; sections: string[]; pick: string[]; removedItems?: string[]; removedOptions?: string[]; weights?: string[]; reminder: boolean };
+export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; focuses: FocusAsk[]; switches: SwitchAsk[]; choices: ChoiceAsk[]; views: ViewAsk[]; sections: string[]; tabBlocks: BlocksAsk[]; pick: string[]; removedItems?: string[]; removedOptions?: string[]; weights?: string[]; reminder: boolean };
 export type WaitResult = Outcome | QuestionResult | Released;
 
 export interface Message {
@@ -407,8 +407,9 @@ export function addDeveloperMessage(
 
 /** What was on screen, with the block's place, if it is still on the page. */
 function seenAt(d: PendingDecision, { at, tab, ...look }: OnScreen): Seen | undefined {
-  const known = tab && (tab === 'today' || activeOptions(d).some((o) => o.id === tab)) ? { tab } : {};
   const spot = parseAddress(at);
+  const options = spot?.page.kind === 'tab' ? optionsOnTab(d, spot.page.id) : activeOptions(d);
+  const known = tab && (tab === 'today' || options.some((o) => o.id === tab)) ? { tab } : {};
   if (!spot) return { part: at, ...known };
   const sections = pageSections(d, spot.page);
   const kind = sections[spot.section]?.blocks[spot.block]?.kind;
@@ -461,7 +462,7 @@ export const pendingViews = (d: PendingDecision): ViewAsk[] =>
 /** Sections of the decision page that the agent said would follow. */
 export const pendingSections = (d: PendingDecision): string[] => (d.outcome ? [] : (d.request.more ?? []));
 /** The page, or a view in it, is still being written: the agent sends the rest before it waits. */
-const isPartial = (d: PendingDecision) => !!pendingSections(d).length || !!pendingViews(d).length;
+const isPartial = (d: PendingDecision) => !!pendingSections(d).length || !!pendingViews(d).length || !!pendingTabBlocks(d).length;
 
 /**
  * Cancel a developer message that has not been answered yet.
@@ -794,7 +795,7 @@ export function deliverQueued(d: PendingDecision): QuestionResult | null {
   d.weightsTold = JSON.stringify(weights);
   d.rounds++;
   touch(d);
-  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, focuses, switches, choices, views: pendingViews(d), sections: pendingSections(d), pick, ...(news ? { removedItems } : {}), ...optionNews(d), ...(weightNews ? { weights } : {}), reminder: false };
+  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, focuses, switches, choices, views: pendingViews(d), sections: pendingSections(d), tabBlocks: pendingTabBlocks(d), pick, ...(news ? { removedItems } : {}), ...optionNews(d), ...(weightNews ? { weights } : {}), reminder: false };
 }
 
 /** Questions the agent received but has not answered yet (cancelled ones excluded). */
@@ -1088,9 +1089,31 @@ export function applyAgentReply(
     if (blocks.filter((b) => b.kind === 'files').length > 1) return { ok: false, error: `deepDives "${dd.optionId}": at most one "files" block in the whole page` };
   }
 
+  // The change comes with the answer to the question that asked for it: null if so, false if that question was cancelled.
+  const unanswered = (threadId: string, what: string): string | false | null => {
+    if (accepted.some(({ t }) => t.id === threadId)) return null;
+    if (!answers.some((a) => a.threadId === threadId)) return `${what}: send the answer to ${threadId} in the same call, saying what changed`;
+    warnings.push(`So ${what.replace(/^\w+ /, '')} was not changed either.`);
+    return false;
+  };
+  // What the tab of a component is about. How a choice there went counts after the decision is closed too: the project changed.
+  const tabsIn: { focusId: string; commit: (f: Focus) => Focus; next?: TabDecision; resent?: boolean }[] = [];
+  const tabNext = (id: string) => tabsIn.find((x) => x.next?.id === id)?.next;
+  for (const e of tabDecisions) {
+    const f = d.focuses.find((x) => x.id === e.focusId);
+    if (!f) return { ok: false, error: `tabDecisions: unknown focusId "${e.focusId}"` };
+    if (tabsIn.some((x) => x.focusId === f.id)) return { ok: false, error: `tabDecisions: "${f.id}" is there twice; send one entry for each tab in a call` };
+    const problem = e.threadId && !d.outcome ? unanswered(e.threadId, `tabDecisions "${f.id}"`) : null;
+    if (problem) return { ok: false, error: problem };
+    if (problem === false) continue;
+    const r = prepareTab(d, f, e);
+    if ('error' in r) return { ok: false, error: r.error };
+    if (r.warning) warnings.push(r.warning);
+    tabsIn.push({ focusId: f.id, ...r });
+  }
   // What the developer added or removed stays with its block, also when this reply replaces the page it is on.
-  const sectionsAfter = (page: MessagePage): Sections =>
-    (page.kind === 'decision' ? after.overview : newSections.get(page.optionId)) ?? pageSections(d, page);
+  const sectionsAfter = (page: BlockPage): Sections =>
+    (page.kind === 'decision' ? after.overview : page.kind === 'tab' ? tabNext(page.id)?.sections : newSections.get(page.optionId)) ?? pageSections(d, page);
   const itemsIn: { r: ItemRequest; items?: Record<string, unknown>; reason?: string }[] = [];
   const criteriaIn: { r: CriterionRequest; criterion?: Extract<ReturnType<typeof parseCriterion>, { criterion: unknown }>['criterion']; reason?: string }[] = [];
   for (const x of d.outcome ? [] : blockItems) {
@@ -1136,13 +1159,6 @@ export function applyAgentReply(
   const edits: PreparedEdit[] = [];
   const whole = (dd: DeepDive) => !dd.add && !d.dives.find((x) => x.optionId === dd.optionId)?.partial; // sends the page again
   if ((editBlocks.length || editElements.length || viewSections.length || focusViews.length) && d.outcome) warnings.push('The decision is already closed, so the blocks were not changed.');
-  // The change comes with the answer to the question that asked for it: null if so, false if that question was cancelled.
-  const unanswered = (threadId: string, what: string): string | false | null => {
-    if (accepted.some(({ t }) => t.id === threadId)) return null;
-    if (!answers.some((a) => a.threadId === threadId)) return `${what}: send the answer to ${threadId} in the same call, saying what changed`;
-    warnings.push(`So ${what.replace(/^\w+ /, '')} was not changed either.`);
-    return false;
-  };
   // One component on its own: completing what the developer opened, or opening what they asked for.
   const focusIn: Focus[] = [];
   const opened: string[] = [];
@@ -1175,26 +1191,13 @@ export function applyAgentReply(
     if ('error' in r) return { ok: false, error: r.error };
     focusIn.push({ ...r.focus, delivered: true, time: opened.includes(f.id) ? Date.now() : f.time });
   }
-  // What the tab of a component is about. How a choice there went counts after the decision is closed too: the project changed.
-  const tabsIn: { focusId: string; commit: (f: Focus) => Focus }[] = [];
-  for (const e of tabDecisions) {
-    const f = d.focuses.find((x) => x.id === e.focusId);
-    if (!f) return { ok: false, error: `tabDecisions: unknown focusId "${e.focusId}"` };
-    if (tabsIn.some((x) => x.focusId === f.id)) return { ok: false, error: `tabDecisions: "${f.id}" is there twice; send one entry for each tab in a call` };
-    const problem = e.threadId && !d.outcome ? unanswered(e.threadId, `tabDecisions "${f.id}"`) : null;
-    if (problem) return { ok: false, error: problem };
-    if (problem === false) continue;
-    const r = prepareTab(d, f, e);
-    if ('error' in r) return { ok: false, error: r.error };
-    if (r.warning) warnings.push(r.warning);
-    tabsIn.push({ focusId: f.id, commit: r.commit });
-  }
   // Everything that changes a block goes into one edit of it: the block, an element of its mockups, sections of a view.
   const wanted = new Map<string, Edit & { renumbered: Renumbered[] }>();
   const tabsOfNew = (e: Edit) => !!e.perOption && !!added.length && Object.keys(e.perOption).every((tab) => added.includes(tab));
   for (const e of d.outcome ? [] : editBlocks) {
-    // An option added in this call gets its tabs in the blocks that are there: no question asked for that.
-    if (!e.threadId && !tabsOfNew(e)) return { ok: false, error: `editBlocks "${e.block}": send the threadId of the question that asked for it. Only the tabs of an option added in this same call need none` };
+    // An option added in this call gets its tabs in the blocks that are there: no question asked for that. In the blocks of
+    // a tab, any option that has none.
+    if (!e.threadId && !tabsOfNew(e) && !fillsTab(d, e)) return { ok: false, error: `editBlocks "${e.block}": send the threadId of the question that asked for it. Only the tabs of an option added in this same call need none` };
     const problem = e.threadId ? unanswered(e.threadId, `editBlocks "${e.block}"`) : null;
     if (problem) return { ok: false, error: problem };
     if (problem === false) continue;
@@ -1266,8 +1269,11 @@ export function applyAgentReply(
     if ('error' in x) return { ok: false, error: `${what}: ${x.error}` };
     change(e.block, e.threadId ?? '', x.tabs);
   }
+  const sentAgain = (page: BlockPage) =>
+    page.kind === 'decision' ? !!revise?.overview : page.kind === 'tab' ? tabsIn.some((x) => x.next?.id === page.id && x.resent) : dives.some((dd) => dd.optionId === page.optionId && whole(dd));
+  const optionsOf = (page: BlockPage) => (page.kind === 'tab' ? (tabNext(page.id)?.options ?? optionsOnTab(d, page.id)) : after.options).map((o) => o.id);
   for (const e of wanted.values()) {
-    const r = prepareEdit(d, e, after, (page) => (page.kind === 'decision' ? !!revise?.overview : dives.some((dd) => dd.optionId === page.optionId && whole(dd))));
+    const r = prepareEdit(d, e, after, sentAgain, optionsOf);
     if ('error' in r) {
       const sent = editBlocks.some((x) => x.block === e.block) ? 'editBlocks' : viewSections.some((x) => x.block === e.block) ? 'viewSections' : 'editElements'; // name what the agent sent
       return { ok: false, error: r.error.replace(/^editBlocks/, sent) };
@@ -1367,6 +1373,14 @@ export function applyAgentReply(
   }
   touch(d);
   return { ok: true, warnings, opened };
+}
+
+const optionsOnTab = (d: PendingDecision, id: string) => d.focuses.flatMap((f) => f.decisions).find((t) => t.id === id)?.options ?? [];
+/** Does it only give tabs to options that have none, in a block of the tab of one component? */
+function fillsTab(d: PendingDecision, e: Edit): boolean {
+  const at = parseAddress(e.block);
+  const has = at?.page.kind === 'tab' && blockAt(pageSections(d, at.page), at)?.perOption;
+  return !!has && !!e.perOption && Object.keys(e.perOption).every((tab) => !(tab in has));
 }
 
 const refKey = (ref: string) => ref.replace(/^#/, '');

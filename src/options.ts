@@ -1,6 +1,6 @@
 import { BUILTIN_KINDS } from './blocks.js';
 import { sameText, type ItemList } from './items.js';
-import { MAX_OPTIONS, type DecisionRequest, type MessagePage } from './schema.js';
+import { MAX_OPTIONS, type BlockPage, type DecisionRequest } from './schema.js';
 import type { PendingDecision } from './store.js';
 
 // Options the developer took off the page. Nothing is deleted: an option stays in the request with all that was written
@@ -14,8 +14,11 @@ export const isRemoved = (d: PendingDecision, optionId: string) => d.removedOpti
 /** The options on the page. */
 export const activeOptions = (d: PendingDecision) => d.request.options.filter((o) => !isRemoved(d, o.id));
 export const removedOptions = (d: PendingDecision) => d.request.options.filter((o) => isRemoved(d, o.id));
-/** Is this the page of an option that was taken off? */
-export const onRemovedPage = (d: PendingDecision, page: MessagePage) => page.kind === 'dive' && isRemoved(d, page.optionId);
+/** Is this the page of an option that was taken off, or the tab of a component that is only there? */
+export const onRemovedPage = (d: PendingDecision, page: BlockPage): boolean => {
+  const on = page.kind === 'tab' ? d.focuses.find((f) => f.decisions.some((t) => t.id === page.id))?.at?.page : page;
+  return on?.kind === 'dive' && isRemoved(d, on.optionId);
+};
 /** How many options the page holds: more than usual only when the developer asked for a number. */
 export const optionLimit = (r: { askedOptions?: number }) => Math.max(MAX_OPTIONS, r.askedOptions ?? 0);
 

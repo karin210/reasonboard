@@ -4,35 +4,40 @@ import { formatIssues, Id } from './common.js';
 import { blockAt, isItemKind, labelOf, placeOf, sameText, type ItemKind, type Place, type Placed, type Sections, type Spot } from './items.js';
 import { mockupsOf, previewTabsIssue, type Mockup } from './preview.js';
 import { activeOptions, isRemoved, onRemovedPage, visibleBlock } from './options.js';
-import { CriterionItem, StoredRequest, MAX_CRITERIA, type DecisionRequest, type ContinueDecision, type MessagePage } from './schema.js';
+import { CriterionItem, StoredRequest, MAX_CRITERIA, type DecisionRequest, type BlockPage, type ContinueDecision } from './schema.js';
 import type { PendingDecision, Reference } from './store.js';
 
 // Changing a block from the discussion: the developer points at it (or names it) and asks, and the agent sends that one
 // block again, whole, with editBlocks. It keeps its place and its kind, and the page draws only that block again.
-// A block is named by its address: "decision/1.0" (section 1, block 0), "dive:jotai/0.1", "comparison" or "diagram".
+// A block is named by its address: "decision/1.0" (section 1, block 0), "dive:jotai/0.1", "tab:f1.1/0.0" (the decision of
+// the tab of one component), "comparison" or "diagram".
 
 export type Edit = ContinueDecision['editBlocks'][number];
 
-export const pageSections = (d: PendingDecision, page: MessagePage): Sections =>
-  (page.kind === 'decision' ? d.request.overview : d.dives.find((x) => x.optionId === page.optionId)?.data?.sections) ?? [];
-export const samePage = (a: MessagePage, b: MessagePage) => (a.kind === 'dive' ? a.optionId : '') === (b.kind === 'dive' ? b.optionId : '');
+/** What a tab was about at some point: its decision, by id. */
+const tabDecision = (d: PendingDecision, id: string) => d.focuses.flatMap((f) => f.decisions).find((t) => t.id === id);
+export const pageSections = (d: PendingDecision, page: BlockPage): Sections =>
+  (page.kind === 'decision' ? d.request.overview : page.kind === 'tab' ? tabDecision(d, page.id)?.sections : d.dives.find((x) => x.optionId === page.optionId)?.data?.sections) ?? [];
+/** The page in an address. */
+const pageKey = (page: BlockPage) => (page.kind === 'dive' ? `dive:${page.optionId}` : page.kind === 'tab' ? `tab:${page.id}` : 'decision');
+export const samePage = (a: BlockPage, b: BlockPage) => pageKey(a) === pageKey(b);
 export const sameBlock = (a: Omit<Spot, 'kind'>, b: Omit<Spot, 'kind'>) => samePage(a.page, b.page) && a.section === b.section && a.block === b.block;
 /** The criteria the developer compares by: without the ones they took off, and with their weights. */
 export const activeCriteria = (d: PendingDecision) => d.request.criteria.filter((c) => !d.removedCriteria.includes(c.id));
 
 const isBuiltin = (kind: string) => (BUILTIN_KINDS as readonly string[]).includes(kind);
-export const addressOf = (at: Omit<Spot, 'kind'>) => `${at.page.kind === 'dive' ? `dive:${at.page.optionId}` : 'decision'}/${at.section}.${at.block}`;
+export const addressOf = (at: Omit<Spot, 'kind'>) => `${pageKey(at.page)}/${at.section}.${at.block}`;
 
 export function parseAddress(address: string): Omit<Spot, 'kind'> | undefined {
-  const m = /^(?:decision|dive:([a-z0-9-]+))\/(\d{1,2})\.(\d)$/.exec(address);
-  return m ? { page: m[1] ? { kind: 'dive', optionId: m[1] } : { kind: 'decision' }, section: Number(m[2]), block: Number(m[3]) } : undefined;
+  const m = /^(?:decision|dive:([a-z0-9-]+)|tab:(f\d{1,2}\.\d))\/(\d{1,2})\.(\d)$/.exec(address);
+  return m ? { page: m[1] ? { kind: 'dive', optionId: m[1] } : m[2] ? { kind: 'tab', id: m[2] } : { kind: 'decision' }, section: Number(m[3]), block: Number(m[4]) } : undefined;
 }
 
 const hasDiagram = (d: PendingDecision) =>
   (!!d.request.currentTopology || activeOptions(d).some((o) => o.topology)) && (d.showDiagram || !!d.request.overview?.some((sec) => sec.blocks.some((b) => b.kind === 'diagram')));
 
 /** The blocks on a page that can be changed: address, kind and title, one per line. */
-export function blockList(d: PendingDecision, page: MessagePage): string {
+export function blockList(d: PendingDecision, page: BlockPage): string {
   const lines = pageSections(d, page).flatMap((sec, section) =>
     sec.blocks.flatMap((b, block) => (isBuiltin(b.kind) ? [] : [`${addressOf({ page, section, block })} ${b.kind} "${b.title ?? sec.title}"`]))
   );
@@ -130,7 +135,7 @@ const MAX_CURRENT = 12_000; // characters: past this, the agent works from what 
 export function currentText(d: PendingDecision, address: string): { kind: string; text: string } | undefined {
   const all = currentData(d, address);
   if (!all) return undefined;
-  const now = visibleBlock(d, all);
+  const now = parseAddress(address)?.page.kind === 'tab' ? all : visibleBlock(d, all); // a tab compares options of its own
   if (!now) return { kind: all.kind, text: '(only about an option that the developer took off the page)' };
   const text = JSON.stringify(now.perOption ? { perOption: now.perOption } : { data: now.data });
   return { kind: now.kind, text: text.length > MAX_CURRENT ? '(long: as you last sent it)' : text };
@@ -158,8 +163,11 @@ export interface PreparedEdit {
   commit: () => void;
 }
 
-/** Check an edit against the block it changes. Nothing changes until `commit`. `request`: with this reply's revisions. */
-export function prepareEdit(d: PendingDecision, e: Edit, request: DecisionRequest, replaced: (page: MessagePage) => boolean): PreparedEdit | { error: string } {
+/**
+ * Check an edit against the block it changes. Nothing changes until `commit`. `request`: with this reply's revisions.
+ * `optionsOf`: the options that a page compares, with this reply's too.
+ */
+export function prepareEdit(d: PendingDecision, e: Edit, request: DecisionRequest, replaced: (page: BlockPage) => boolean, optionsOf: (page: BlockPage) => string[]): PreparedEdit | { error: string } {
   const where = `editBlocks "${e.block}"`;
   const now = currentData(d, e.block);
   const spot = parseAddress(e.block);
@@ -178,7 +186,7 @@ export function prepareEdit(d: PendingDecision, e: Edit, request: DecisionReques
   const sections = pageSections(d, spot.page);
   const b = blockAt(sections, spot)!;
   const kind = b.kind as BlockKind;
-  const optionIds = request.options.map((o) => o.id);
+  const optionIds = optionsOf(spot.page);
   const edited: Record<string, unknown> = {};
   for (const [tab, data] of e.perOption ? Object.entries(e.perOption) : e.data !== undefined ? [['', e.data] as const] : []) {
     if (tab && tab !== 'today' && !optionIds.includes(tab)) return { error: `${where}: "${tab}" is not an option id (or "today")` };
@@ -227,7 +235,10 @@ export function prepareEdit(d: PendingDecision, e: Edit, request: DecisionReques
           return { ...sec, title: sectionTitle, blocks };
         }) as unknown as T;
       if (spot.page.kind === 'decision') d.request = { ...d.request, overview: swap(d.request.overview!) };
-      else {
+      else if (spot.page.kind === 'tab') {
+        const { id } = spot.page;
+        d.focuses = d.focuses.map((f) => ({ ...f, decisions: f.decisions.map((t) => (t.id === id ? { ...t, sections: swap(t.sections!) } : t)) }));
+      } else {
         const { optionId } = spot.page;
         const dive = d.dives.find((x) => x.optionId === optionId)!;
         dive.data = { ...dive.data!, sections: swap(dive.data!.sections) }; // readyAt stays: the rest of the page is not drawn again

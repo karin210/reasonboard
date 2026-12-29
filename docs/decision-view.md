@@ -175,6 +175,7 @@ leaves it. Nothing in your project changes.
 - **They are live HTML and CSS:** hover and focus them. **State** switches between the component's own (default, disabled, error…).
 - **Screen width** shows them as on a desktop (a 1440 × 900 window) or a phone (375 × 812), following your styles for each. What spans the window, such as a hero, is shown whole, scaled down to fit.
 - **Theme** appears when the mockups have a dark version.
+- **Each mockup has its option's name on a band above it**, orange for the one you choose.
 - **Side by side** or **Stacked:** by default, phones and small components go in one row and wide views one under the other. A row with many options scrolls sideways.
 - **Zoom** with **−** and **+**, <kbd>Ctrl</kbd> + scroll, or the <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> keys on a mockup, up to 400%. Drag to move around. The number is the real scale; click it to go back.
 - **They take the full width of the window,** or what the discussion leaves when it's open, so there is as much room as possible to compare.
@@ -205,6 +206,8 @@ You may open a component's tab to compare art styles and end up looking for a fo
 "Seems like you're focusing on the font of this title. Do you want to change the decision focus for this tab?"
 
 - **Yes, change it:** the tab gets its own title, options, pros and cons and, if it helps, a comparison, all about that. **No, keep it:** nothing changes, and it doesn't ask about that again. If you already said it ("let's compare fonts here"), it changes without asking.
+- **The blocks are chosen again for the new subject.** For fonts, that may be what each one downloads, how it reads at that size, the code to add it and what can go wrong: nothing from the main decision is reused. The options show first and the blocks follow, with a note of what is on its way.
+  They work as on the decision page: tabs that follow your choice, metrics and risks you can add or remove, and changes from the discussion. Ask there for another chart or table and it goes on that tab.
 - The main decision stays as it was, on its own page. **Original options** takes the tab back to it, and you can switch whenever you like.
 - **Seen as in** picks which main option the component is drawn as in, or *Today*. What you choose is applied as you see it there.
 - **Apply now** asks the agent to do it in your project, **for that component only**, as you see it there, with what the component itself needs from that main option. The tab shows the files it changed, the main decision stays open, and it doesn't choose the main option.

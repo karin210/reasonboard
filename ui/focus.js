@@ -5,7 +5,8 @@
 // SECURITY: all data was written by an LLM: text nodes only, never HTML, never style attributes.
 import { $, h, api, decisionId, pageUrl, showBanner, showConnection, showAway, WAITING_TIP, setWorkspace, enhanceRefs, watchPresence } from './shared.js';
 import { tr } from './i18n.js';
-import { blockEl, flashEdited } from './items.js';
+import { enableExport } from './export.js';
+import { blockEl, flashEdited, focusedForm, setupItems, updateItems } from './items.js';
 import { previewBlock, updatePreview } from './preview.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
@@ -32,6 +33,7 @@ async function boot() {
   }
   setWorkspace(data.workspace);
   bar = createDecisionBar({ onSent: () => stop('decided'), onStopped: () => stop('stopped'), onClosed: closed });
+  setupItems({ refresh: poll });
   own = createTabDecision({ focusId, refresh: poll, onClosed: closed });
   $('content').before(own.tabs, own.news);
   panel = createPanel({ bar: bar.el, refresh: poll, onClosed: closed, examples, focus: { id: focusId, page: pageOf(focusIn(data)), seenIn: () => own.base } });
@@ -81,9 +83,11 @@ function apply(data) {
   bar.setOptions(req.options);
   panel.update(data);
 
+  const typing = focusedForm(); // adding to a block of the tab's own decision
   const block = focus && blockIn(data, focus.block);
   if (block?.kind === 'preview') draw(block, focus, req.options);
   else if (!$('content').firstChild) showBanner('warn', tr('focus.gone'), tr('focus.gone.detail'));
+  updateItems(data, typing);
   flashEdited(data);
   renderStatus(focus, data);
   if (data.status !== 'pending') closed(data.status);
@@ -97,6 +101,7 @@ function draw(block, focus, options) {
     if ($('content').firstChild !== own.body) $('content').replaceChildren(own.body); // before it is drawn: the mockups measure their place
     bar.replace(own.bar);
     own.update(state.snap, focus);
+    enableExport(own.body);
     return void enhanceRefs($('main'));
   }
   bar.replace(null);

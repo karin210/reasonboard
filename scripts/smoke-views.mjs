@@ -336,6 +336,7 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
     ],
     criteria: [{ name: 'Readability', scores: { georgia: { score: 5 }, mono: { score: 2, note: 'Wide' } } }],
     recommendation: { optionId: 'georgia', rationale: 'Easy to read' },
+    more: [], // its blocks: 4f
   };
   const was = JSON.stringify([await doc(info, 'today'), await doc(info, 'warm'), await doc(info, 'night')]);
 
@@ -436,7 +437,7 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   const decide = async (title, options, focusId = 'f1') => {
     const r = await http(info, 'POST', '/messages', { text: title, focus: focusId, page: { kind: 'decision' }, screen: [] });
     await waitDecision(info.id, quick);
-    return agent(info, { answers: [{ threadId: r.json.threadId, answer: 'Done.' }], tabDecisions: [{ focusId, threadId: r.json.threadId, title, options: options.map((o) => ({ name: o.id, summary: o.id, ...o })) }] });
+    return agent(info, { answers: [{ threadId: r.json.threadId, answer: 'Done.' }], tabDecisions: [{ focusId, threadId: r.json.threadId, title, more: [], options: options.map((o) => ({ name: o.id, summary: o.id, ...o })) }] });
   };
   const at = async (base, id, own = 'f1.1') => (await fetch(`${origin}/d/${info.id}/preview?${new URLSearchParams({ t: info.token, at: `${own}@${base}`, tab: id, state: 0 })}`)).text();
   const [today, warm, night] = [await doc(info, 'today'), await doc(info, 'warm'), await doc(info, 'night')];
@@ -490,6 +491,90 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   await tab({ action: 'drop', id: 'f1.1', optionId: 'serif' });
   await tab({ action: 'drop', id: 'f1.1', optionId: 'short' });
   check('taken out: gone from the main options', !(await doc(info, 'warm')).includes('data-rb="f1') && !(await doc(info, 'third')).includes('color:red') && (await snap(info)).tabChoices.length === 0 && (await tab({ action: 'drop', id: 'f1.1', optionId: 'short' })).status === 409);
+  await http(info, 'POST', '/submit', { optionId: 'warm' });
+}
+
+// 4f. The blocks that assess what a tab is about now: chosen for it, after its options, and like those of any other page
+{
+  const info = await open(withTabs(tabs));
+  const { type, ...own } = target(await element(info, 'warm', 'card', 1));
+  await http(info, 'POST', '/focus', { target: own });
+  await waitDecision(info.id, quick);
+  await agent(info, { focusViews: [{ focusId: 'f1', perOption: {} }] });
+  const ask = async (text, more = {}) => {
+    const r = await http(info, 'POST', '/messages', { text, focus: 'f1', page: { kind: 'decision' }, ...more });
+    return { threadId: r.json.threadId, got: (await waitDecision(info.id, quick)).outcome, status: r.status };
+  };
+  const about = async () => (await snap(info)).focuses[0].about;
+  const send = (entry, rest = {}) => agent(info, { tabDecisions: [{ focusId: 'f1', ...entry }], ...rest });
+  const option = (id) => ({ id, name: id, summary: id, css: `font-family:${id}` });
+  const size = (after) => [{ label: 'Font files', unit: 'KB', today: 0, after, better: 'lower' }];
+  const loads = { title: 'What loads', blocks: [{ kind: 'metrics', perOption: { serif: size(0), mono: size(40) } }] };
+  const risks = { title: 'Risks', blocks: [{ kind: 'risks', data: [{ risk: 'It blinks', likelihood: 'low', impact: 'low' }] }] };
+
+  // the options first, then the blocks
+  const first = await ask('Let us compare fonts');
+  const opened = await agent(info, { answers: [{ threadId: first.threadId, answer: 'x' }], tabDecisions: [{ focusId: 'f1', threadId: first.threadId, title: 'Choose the font', options: [option('serif'), option('mono')] }] });
+  check('options without blocks: they show, and the blocks are asked for', opened.ok && opened.outcome.reminder && opened.outcome.tabBlocks?.[0]?.id === 'f1.1' && (await about()).coming.join() === '' && (await about()).coming.length === 1 && (await about()).sections.length === 0, opened.error ?? JSON.stringify(opened.outcome));
+  check('and it cannot wait without them', (await agent(info, {})).error?.includes('the blocks for the tab f1'));
+  await send({ more: ['What loads', 'Risks'] });
+  check('the page says which are coming', (await about()).coming.join() === 'What loads,Risks');
+
+  const wrong = async (name, sections, text) => {
+    const r = await send({ sections });
+    check(name, !r.ok && r.error.includes(text), r.error);
+  };
+  await wrong('a tab of a main option -> error', [{ title: 'x', blocks: [{ kind: 'metrics', perOption: { warm: size(1) } }] }], '"warm" is not an option id');
+  await wrong('data of another shape -> error, with the format', [{ title: 'x', blocks: [{ kind: 'metrics', data: { nope: 1 } }] }], 'numbers today vs with this option');
+  await wrong('what the page draws already -> error', [{ title: 'x', blocks: [{ kind: 'comparison' }] }], 'no "comparison" here');
+  await wrong('a mockup -> error', [{ title: 'x', blocks: [{ kind: 'preview', data: {} }] }], 'no "preview" here');
+  await wrong('too many blocks -> error', [1, 2, 3].map((i) => ({ title: `x${i}`, blocks: Array(3).fill(risks.blocks[0]) })), 'at most');
+
+  const part = await send({ sections: [loads] });
+  check('one section: the other one is still to come', part.ok && part.outcome.tabBlocks?.[0]?.more.join() === 'Risks' && (await about()).sections.length === 1 && (await about()).coming.join() === 'Risks', part.error);
+  await http(info, 'POST', '/tab', { focusId: 'f1', do: { action: 'show', id: null } });
+  const rest = await send({ sections: [risks] });
+  check('the rest does not bring them back from the main options', rest.ok && rest.outcome.status === 'waiting' && (await about()) === null);
+  await http(info, 'POST', '/tab', { focusId: 'f1', do: { action: 'show', id: 'f1.1' } });
+  check('all there when they go back, and the main page has none of it', (await about()).sections.map((s) => s.title).join() === 'What loads,Risks' && (await about()).coming.length === 0 && !JSON.stringify((await snap(info)).request.overview).includes('Font files'));
+
+  // changed in place, where they point
+  const at = { page: { kind: 'tab', id: 'f1.1' }, section: 0, block: 0, kind: 'metrics' };
+  const point = await ask('Reference: #1\nFix it', { references: [{ key: '1', context: '[What loads] “40”', target: { type: 'block', ...at } }], screen: [{ at: VIEW, tab: 'warm' }, { at: 'tab:f1.1/0.0', tab: 'mono' }, { at: 'tab:f1.1/1.0', tab: 'warm' }] });
+  const [{ references, screen } = {}] = point.got.questions ?? [];
+  check('pointing at one of them, and what was on screen', point.status === 200 && references?.[0].target?.sectionTitle === 'What loads' && screen.map((x) => x.tab).join() === 'warm,mono,', JSON.stringify(point));
+  const edited = await agent(info, { answers: [{ threadId: point.threadId, answer: 'x' }], editBlocks: [{ threadId: point.threadId, block: 'tab:f1.1/0.0', kind: 'metrics', perOption: { mono: size(30) } }] });
+  check('edited in place: only that tab', edited.ok && (await about()).sections[0].blocks[0].perOption.mono[0].after === 30 && (await about()).sections[0].blocks[0].perOption.serif[0].after === 0 && (await snap(info)).edits.at(-1).block === 'tab:f1.1/0.0', edited.error);
+
+  // what the developer adds and takes off
+  const items = (body) => http(info, 'POST', '/block-items', body);
+  const added = await items({ action: 'add', target: at, text: 'Delay' });
+  const [item] = (await waitDecision(info.id, quick)).outcome.newItems ?? [];
+  check('a metric added there: the agent is told the tabs it needs', added.status === 200 && item?.tabs.join() === 'serif,mono' && item.at.page.id === 'f1.1', JSON.stringify([added, item]));
+  const delay = (after) => ({ label: 'Delay', unit: 'ms', after, better: 'lower' });
+  check('a tab missing -> error', (await agent(info, { blockItems: [{ requestId: item.requestId, perOption: { mono: delay(9) } }] })).error?.includes('missing serif'));
+  // with the decision of the tab in the same call
+  const filled = await send({ options: [{ id: 'mono', summary: 'Changed' }] }, { blockItems: [{ requestId: item.requestId, perOption: { serif: delay(0), mono: delay(9) } }] });
+  const shown = await snap(info);
+  check('it arrives in that block', filled.ok && shown.blockItems[0].status === 'added' && shown.blockItems[0].page.id === 'f1.1' && shown.focuses[0].about.options[1].summary === 'Changed', filled.error);
+  check('taken off, and put back', (await items({ action: 'remove', target: at, label: 'Font files' })).status === 200 && (await snap(info)).removedItems[0].page.id === 'f1.1' && (await items({ action: 'restore', target: at, label: 'Font files' })).status === 200 && (await snap(info)).removedItems.length === 0);
+
+  // a section again, and an option that comes later
+  await agent(info, { tabDecisions: [{ focusId: 'f1', sections: [{ ...loads, title: 'what loads' }, { title: 'Licence', blocks: [{ kind: 'risks', data: [{ risk: 'Paid', likelihood: 'low', impact: 'high' }] }] }] }] });
+  check('a section with the same title takes its place, and keeps what they added', (await about()).sections.map((s) => s.title).join() === 'what loads,Risks,Licence' && (await snap(info)).blockItems[0]?.status === 'added');
+  const third = await ask('Add Georgia');
+  const late = await agent(info, { answers: [{ threadId: third.threadId, answer: 'x' }], tabDecisions: [{ focusId: 'f1', threadId: third.threadId, options: [option('georgia')] }] });
+  check('a new option: the agent hears which blocks lack it', late.ok && late.warnings.some((w) => w.includes('tab:f1.1/0.0 (metrics)') && w.includes('"georgia"')), JSON.stringify(late.warnings));
+  const fill = (tab) => agent(info, { editBlocks: [{ block: 'tab:f1.1/0.0', kind: 'metrics', perOption: { [tab]: size(5) } }] });
+  check('and gives it its tab, without a question; a change to another one needs it', (await fill('mono')).error?.includes('threadId') && (await fill('georgia')).ok && (await about()).sections[0].blocks[0].perOption.georgia[0].after === 5);
+
+  // another subject has blocks of its own
+  const other = await ask('And its colors?');
+  const colors = await agent(info, { answers: [{ threadId: other.threadId, answer: 'x' }], tabDecisions: [{ focusId: 'f1', threadId: other.threadId, title: 'Choose the color', options: [option('red'), option('blue')], more: ['Contrast'] }] });
+  check('another subject: none of the blocks of the one before', colors.ok && (await about()).id === 'f1.2' && (await about()).sections.length === 0 && (await about()).coming.join() === 'Contrast', colors.error);
+  check('no longer needed: nothing is asked for', (await send({ more: [] })).outcome?.status === 'waiting' && (await about()).coming.length === 0);
+  await http(info, 'POST', '/tab', { focusId: 'f1', do: { action: 'show', id: 'f1.1' } });
+  check('each keeps its own', (await about()).sections.length === 3);
   await http(info, 'POST', '/submit', { optionId: 'warm' });
 }
 
@@ -574,10 +659,14 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   const go = await tool('wait_decision', { decisionId });
   check('they said yes: what to send', go.includes('NEW FOCUS FOR A TAB') && go.includes('the font of this button') && go.includes('"options":[{"id"'), go);
   const option = (id, css) => ({ id, name: id, summary: id, css });
-  await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', title: 'Choose the font', options: [option('serif-one', 'font-family:serif'), option('mono-one', 'font-family:monospace')] }] });
-  await post('/messages', { text: 'Bigger', focus: 'f1', page: { kind: 'decision' }, screen: [{ at: VIEW, tab: 'warm' }] });
+  const owed = await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', title: 'Choose the font', options: [option('serif-one', 'font-family:serif'), option('mono-one', 'font-family:monospace')], more: ['What loads'] }] });
+  check('its options sent: the blocks that assess the new subject, chosen for it', go.includes('"more":["What loads"') && owed.includes('BLOCKS FOR THE TAB OF A COMPONENT') && owed.includes('f1, "Choose the font": "What loads"') && owed.includes('Do not repeat or adapt the blocks of the main decision') && owed.includes('- metrics: '), owed);
+  const complete = await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', sections: [{ title: 'What loads', blocks: [{ kind: 'metrics', perOption: { 'serif-one': [{ label: 'Files', after: 0, better: 'lower' }], 'mono-one': [{ label: 'Files', after: 1, better: 'lower' }] } }] }] }] });
+  check('all there: not asked for again', !complete.includes('BLOCKS FOR THE TAB'), complete);
+  await post('/messages', { text: 'Bigger', focus: 'f1', page: { kind: 'decision' }, screen: [{ at: VIEW, tab: 'warm' }, { at: 'tab:f1.1/0.0', tab: 'mono-one' }] });
   const inTab = await tool('wait_decision', { decisionId });
   check('asked there after: the options of the tab, not how to change the main ones', inTab.includes('which is about "Choose the font"') && inTab.includes('serif-one "serif-one": {"css":"font-family:serif"}') && !inTab.includes('ASKED ON THE TAB OF ONE COMPONENT') && inTab.includes('seen in: tab "Warm and direct" (warm)'), inTab);
+  check('and its blocks: which there are, which was on screen, and where a new one goes', inTab.includes('The blocks on this tab, by address: tab:f1.1/0.0 metrics "What loads"') && inTab.includes('on screen: tab:f1.1/0.0 metrics "What loads" (tab "mono-one" (mono-one))') && inTab.includes('goes on this tab, not in the overview'), inTab);
   await tool('continue_decision', { decisionId, answers: [{ threadId: 't5', answer: 'x' }] });
   await post('/tab', { focusId: 'f1', do: { action: 'choose', id: 'f1.1', optionId: 'mono-one', base: 'warm', in: ['warm'] } });
   const carry = await tool('wait_decision', { decisionId });

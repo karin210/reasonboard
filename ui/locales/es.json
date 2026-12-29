@@ -356,6 +356,8 @@
   "tab.main": "Opciones originales",
   "tab.part": "Componente “{name}” · parte de la decisión “{title}”",
   "tab.preparing": "El agente está preparando las opciones para {subject}…",
+  "tab.blocks": "Comparación de estas opciones",
+  "tab.blocks.coming": "El agente está preparando lo que ayuda a comparar estas opciones. Ya puedes verlas, preguntar o elegir.",
   "tab.bases": "Visto como en",
   "tab.now": "Sin cambios",
   "tab.as": "{name}, como en {option}",

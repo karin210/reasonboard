@@ -52,7 +52,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     const parts = [['recommendation', $('rec')], ['options', $('options')]].filter(([, el]) => el && seen(el)).map(([at]) => ({ at }));
     const blocks = [...document.querySelectorAll('[data-at]')].filter(seen).map((el) => {
       const { at } = el.dataset;
-      const tab = focus?.seenIn() || el.querySelector('[role="tab"][data-key][aria-selected="true"]')?.dataset.key;
+      const tab = (!at.startsWith('tab:') && focus?.seenIn()) || el.querySelector('[role="tab"][data-key][aria-selected="true"]')?.dataset.key;
       return { at, ...(tab ? { tab } : {}), ...lookOf(at) };
     });
     return [...parts, ...blocks].slice(0, 8);
@@ -771,12 +771,17 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     const [id, generic] = block === 'diagram' ? ['topo-h', 'diagram.title'] : ['matrix-h', 'matrix.title'];
     const name = label ?? (document.getElementById(id)?.textContent || tr(generic));
     const dive = block?.match(/^dive:(.+)\//)?.[1];
-    const isHere = focus ? !!block && !!document.querySelector(`[data-at="${CSS.escape(block)}"]`) : here.kind === 'dive' ? here.optionId === dive : !dive;
+    const own = block?.match(/^tab:(f\d+)\./)?.[1]; // on the tab of a component
+    const isHere = focus || own ? !!block && !!document.querySelector(`[data-at="${CSS.escape(block)}"]`) : here.kind === 'dive' ? here.optionId === dive : !dive;
     const show = !block
       ? null
       : isHere
         ? h('button', { type: 'button', class: 'linkbtn', onclick: () => showBlock(block) }, tr('rev.block.show'))
-        : h('a', { href: pageUrl(dive), target: dive ? `reasonboard-dive-${decisionId}-${dive}` : `reasonboard-decision-${decisionId}` }, tr('rev.there.link'));
+        : own
+          ? own === focus?.id // about something else there now
+            ? null
+            : h('a', { href: focusUrl(own), target: `reasonboard-focus-${decisionId}-${own}` }, tr('rev.block.show'))
+          : h('a', { href: pageUrl(dive), target: dive ? `reasonboard-dive-${decisionId}-${dive}` : `reasonboard-decision-${decisionId}` }, tr('rev.there.link'));
     return h('li', { class: 'sysnote' }, tr('rev.block', { block: name }), show && ' ', show);
   }
 

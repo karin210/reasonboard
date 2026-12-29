@@ -1,6 +1,6 @@
 // reasonBoard interactive blocks: the developer adds a metric or a risk to a block, and takes off what doesn't matter
 // to them. They type a few words in place; the agent sends that one entry, never the block again. Used by the decision
-// page (app.js) and the deep dives (dive.js). The agent's data and the developer's changes come apart in the snapshot
+// page (app.js), the deep dives (dive.js) and the tab of a component (tab-decision.js). The agent's data and the developer's changes come apart in the snapshot
 // (src/items.ts) and are put together here, so only the blocks that changed are drawn again.
 // SECURITY: text nodes only, as everywhere.
 import { h, api, queuedHint, enhanceRefs } from './shared.js';
@@ -11,7 +11,11 @@ import { updatePreview } from './preview.js';
 const LABEL = { metrics: 'label', risks: 'risk' }; // the field that names an item (src/items.ts)
 const [, , , place, name] = location.pathname.split('/');
 const diveOption = place === 'options' ? name : null;
-const page = diveOption ? { kind: 'dive', optionId: decodeURIComponent(diveOption) } : { kind: 'decision' };
+let page = diveOption ? { kind: 'dive', optionId: decodeURIComponent(diveOption) } : { kind: 'decision' };
+/** The page of one component shows the blocks of its own decision, and that can be another one later. */
+export function setBlocksPage(next) {
+  page = next;
+}
 
 let snap = {};
 let refresh = async () => {};
@@ -20,7 +24,7 @@ const forms = new Map(); // "section.block" -> what is being typed there: it out
 const dismissed = new Set(); // reasons the developer has read and closed
 
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-const onThisPage = (x) => x.page.kind === page.kind && x.page.optionId === page.optionId;
+const onThisPage = (x) => x.page.kind === page.kind && x.page.optionId === page.optionId && x.page.id === page.id;
 export const isOpen = (x) => x.status === 'queued' || x.status === 'working';
 
 /** Is the agent still to send something for this page's blocks? */
@@ -40,7 +44,7 @@ export function setupItems(opts) {
 /** Like renderBlock, but metrics and risks come with their controls. `at`: { section, block, tab? }, as the agent sent them. */
 export function drawBlock(b, data, at) {
   if (!LABEL[b.kind] || !Array.isArray(data)) return renderBlock(b, data);
-  const view = { b, data, at, key: `${at.section}.${at.block}`, body: h('div'), foot: h('div', { class: 'items-foot', 'data-noexport': '' }), says: h('p', { class: 'visually-hidden', role: 'status', 'data-noexport': '' }), drawn: null };
+  const view = { b, data, at, key: `${page.id ? `${page.id}/` : ''}${at.section}.${at.block}`, body: h('div'), foot: h('div', { class: 'items-foot', 'data-noexport': '' }), says: h('p', { class: 'visually-hidden', role: 'status', 'data-noexport': '' }), drawn: null };
   Object.assign(view, {
     kind: b.kind,
     path: '/block-items',
@@ -57,6 +61,47 @@ export function drawBlock(b, data, at) {
 // ---------- the agent's blocks ----------
 const drawnAs = new WeakMap(); // the element of a block -> its data when it was drawn
 
+/**
+ * A block per option (and maybe one for how it is today), as tabs. `at`: { section, block }; `names`: option id -> name;
+ * `chosen()`: the option the developer has chosen, marked on its tab; `onTab`: the tab they are on now. Null: no tabs.
+ */
+export function tabbedBlock(b, at, { names, today, first, chosen, onTab }) {
+  const keys = ['today', ...names.keys()].filter((k) => b.perOption[k] !== undefined);
+  if (!keys.length) return null;
+  const label = (k) => (k === 'today' ? today : names.get(k));
+  const el = h('div', { class: 'tabbed' });
+  const show = (sel) => {
+    onTab(sel);
+    const tabs = h(
+      'nav',
+      { class: 'tabs', role: 'tablist', 'aria-label': b.title ?? tr('overview.tabs') },
+      keys.map((k) =>
+        h(
+          'button',
+          { type: 'button', class: 'tab', role: 'tab', 'data-key': k, 'aria-selected': String(k === sel), title: label(k), onclick: () => show(k) },
+          k === chosen() ? h('span', { class: 'tab-sel', 'aria-label': tr('tab.choice') }) : null,
+          label(k)
+        )
+      )
+    );
+    el.replaceChildren(tabs, h('div', { class: 'tab-body', role: 'tabpanel' }, drawBlock(b, b.perOption[sel], { ...at, tab: sel })));
+  };
+  show(keys.includes(first) ? first : keys.includes(chosen()) ? chosen() : (keys.find((k) => k !== 'today') ?? keys[0]));
+  return { el, keys, draw: show };
+}
+
+/** Sections that the agent said would follow: their titles, and that it is at it. */
+export const comingSections = (titles, says) =>
+  titles.map((title, i) =>
+    h(
+      'section',
+      { class: 'section-coming', 'data-noexport': '' },
+      h('h2', {}, title),
+      i ? null : h('p', { class: 'card-asked-status', role: 'status' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', {}, says)),
+      i ? null : h('ul', { class: 'skeleton', 'aria-hidden': 'true' }, h('li'), h('li'))
+    )
+  );
+
 /** A block on the page, with its address (src/edits.ts). `body`: what it shows. */
 export function blockEl(b, body, at) {
   const el = h('div', { class: `dblock k-${b.kind}`, 'data-at': at, 'data-kind': b.kind }, b.title ? h('h3', { class: 'dblock-h' }, b.title) : null, body);
@@ -65,8 +110,8 @@ export function blockEl(b, body, at) {
 }
 
 /**
- * Draw again only the blocks the agent changed in place, and the titles of their sections. `prefix`: "decision" or
- * "dive:<optionId>"; `ids`: what the ids of the sections start with; `make(b, section, block)` draws one. True if any changed.
+ * Draw again only the blocks the agent changed in place, and the titles of their sections. `prefix`: "decision",
+ * "dive:<optionId>" or "tab:<id>"; `ids`: what the ids of the sections start with; `make(b, section, block)` draws one. True if any changed.
  */
 export function redrawEdited(sections, prefix, ids, make) {
   let changed = false;

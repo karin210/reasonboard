@@ -1,7 +1,7 @@
 import type * as z from 'zod/v4';
 import { BLOCKS } from './blocks.js';
 import { formatIssues } from './common.js';
-import { CriterionItem as CriterionSchema, type BlockTarget, type ContinueDecision, type MessagePage } from './schema.js';
+import { CriterionItem as CriterionSchema, type BlockPage, type BlockTarget, type ContinueDecision } from './schema.js';
 
 // Blocks that are lists the developer can add to and remove from (metrics, risks). What they add and remove is kept
 // beside the agent's data, never in it: the page puts the two together, so an overview or a deep dive the agent sends
@@ -23,7 +23,7 @@ export interface ItemList {
 export type Sections = { title: string; blocks: ItemList[] }[];
 
 export interface Spot {
-  page: MessagePage;
+  page: BlockPage;
   section: number;
   block: number;
   kind: string;

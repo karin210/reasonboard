@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
+import { BLOCKS, BUILTIN_KINDS, checkOverview, MAX_OVERVIEW_BLOCKS, Overview, parseBlockData } from './blocks.js';
+import { formatIssues } from './common.js';
 import { addressOf, mockupsAt } from './edits.js';
 import { componentAt, type Focus } from './focus.js';
-import { sameText } from './items.js';
+import { sameText, type Sections } from './items.js';
 import { drawnAt, sourceOf, unmarked, type Locator } from './markup.js';
 import { activeOptions } from './options.js';
 import { pageMockup, type Mockup } from './preview.js';
@@ -33,6 +35,8 @@ export interface TabDecision {
   styles?: string; // CSS for all of its mockups (@font-face)
   recommendation?: { optionId: string; rationale: string };
   base?: string; // the main option to show it in first
+  sections?: Sections; // blocks that assess it, from the same catalog as the other pages; their tabs are its own options
+  more?: string[]; // the titles of the sections to come; none said and none sent: it still owes them
   choice?: TabChoice; // the last one to apply now
   saved?: Saved[]; // part of the main options, applied or not
 }
@@ -63,6 +67,13 @@ export interface SwitchAsk {
   focusId: string;
   subject: string;
 }
+/** Blocks that the agent still has to send for the decision of a tab. `more`: their titles, if it said them. */
+export interface BlocksAsk {
+  focusId: string;
+  id: string;
+  title: string;
+  more: string[];
+}
 export interface ChoiceAsk {
   focusId: string;
   decision: TabDecision;
@@ -70,6 +81,12 @@ export interface ChoiceAsk {
 }
 
 const MAX_TAB_DECISIONS = 6; // in one tab
+const MAX_TAB_SECTIONS = 6;
+// Not in the blocks of a tab: the page draws the options on the component and compares their scores already, and what
+// they change in files is for when one is carried out.
+const NOT_IN_TABS: string[] = [...BUILTIN_KINDS, 'preview', 'files'];
+/** The options come first, so that there is something to look at; the blocks that assess them follow. */
+const owesBlocks = (t: TabDecision) => (t.more ? t.more.length > 0 : !t.sections);
 const RESERVED = ['now', 'today'];
 
 export const aboutNow = (f: Focus) => f.decisions.find((x) => x.id === f.about);
@@ -137,6 +154,8 @@ export function tabView(d: PendingDecision, f: Focus) {
           options: t.options.map(({ id, name, summary, pros, cons, ...by }) => ({ id, name, summary, pros, cons, font: /\bfont(-family)?\s*:/i.test(JSON.stringify(by)) })), // font: the page checks that it is there
           criteria: t.criteria,
           recommendation: t.recommendation ?? null,
+          sections: t.sections ?? [],
+          coming: owesBlocks(t) ? (t.more ?? ['']) : [], // "": the agent has not said what
           base: [t.base, f.from.tab].find((x) => x !== undefined && bases.includes(x)) ?? bases[0]!,
           // the component keeps its number whatever an option changes: what comes before it is the same
           bases: Object.fromEntries(
@@ -258,6 +277,9 @@ const choiceAsks = (d: PendingDecision, delivered: boolean): ChoiceAsk[] =>
 /** Received and not delivered yet. */
 export const pendingSwitches = (d: PendingDecision): SwitchAsk[] => switchAsks(d, true).map((x) => x.out);
 export const pendingChoices = (d: PendingDecision): ChoiceAsk[] => choiceAsks(d, true);
+/** Options sent, and the blocks that assess them not yet. */
+export const pendingTabBlocks = (d: PendingDecision): BlocksAsk[] =>
+  d.outcome ? [] : d.focuses.flatMap((f) => (mockupsAt(d, f.at) ? f.decisions.filter(owesBlocks).map((t) => ({ focusId: f.id, id: t.id, title: t.title, more: t.more ?? [] })) : []));
 export const hasTabNews = (d: PendingDecision) => switchAsks(d, false).length + choiceAsks(d, false).length > 0;
 export function deliverTabs(d: PendingDecision): { switches: SwitchAsk[]; choices: ChoiceAsk[] } {
   const switches = switchAsks(d, false);
@@ -270,7 +292,36 @@ export function deliverTabs(d: PendingDecision): { switches: SwitchAsk[]; choice
   return { switches: switches.map((x) => x.out), choices };
 }
 
-type Prepared = { commit: (f: Focus) => Focus; warning?: string } | { error: string };
+/** `next`: the decision of the tab as it will be. `resent`: one of its sections comes again. */
+type Prepared = { commit: (f: Focus) => Focus; warning?: string; next?: TabDecision; resent?: boolean } | { error: string };
+
+/** Sections of blocks for a tab, checked with its options. One with the title of another takes its place. */
+function addBlocks(was: Sections, sent: Overview, ids: string[], what: string): { sections: Sections; resent: boolean } | { error: string } {
+  const wrong = sent.flatMap((s) => s.blocks).find((b) => NOT_IN_TABS.includes(b.kind));
+  if (wrong) return { error: `${what}.sections: no "${wrong.kind}" here. The page draws the options on the component and compares their scores (criteria) already: use the other kinds, for what that does not show` };
+  const r = Overview.superRefine((o, ctx) => checkOverview(o, new Set(ids), ctx, [])).safeParse(sent.map(({ placement: _, ...s }) => s));
+  if (!r.success) return { error: formatIssues(r.error.issues, `${what}.sections`).slice(0, 12).join('; ') };
+  const sections = [...was];
+  let resent = false;
+  for (const { title, blocks } of r.data) {
+    const section = {
+      title,
+      blocks: blocks.map(({ kind, title: name, data, perOption }) => ({
+        kind,
+        ...(name ? { title: name } : {}),
+        ...(perOption ? { perOption: Object.fromEntries(Object.entries(perOption).map(([tab, x]) => [tab, parseBlockData(kind, x, tab)])) } : { data: parseBlockData(kind, data) }),
+      })),
+    };
+    const i = sections.findIndex((s) => sameText(s.title, title));
+    if (i < 0) sections.push(section);
+    else sections[i] = section;
+    resent ||= i >= 0 && i < was.length;
+  }
+  const blocks = sections.flatMap((s) => s.blocks).length;
+  if (sections.length > MAX_TAB_SECTIONS || blocks > MAX_OVERVIEW_BLOCKS)
+    return { error: `${what}.sections: at most ${MAX_TAB_SECTIONS} sections and ${MAX_OVERVIEW_BLOCKS} blocks in one tab (${sections.length} and ${blocks} with the ones there): keep what helps to choose` };
+  return { sections, resent };
+}
 
 /** What the agent sends about a tab, checked against it. `commit` gives the tab as it will be. */
 export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared {
@@ -298,7 +349,11 @@ export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared 
 
   if (d.outcome) return { commit: (x) => x, warning: 'The decision is already closed, so the tab was not changed.' };
   if (!mockupsAt(d, f.at)) return { error: `${what}: the preview it was about is no longer on the page` };
-  const was = own.title === undefined ? (aboutNow(f) ?? f.decisions.at(-1)) : f.decisions.find((x) => sameText(x.title, own.title!));
+  // Blocks alone are the rest of what it sent before: they don't take the developer back to it if they are looking at something else.
+  const { title: _, sections: sentSections, more: sentMore, ...design } = own;
+  const onlyBlocks = Object.values(design).every((x) => x === undefined) && (!!sentSections || !!sentMore);
+  const was =
+    own.title === undefined ? ((onlyBlocks ? f.decisions.find(owesBlocks) : undefined) ?? aboutNow(f) ?? f.decisions.at(-1)) : f.decisions.find((x) => sameText(x.title, own.title!));
   if (!was && !own.title) return { error: `${what}: "title" is missing: what they choose there, as a sentence` };
   if (!was && f.decisions.length >= MAX_TAB_DECISIONS) return { error: `${what}: at most ${MAX_TAB_DECISIONS} decisions in one tab: change one of those there` };
   // the options that are there stay; one with the same id is changed, only in the fields that come
@@ -328,6 +383,10 @@ export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared 
   const recommendation = own.recommendation ?? was?.recommendation;
   if (recommendation && !ids.includes(recommendation.optionId)) return { error: `${what}.recommendation: "${recommendation.optionId}" is not one of its options (${ids.join(', ')})` };
   if (own.seenIn !== undefined && !bases.includes(own.seenIn)) return { error: `${what}: seenIn "${own.seenIn}" is not a tab of that preview (${bases.join(', ')})` };
+  const blocks = sentSections ? addBlocks(was?.sections ?? [], sentSections, ids, what) : { sections: was?.sections, resent: false };
+  if ('error' in blocks) return blocks;
+  const { sections } = blocks;
+  const more = sentMore ?? (was?.more ?? (sentSections ? [] : undefined))?.filter((title) => !sentSections?.some((s) => sameText(s.title, title)));
   const next: TabDecision = {
     id: was?.id ?? `${f.id}.${f.decisions.length + 1}`,
     title: was?.title ?? own.title!,
@@ -336,16 +395,25 @@ export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared 
     ...((own.styles ?? was?.styles) ? { styles: own.styles ?? was!.styles } : {}),
     ...(recommendation ? { recommendation } : {}),
     ...((own.seenIn ?? was?.base) !== undefined ? { base: own.seenIn ?? was!.base } : {}),
+    ...(sections ? { sections } : {}),
+    ...(more ? { more } : {}),
     ...(was?.choice ? { choice: was.choice } : {}),
     ...(was?.saved ? { saved: was.saved } : {}),
   };
+  // An option that comes later has nothing in the blocks that are there.
+  const fresh = was ? ids.filter((id) => !was.options.some((o) => o.id === id)) : [];
+  const without = fresh.length ? (sections ?? []).flatMap((s, i) => s.blocks.flatMap((b, j) => (b.perOption && fresh.some((id) => !(id in b.perOption!)) ? [`${addressOf({ page: { kind: 'tab', id: next.id }, section: i, block: j })} (${b.kind})`] : []))) : [];
+  const warning = without.length ? `${fresh.map((id) => `"${id}"`).join(', ')} is new in ${f.id}, and these blocks have no tab for it: ${without.join(', ')}. Send it with editBlocks, perOption with only that tab, without threadId` : undefined;
   return {
+    next,
+    resent: blocks.resent,
+    ...(warning ? { warning } : {}),
     commit: (x) => ({
       ...x,
-      about: next.id,
+      about: onlyBlocks && was ? x.about : next.id,
       decisions: was ? x.decisions.map((y) => (y.id === next.id ? { ...next, choice: y.choice, saved: y.saved } : y)) : [...x.decisions, next],
       // also when they said yes in words instead of with the button
-      asks: x.asks.map((y) => (y.done ? y : { ...y, answer: 'yes' as const, delivered: true, done: true })),
+      asks: onlyBlocks && was ? x.asks : x.asks.map((y) => (y.done ? y : { ...y, answer: 'yes' as const, delivered: true, done: true })),
     }),
   };
 }

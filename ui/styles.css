@@ -713,24 +713,31 @@ body.closed .btn-dive { opacity: 0.8; }
 .pv-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pv-news { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--muted); }
 .pv-more { display: inline-flex; align-items: center; gap: 8px; }
-.pv-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+/* Far enough apart, and each with its name on a band joined to it: which mockup a name belongs to is never in doubt. */
+.pv-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 52px 24px; align-items: start; }
 /* Side by side: one row whatever their number; it scrolls when they would get narrower than --pv-min. */
-.is-row > .pv-grid { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(var(--pv-min, 260px), 1fr); overflow-x: auto; scrollbar-width: thin; grid-template-rows: auto auto auto; row-gap: 8px; }
+.is-row > .pv-grid { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(var(--pv-min, 260px), 1fr); overflow-x: auto; scrollbar-width: thin; grid-template-rows: auto auto auto; row-gap: 0; }
 .is-row .pv { grid-row: 1 / 4; grid-template-rows: subgrid; align-items: start; } /* level with each other, with or without a note */
-.is-row .pv-name { grid-row: 1; }
-.is-row figcaption { grid-row: 2; }
+.is-row .pv-name { grid-row: 1; align-self: stretch; }
+.is-row .pv:has(> figcaption[hidden]) > .pv-name { grid-row: 1 / 3; } /* another one has a note: no gap where this one has none */
+.is-row figcaption { grid-row: 2; align-self: stretch; }
 .is-row .pv > :is(.pv-stage, .pv-missing) { grid-row: 3; }
 .is-row > .pv-grid:has(> .pv > .pv-font:not([hidden])) { grid-template-rows: auto auto auto auto; }
 .is-row > .pv-grid:has(> .pv > .pv-font:not([hidden])) > .pv { grid-row: 1 / 5; }
 .is-row .pv-font { grid-row: 4; }
 .pv > .pv-font { color: var(--mid); }
-.pv { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.pv { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .pv > .hint { margin: 0; }
-.pv-name { margin: 0; font-size: 14px; font-weight: 600; }
-.pv-stage { position: relative; height: 160px; overflow: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+.pv > .pv-font { margin-top: 8px; }
+.pv-name { margin: 0; padding: 11px 16px; border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; background: var(--band); color: var(--band-ink); font-size: 17px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.pv > figcaption { padding: 9px 16px; border: 1px solid var(--line-strong); border-bottom: 0; background: var(--soft); }
+.pv-name[hidden] + figcaption { border-radius: var(--radius) var(--radius) 0 0; }
+.pv-stage { position: relative; height: 160px; overflow: auto; scrollbar-width: thin; border: 1px solid var(--line-strong); border-radius: 0 0 var(--radius) var(--radius); background: var(--soft); }
+.pv-name[hidden] + figcaption[hidden] + .pv-stage { border-radius: var(--radius); }
 .pv-stage[hidden] { display: none; }
 .pv-stage:focus-visible { outline-offset: -2px; }
-.pv.col-sel .pv-stage { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pv.col-sel > :is(.pv-name, figcaption, .pv-stage, .pv-missing) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pv.col-sel > .pv-name { background: var(--accent); color: var(--accent-ink); }
 /* Sync views off: the one the zoom buttons follow */
 .pv.is-active .pv-stage:not(:focus-visible) { outline: 2px solid var(--muted); outline-offset: -2px; }
 .xp-frame .pv.is-active .pv-stage { outline: 0; }
@@ -740,7 +747,7 @@ body.closed .btn-dive { opacity: 0.8; }
 .pv-stage.is-phone .pv-canvas { box-shadow: 0 0 0 1px var(--line-strong); }
 .pv-stage.can-pan .pv-canvas { cursor: grab; }
 .pv-stage.is-panning .pv-canvas { cursor: grabbing; }
-.pv-missing { display: flex; align-items: center; gap: 8px; padding: 24px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
+.pv-missing { display: flex; align-items: center; gap: 8px; padding: 24px 16px; border: 1px dashed var(--line-strong); border-radius: 0 0 var(--radius) var(--radius); }
 .pv-note { margin: 0; }
 
 /* the tab of one component, with a decision of its own (ui/tab-decision.js) */
@@ -759,6 +766,9 @@ body.closed .btn-dive { opacity: 0.8; }
 .tab-decision { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .tab-bases:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .tab-decision > .block { margin-top: 14px; }
+.tab-blocks:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; margin-top: 14px; }
+.tab-blocks > :is(.block, .section-coming) { margin-top: 0; }
+.tab-blocks > .section-coming + .section-coming { margin-top: -18px; }
 .tab-why { margin: 0; font-size: 14px; }
 .tab-bar { grid-template-columns: minmax(180px, 1fr) minmax(0, 1.4fr) auto; }
 .tab-bar:has(.tab-scope[hidden]) { grid-template-columns: minmax(0, 1fr) auto; }

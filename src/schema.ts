@@ -254,7 +254,12 @@ export const MessagePage = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('dive'), optionId: Id }),
 ]);
 
-const BlockSpot = { page: MessagePage, section: z.number().int().min(0).max(20), block: z.number().int().min(0).max(5) };
+// Where blocks are: those pages, and the tab of one component when it has a decision of its own ("f1.1").
+const TabDecisionId = z.string().regex(/^f\d{1,2}\.\d$/);
+export const BlockPage = z.discriminatedUnion('kind', [...MessagePage.options, z.object({ kind: z.literal('tab'), id: TabDecisionId })]);
+export type BlockPage = z.infer<typeof BlockPage>;
+
+const BlockSpot = { page: BlockPage, section: z.number().int().min(0).max(20), block: z.number().int().min(0).max(5) };
 
 // An element inside a mockup, as the page counts them: which tab, which state, which element, and what it was there.
 const PointedElement = z.object({
@@ -304,6 +309,8 @@ const TabEntry = z.object({
   styles: Css.optional(),
   recommendation: z.object({ optionId: Id, rationale: z.string().min(1).max(400) }).optional(),
   seenIn: z.string().optional(),
+  sections: Overview.optional(), // blocks that assess it, checked with its own options
+  more: z.array(z.string().min(1).max(40)).max(6).optional(), // the titles of the ones to come
   applied: z.object({ files: z.array(z.string().min(1).max(300)).max(30).default([]), note: z.string().trim().min(1).max(300).optional() }).optional(),
   blocked: z.string().trim().min(1).max(300).optional(),
 });
@@ -315,7 +322,6 @@ export const FocusRequest = z.object({ target: z.object({ ...BlockSpot, kind: z.
 export type FocusTarget = z.infer<typeof FocusRequest>['target'];
 
 const TabScope = z.union([z.literal('all'), z.array(Id).max(MAX_ASKED_OPTIONS * 4)]); // the main options that have it
-const TabDecisionId = z.string().regex(/^f\d{1,2}\.\d$/);
 /** What the developer does on that tab: answer whether to change what it is about, look at another of its decisions, or choose. */
 export const TabRequest = z.object({
   focusId: FocusId,
@@ -330,7 +336,7 @@ export const TabRequest = z.object({
 
 // One thing the developer had on screen when they wrote: a block by its address, and how they were looking at it.
 const OnScreen = z.object({
-  at: z.string().max(64).regex(/^(?:(?:decision|dive:[a-z0-9-]+)\/\d{1,2}\.\d|comparison|diagram|options|recommendation)$/),
+  at: z.string().max(64).regex(/^(?:(?:decision|dive:[a-z0-9-]+|tab:f\d{1,2}\.\d)\/\d{1,2}\.\d|comparison|diagram|options|recommendation)$/),
   tab: z.string().max(41).optional(),
   state: z.string().max(80).optional(),
   phone: z.boolean().optional(),
