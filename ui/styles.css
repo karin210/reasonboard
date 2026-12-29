@@ -615,6 +615,7 @@ del.msg-body { display: block; }
 .ref-line { position: absolute; border-bottom: 1px dotted var(--ink); pointer-events: none; } /* the same underline, drawn over the message box */
 .ref-line[hidden] { display: none; }
 .suggest-focus { justify-self: start; padding: 7px 14px; border: 1px solid var(--accent); border-radius: var(--radius-s); background: var(--accent-soft); color: var(--accent-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.suggest-focus:not(:first-child) { margin-top: 6px; }
 .suggest-focus:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .suggest-note { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .suggest-note.is-error { color: var(--bad); }

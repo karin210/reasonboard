@@ -496,7 +496,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
       ? h('div', { class: 'suggest-chips' }, ...ready.map((q) => h('button', { type: 'button', class: 'suggest-chip', onclick: () => useSuggestion(q) }, q)))
       : null;
     const alone = sg.target?.element ? h('button', { type: 'button', class: 'suggest-focus', title: tr('focus.open.tip'), onclick: () => openFocus(sg.target) }, tr('focus.open')) : null;
-    box.replaceChildren(h('div', { class: 'suggest-body' }, alone, title, status, chips), button);
+    box.replaceChildren(h('div', { class: 'suggest-body' }, title, status, chips, alone), button);
   }
 
   // The picked element's key goes at the top of the message, as "Reference: #3", after any references
