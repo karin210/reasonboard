@@ -6,6 +6,7 @@
 // SECURITY: every string from the server was written by an LLM or typed by the developer.
 // Text nodes only (markdown() builds elements, never HTML).
 import { $, h, api, decisionId, markdown, enhanceRefs, focusUrl, pageUrl, queuedHint, helpLink, withHelp } from './shared.js';
+import { lookOf } from './preview.js';
 import { tr, rich, serverText } from './i18n.js';
 import { startPicking, stopPicking, isPicking, locate, highlight, targetOf, unhighlight } from './picker.js';
 import { showBlock } from './items.js';
@@ -38,6 +39,23 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     const [, , , place, optionId] = location.pathname.split('/');
     return place === 'options' ? { kind: 'dive', optionId: decodeURIComponent(optionId) } : { kind: 'decision' };
   })();
+  // What is on screen when they write, so that "this" or "make it bigger" means something to the agent: the blocks between
+  // the top bar and the decision bar, the tab each one shows, and how the mockups are being looked at.
+  function onScreen() {
+    const [top, bottom] = [document.querySelector('.topbar')?.offsetHeight ?? 0, innerHeight - (bar.hidden ? 0 : bar.offsetHeight)];
+    const seen = (el) => {
+      const r = el.getBoundingClientRect();
+      const shown = Math.min(r.bottom, bottom) - Math.max(r.top, top);
+      return r.height > 0 && shown >= Math.min(60, r.height); // more than an edge of it
+    };
+    const parts = [['recommendation', $('rec')], ['options', $('options')]].filter(([, el]) => el && seen(el)).map(([at]) => ({ at }));
+    const blocks = [...document.querySelectorAll('[data-at]')].filter(seen).map((el) => {
+      const { at } = el.dataset;
+      const tab = el.querySelector('[role="tab"][data-key][aria-selected="true"]')?.dataset.key;
+      return { at, ...(tab ? { tab } : {}), ...lookOf(at) };
+    });
+    return [...parts, ...blocks].slice(0, 8);
+  }
   mount();
 
   // ---------- local state, shared by the decision's tabs ----------
@@ -806,6 +824,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
       if (references.length) payload.references = references;
       payload.page = here;
       if (focus) payload.focus = focus.id;
+      payload.screen = onScreen();
       const r = await api('/messages', { method: 'POST', body: JSON.stringify(payload) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 409) return onClosed(j.status);

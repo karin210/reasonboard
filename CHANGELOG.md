@@ -18,8 +18,8 @@
 - **Two designs of an entire view, not more:** next to today's, unless you ask for a number. Then you get that many, up to 12.
 - **Add and remove metrics and risks:** type what else you want considered under any **Metrics** or **Risks** block, on the decision page or a deep
   dive, and the agent fills in its numbers or its place in the matrix. Take off what doesn't matter to you with **×**, and put it back whenever you like.
-- **Make the comparison yours:** click the dots to set how much each criterion matters and press **Recalculate** to update the totals. Remove criteria, or add
-  your own and the agent scores every option by them.
+- **Make the comparison yours:** click the dots in the **Weight** column, marked **editable**, to set how much each criterion matters and press
+  **Recalculate** to update the totals. Remove criteria, or add your own and the agent scores every option by them.
 - **Change a block from the discussion:** point at any block, the comparison or the diagram and ask for a change. The agent edits it in place instead of adding
   another one, and the thread links to it. If that kind of block can't show what you ask for, the answer says why.
 - **See a component before building it:** ask the agent to compare designs of a UI component, or how one would look with a change ("the hero without the logo's grey
@@ -31,6 +31,9 @@
   together, section by section, so you always compare the same part. Turn off **Sync views** to move each one on its own.
 - **Point at any element of a mockup:** the context picker now goes inside them. Zoom in, pick a button, ask for another color, and only that button changes, only in that option.
 - **Focus on one component:** press **Focus on this component** after picking it, or ask for it in the discussion, and a new tab compares only that component across the options.
+  What you write there is about that component, in every option: "bigger", "how would it look in green?" or "suggest other texts" change the mockups, and "why?" only gets an answer.
+- **No need to point at everything:** each message tells the agent which tab you sent it from and what was on screen (the blocks, their tab, the phone width, the dark theme), so it knows what "this" is
+  and changes it on the page when that is what you want.
 - **No more Record decision switch:** the agent documents every decision you submit. If you don't want a record for one, tell the agent in its chat before you submit.
 
 ## 0.1.0-beta.4 (2026-12-23)

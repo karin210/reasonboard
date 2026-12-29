@@ -281,10 +281,23 @@ export const MessageReference = z.object({
   target: ReferenceTarget.optional(),
 });
 
+/** How one element of a mockup changes. */
+const ElementChange = { css: ElementCss.optional(), html: z.string().max(12_000).optional() };
+
 const FocusId = z.string().regex(/^f\d{1,2}$/, 'a focusId from the question result, e.g. "f1"');
 /** The developer opens one element of the mockups on its own. */
 export const FocusRequest = z.object({ target: z.object({ ...BlockSpot, kind: z.literal('preview'), element: PointedElement }) });
 export type FocusTarget = z.infer<typeof FocusRequest>['target'];
+
+// One thing the developer had on screen when they wrote: a block by its address, and how they were looking at it.
+const OnScreen = z.object({
+  at: z.string().max(64).regex(/^(?:(?:decision|dive:[a-z0-9-]+)\/\d{1,2}\.\d|comparison|diagram|options|recommendation)$/),
+  tab: z.string().max(41).optional(),
+  state: z.string().max(80).optional(),
+  phone: z.boolean().optional(),
+  dark: z.boolean().optional(),
+});
+export type OnScreen = z.infer<typeof OnScreen>;
 
 export const DeveloperMessage = z
   .object({
@@ -294,6 +307,7 @@ export const DeveloperMessage = z
     references: z.array(MessageReference).max(10).optional(),
     page: MessagePage.optional(),
     focus: FocusId.optional(), // written on the tab of one component
+    screen: z.array(OnScreen).max(8).optional(), // what that tab showed then
   })
   .refine((m) => !(m.threadId !== undefined && m.topic !== undefined), {
     message: 'a reply (threadId) cannot set a topic',
@@ -421,14 +435,16 @@ export const ContinueDecision = z.object({
     .array(
       z.object({
         threadId: ThreadId.describe('The question that asked for it, answered in this same call'),
-        ref: z.string().regex(/^#?\d{1,6}$/).describe('What they pointed at: the number of its reference, e.g. "3"'),
-        css: ElementCss.optional().describe('What goes inside the CSS rule of that element: "background:#0a7;&:hover{background:#085}"'),
-        html: z.string().max(12_000).optional().describe('Or its markup, whole, as it should be ("" takes it out)'),
+        ref: z.string().regex(/^#?\d{1,6}$/).optional().describe('What they pointed at: the number of its reference, e.g. "3"'),
+        css: ElementChange.css.describe('What goes inside the CSS rule of that element: "background:#0a7;&:hover{background:#085}"'),
+        html: ElementChange.html.describe('Or its markup, whole, as it should be ("" takes it out)'),
+        focusId: FocusId.optional().describe('Or, not ref: the component of the tab they asked on'),
+        perOption: z.record(z.string(), z.object(ElementChange)).optional().describe('With focusId: css or html by option'),
       })
     )
     .max(12)
     .default([])
-    .describe('One element of a mockup that the developer pointed at, changed alone'),
+    .describe('One element of a mockup, changed alone: the one they pointed at, or the component of a tab'),
   viewSections: z
     .array(
       z.object({

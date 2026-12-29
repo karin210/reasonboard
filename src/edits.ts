@@ -23,7 +23,7 @@ export const activeCriteria = (d: PendingDecision) => d.request.criteria.filter(
 const isBuiltin = (kind: string) => (BUILTIN_KINDS as readonly string[]).includes(kind);
 export const addressOf = (at: Omit<Spot, 'kind'>) => `${at.page.kind === 'dive' ? `dive:${at.page.optionId}` : 'decision'}/${at.section}.${at.block}`;
 
-function parseAddress(address: string): Omit<Spot, 'kind'> | undefined {
+export function parseAddress(address: string): Omit<Spot, 'kind'> | undefined {
   const m = /^(?:decision|dive:([a-z0-9-]+))\/(\d{1,2})\.(\d)$/.exec(address);
   return m ? { page: m[1] ? { kind: 'dive', optionId: m[1] } : { kind: 'decision' }, section: Number(m[2]), block: Number(m[3]) } : undefined;
 }
@@ -314,7 +314,10 @@ export function mapPlaces(d: PendingDecision, fn: <T extends Placed<Spot>>(p: T)
   d.edits = d.edits.map((x) => (x.at ? { ...x, at: fn(x.at) } : x));
   d.focuses = d.focuses.map((x) => (x.at ? { ...x, at: fn(x.at) } : x));
   for (const t of d.threads)
-    for (const m of t.messages) if (m.references?.some((r) => r.target?.type === 'block')) m.references = m.references.map((r) => (r.target?.type === 'block' ? { ...r, target: fn(r.target) } : r));
+    for (const m of t.messages) {
+      if (m.references?.some((r) => r.target?.type === 'block')) m.references = m.references.map((r) => (r.target?.type === 'block' ? { ...r, target: fn(r.target) } : r));
+      if (m.screen) m.screen = m.screen.flatMap((x) => (x.block ? (fn(x.block) ? [{ ...x, block: fn(x.block)! }] : []) : [x]));
+    }
 }
 
 export function freeId(wanted: string, taken: { id: string }[]): string {

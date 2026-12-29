@@ -614,7 +614,7 @@ function perOptionBlock(b, section, block) {
       keys.map((k) =>
         h(
           'button',
-          { type: 'button', class: 'tab', role: 'tab', 'aria-selected': String(k === sel), title: k === 'today' ? tr('today') : names.get(k), onclick: () => draw(k) },
+          { type: 'button', class: 'tab', role: 'tab', 'data-key': k, 'aria-selected': String(k === sel), title: k === 'today' ? tr('today') : names.get(k), onclick: () => draw(k) },
           k === state.selected ? h('span', { class: 'tab-sel', 'aria-label': tr('tab.choice') }) : null,
           k === 'today' ? tr('today') : names.get(k)
         )
@@ -656,6 +656,7 @@ function renderTopologyTabs() {
           type: 'button',
           class: 'tab',
           role: 'tab',
+          'data-key': v.isToday ? 'today' : v.key,
           'aria-selected': String(v.key === state.view),
           title: v.label,
           'aria-controls': 'topo',

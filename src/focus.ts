@@ -37,9 +37,9 @@ export const MAX_FOCUSES = 12;
 /** An option is back on the page: does the agent have to find the component in it? */
 export const isIncomplete = (d: PendingDecision, f: Focus) => unmatchedIn(d, f).length > 0;
 
+const locatorIn = (f: Focus, m: Record<string, Mockup>, tab: string) => f.tabs[tab]?.loc ?? (m[f.from.tab] && m[tab] ? counterpart(m[f.from.tab]!, f.from, m[tab]!, tab) : undefined);
 const isThere = (f: Focus, m: Record<string, Mockup>, tab: string) => {
-  const own = f.tabs[tab];
-  const loc = own?.loc ?? (m[f.from.tab] && m[tab] ? counterpart(m[f.from.tab]!, f.from, m[tab]!, tab) : undefined);
+  const loc = locatorIn(f, m, tab);
   return loc && drawnAt(m[tab]!, loc);
 };
 const unmatchedIn = (d: PendingDecision, f: Focus) => {
@@ -79,6 +79,36 @@ export function focusAsk(d: PendingDecision, f: Focus): FocusAsk | undefined {
     found: Object.keys(m).filter((tab) => !unmatched.includes(tab) && !f.tabs[tab]?.missing),
     unmatched,
   };
+}
+
+/** The component as each tab shows it now, for a question asked on its page. The tabs where it is the same go together. */
+export function componentNow(d: PendingDecision, f: Focus): { tabs: string[]; source?: string }[] {
+  const m = mockupsAt(d, f.at) ?? {};
+  const out: { tabs: string[]; source?: string }[] = [];
+  for (const tab of Object.keys(m)) {
+    const loc = f.tabs[tab]?.missing ? undefined : locatorIn(f, m, tab);
+    const source = loc && sourceOf(m[tab]!, loc);
+    const same = out.find((x) => x.source === source);
+    if (same) same.tabs.push(tab);
+    else out.push({ tabs: [tab], source });
+  }
+  return out;
+}
+
+/** The other states of a component drawn in several ("Hover", "Disabled"): a change to it leaves them as they are. */
+export function otherStates(d: PendingDecision, f: Focus): string[] {
+  const m = mockupsAt(d, f.at)?.[f.from.tab];
+  return !m || m.view ? [] : m.states.map((s) => s.name).filter((name) => name !== f.from.part);
+}
+
+/** Where the component is in one tab, to change it there. */
+export function componentAt(d: PendingDecision, f: Focus, tab: string): Locator | { error: string } {
+  const m = mockupsAt(d, f.at);
+  if (!m) return { error: 'the preview it was about is no longer on the page' };
+  if (!m[tab]) return { error: `"${tab}" is not a tab of that preview (${Object.keys(m).join(', ')})` };
+  if (f.tabs[tab]?.missing) return { error: `"${tab}" does not have that component: leave it out, or add it there with viewSections or editBlocks` };
+  const loc = locatorIn(f, m, tab);
+  return loc && drawnAt(m[tab]!, loc) ? loc : { error: `the page has not found it in "${tab}": say where it is with focusViews ("find" or "missing"), in this same call` };
 }
 
 /** What the agent says about a focus, checked: where the component is in each tab, and how it compares. */

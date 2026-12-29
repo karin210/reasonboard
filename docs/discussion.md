@@ -116,7 +116,23 @@ thread says which block changed, and **Show it** takes you there.
   the agent's answer says what the problem is and what would work instead.
 - The metrics, risks and criteria you [added or took off](decision-view.md) count: the agent sees the block as you do, and what you took off can still be put back.
 - **An element of a mockup changes alone.** Pick one button and ask for another color: the other buttons, and the other options, stay as they are. To change it in every option, say so.
-- A question about a block is just a question: nothing changes. You can also name the block instead of pointing at it.
+- **On the [tab of one component](decision-view.md#one-component-on-its-own), a change goes in every option**, unless you name one. Ask for "other texts for each option" and each one shows its own. *Today* stays as it is.
+- You can also name the block instead of pointing at it, or just have it on screen: see below.
+
+### Without pointing at anything
+
+Every message also says which tab you sent it from and what was on screen: the blocks, the tab each one was showing, and for a mockup its state, the phone width and the dark theme.
+So "make this shorter" is about what you were looking at, and on the [tab of one component](decision-view.md#one-component-on-its-own) everything is about that component.
+
+The agent decides by what you expect to get, not by how you word it:
+
+| You write | You get |
+|---|---|
+| "Change x", "bigger", "how would it look with…?", "what if it were…?", "other ideas for…?" | The change, on the page. The answer says what it was, so you can ask for it back |
+| "Why…?", "which is better?", "would this work on…?" | An answer. Nothing changes, though the agent may offer to |
+| Something unclear | A change if it's about how something looks. If it's about facts (scores, numbers, the recommendation), only an answer |
+
+On phone width, a change of size or layout is for the phone; in the dark theme, a change of color is for the dark theme.
 
 How it works: the picker sends the block's place with the reference (`target`, `targetOf` in `ui/picker.js`). The agent gets the
 block's address (such as `decision/1.0`), what it shows now (past 12,000 characters, it works from what it last sent) and its format, and answers with `editBlocks` in `continue_decision`
@@ -125,6 +141,12 @@ whether it meant to change that block; a request for something new still goes th
 
 For an element of a mockup, the reference also says which one (`element`), and the server finds it in the markup the agent sent ([`src/markup.ts`](../src/markup.ts)). The agent gets that
 element's source and answers with `editElements`: CSS for it alone, or its new markup.
+
+What was on screen travels with each message (`screen`, from `onScreen` in `ui/panel.js`). The server keeps what is really on the page, and it follows its block if the page changes before
+the agent reads it. How to tell a change from a question is in `WHAT_THEY_MEAN` ([`src/index.ts`](../src/index.ts)).
+
+A question asked on the tab of one component carries the component's id (`focus`). The agent gets its markup in every option (`componentNow`, [`src/focus.ts`](../src/focus.ts)) and
+answers with one `editElements` entry: the `focusId`, and the change for each option (`perOption`).
 
 ## The loop
 

@@ -25,6 +25,12 @@ let barWidth; // of a thin scrollbar
 /** Bring the previews in a block up to date without drawing them again. False if they have to be. `cut`: as in previewBlock. */
 export const updatePreview = (block, b, cut) => live.get(block.querySelector('.previews'))?.(b, cut) ?? false;
 
+/** What the buttons of a preview are set to, for the agent: what the developer sees when they write (ui/panel.js). */
+export function lookOf(at) {
+  const view = views.get(at);
+  return { ...(view?.several ? { state: view.state } : {}), ...(view?.phone ? { phone: true } : {}), ...(view?.dark ? { dark: true } : {}) };
+}
+
 /** The section of a view that an element of a mockup is in. */
 export function sectionOf(el) {
   const names = sectionNames.get(el.ownerDocument);
@@ -73,6 +79,7 @@ export function previewBlock(b, at, options = [], cut = null) {
   function drawTools(shown) {
     const states = [...new Set(shown.flatMap((x) => x.data.states.map((s) => s.name)))];
     if (!states.includes(view.state)) view.state = states[0];
+    view.several = states.length > 1 && !cut;
     groups = [];
     tools.replaceChildren(
       ...[

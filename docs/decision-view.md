@@ -194,6 +194,8 @@ Pick an element inside a mockup and press **Focus on this component** in the dis
 A new tab shows only that component, as it is today and in each option, enlarged, with a line on how it differs. The same buttons work there.
 
 - It's the same decision: the discussion and the decision bar are there too, and a change you ask for shows in the whole mockup as well.
+- What you write there is about that component, without pointing at it. Ask for a change, ideas or "how would it look bigger?" and the mockups show it, in every option. *Today* doesn't change. Ask "why?" and you only get an answer.
+- If the component has several states (default, disabled…), a change is for the one shown, unless you say otherwise.
 - reasonBoard finds the component in the other options when its markup is alike. The agent finds it in the rest, and the page says so when an option doesn't have it.
 - Up to 12 per decision. If the browser blocks the tab the agent opens, the link is in the thread.
 
@@ -209,7 +211,7 @@ It only appears when the agent sent criteria and scores.
 
 ### Change the comparison
 
-- **Weights:** click the dots of a criterion to set how much it matters to you, from 1 to 5 (the arrow keys work too), then press **Recalculate**. Until you do,
+- **Weights** (the column marked **editable**): click the dots of a criterion to set how much it matters to you, from 1 to 5 (the arrow keys work too), then press **Recalculate**. Until you do,
   the old totals are dimmed. **Back to the agent's weights** undoes all your changes. The weights change the totals, never the 1–5 scores: those say how good an
   option is at something, not how much it matters.
 - **Remove** a criterion with **×**: the totals update at once, and its name waits under the table to be put back.

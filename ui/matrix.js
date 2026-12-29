@@ -2,7 +2,7 @@
 // criterion's weight, and Recalculate works the totals out with the new ones (plain arithmetic: the agent isn't asked).
 // They can also take criteria off, and add their own for the agent to score. Like ui/items.js, whose form it shares.
 // SECURITY: text nodes only, as everywhere.
-import { $, h, fit, scoreChip, enhanceRefs } from './shared.js';
+import { $, h, s, fit, scoreChip, enhanceRefs } from './shared.js';
 import { tr } from './i18n.js';
 import { asWaiting, change, drawForm, drawNotes, isOpen } from './items.js';
 import { newTag, waiting } from './blocks.js';
@@ -71,7 +71,7 @@ function draw(pending) {
   const head = h(
     'thead',
     {},
-    h('tr', {}, h('th', { scope: 'col' }, tr('matrix.criterion')), h('th', { scope: 'col' }, tr('matrix.weight')), options.map((o) => h('th', { scope: 'col', 'data-col': o.id }, o.name)), cell())
+    h('tr', {}, h('th', { scope: 'col' }, tr('matrix.criterion')), h('th', { scope: 'col' }, tr('matrix.weight'), ' ', editableTag()), options.map((o) => h('th', { scope: 'col', 'data-col': o.id }, o.name)), cell())
   );
   const body = h(
     'tbody',
@@ -137,6 +137,15 @@ function weightPicker(c) {
     })
   );
 }
+
+/** Next to the column's name: a pencil and a word, so the dots don't pass for a read-only rating. */
+const editableTag = () =>
+  h(
+    'span',
+    { class: 'editable-tag', 'data-noexport': '' },
+    s('svg', { viewBox: '0 0 24 24', width: 12, height: 12, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('path', { d: 'M4 20l1-4L16 5l3 3L8 19z' })),
+    tr('matrix.weight.editable')
+  );
 
 /** The dots, the buttons and the note, from the weights picked so far. The totals wait for Recalculate. */
 function renderWeights() {

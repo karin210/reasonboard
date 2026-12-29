@@ -66,6 +66,7 @@
   "matrix.criterion": "Criterio",
   "matrix.weight": "Peso",
   "matrix.weight.of": "Peso de “{item}”",
+  "matrix.weight.editable": "editable",
   "matrix.weights.hint": "Haz clic en los puntos para cambiar cuánto te importa un criterio.",
   "matrix.weights.changed": "Cambiaste los pesos: recalcula para actualizar los totales.",
   "matrix.weights.reset": "Volver a los pesos del agente",

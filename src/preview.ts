@@ -358,6 +358,7 @@ export async function mediaErrors(input: unknown, root: string): Promise<string[
     if (!x || typeof x !== 'object') return;
     const b = x as { kind?: unknown; data?: unknown; perOption?: unknown };
     if ('ref' in x) return void parts.push({ states: [x] }); // an element (editElements)
+    if ('focusId' in x) return void parts.push({ states: b.perOption && typeof b.perOption === 'object' ? Object.values(b.perOption) : [x] }); // one in several options
     if (b.kind === 'preview' || (b.kind === undefined && 'block' in x)) parts.push(...[b.data, ...(b.perOption && typeof b.perOption === 'object' ? Object.values(b.perOption) : [])].filter((p): p is Parts => !!p && typeof p === 'object'));
     else Object.values(x).forEach(visit);
   };

@@ -255,6 +255,9 @@ body.option-off main > :not(.banner, .dive-intro), body.option-off :is(#summary,
 .recalc-row .recalc { padding: 7px 16px; font-size: 14px; }
 body.closed .recalc-row { display: none; }
 body.closed .weight-pick { pointer-events: none; }
+.editable-tag { margin-left: 4px; color: var(--accent-text); white-space: nowrap; }
+.editable-tag svg { margin-right: 3px; vertical-align: -1px; }
+body.closed .editable-tag { display: none; }
 .matrix .col-sel { background: var(--accent-soft); }
 .score { display: inline-grid; place-items: center; min-width: 28px; height: 24px; padding: 0 6px; border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .s1 { background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--muted); }

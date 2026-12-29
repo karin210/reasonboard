@@ -26,6 +26,7 @@ The monorepo example also has a composed `overview`, so its decision page shows 
 (per-option tabs, the diagram and the comparison placed among them). The zustand example shows the default, and the product card
 shows [component previews](decision-view.md#component-previews), on the decision page and at the top of each deep dive.
 The landing example is an entire view, which arrives section by section. Point at an element inside a mockup and ask to "change it to teal", or to "focus on it".
+On the tab that opens, ask it to "suggest other texts", or "how would it look bigger?": every option changes. "Why is it so big?" only gets an answer. The terminal shows what each message says was on screen.
 
 Add `--parts` to open the page first, with the options and the recommendation, and get its sections one by one, as a real agent sends them.
 

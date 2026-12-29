@@ -23,6 +23,7 @@ const { DecisionInput, expandTopology } = await import('../dist/schema.js');
 const FORCED_LAYOUT = args.find((a) => a.startsWith('--layout='))?.slice(9);
 const { prepareRequest, runDecision, continueDecision, waitDecision, closeDecision } = await import('../dist/handoff.js');
 const { currentText, pointedBlock } = await import('../dist/edits.js');
+const { componentNow } = await import('../dist/focus.js');
 const { createInterface } = await import('node:readline');
 
 // Parse exactly like the MCP SDK does, so defaults (e.g. node.change) are applied.
@@ -93,7 +94,11 @@ for (;;) {
     continue;
   }
   if (outcome.status !== 'question') break;
-  for (const q of outcome.questions) console.log(`[question ${q.threadId}] ${q.topic}: ${q.text}`);
+  for (const q of outcome.questions) {
+    console.log(`[question ${q.threadId}] ${q.topic}: ${q.text}`);
+    const screen = (q.screen ?? []).map(({ part, block, ...look }) => `${part ?? block.title ?? block.sectionTitle} ${JSON.stringify(look)}`);
+    console.log(`  sent from ${q.focus ?? (q.page?.optionId ? `the deep dive of ${q.page.optionId}` : 'the decision page')}, showing ${screen.join(', ') || 'nothing known'}`);
+  }
   for (const x of outcome.dives) console.log(`[deep dive] ${x.name}`);
   for (const x of outcome.suggestions ?? []) console.log(`[suggest ${x.requestId}] ${x.context}`);
   for (const x of outcome.newOptions) console.log(`[weigh ${x.requestId}] ${x.name}`);
@@ -149,6 +154,18 @@ for (;;) {
     const block = (q.references ?? []).map((r) => pointedBlock(decision, r)).find(Boolean);
     const asked = q.text.replace(/^Reference: #\d+\s*$/gm, '').trim();
     const a = answers.find((x) => x.threadId === q.threadId);
+    // On the tab of one component: "suggest", "change", "how would it look"... changes it in each option; "why", "which"... only answers.
+    const own = decision.focuses.find((f) => f.id === q.focus);
+    const wantsChange = /\b(suggest|other|another|change|make|how would|what if|bigger|smaller|sugiere|sugerencias?|otr[oa]s?|cambia|haz|c[oó]mo (?:se ver[ií]a|quedar[ií]a)|y si|m[aá]s (?:grande|peque[ñn][oa]))(?!\p{L})/iu.test(asked);
+    if (own && wantsChange && !/^(why|which|por qu[eé]|cu[aá]l)(?!\p{L})/iu.test(asked)) {
+      const { perOption, lines } = simulatedVersions(decision, own, asked);
+      if (lines.length) {
+        aboutBlocks.add(q.threadId);
+        editElements.push({ threadId: q.threadId, focusId: own.id, perOption });
+        a.answer = `Done: each option has its own now (simulated).\n\n${lines.join('\n')}`;
+        continue;
+      }
+    }
     // An element of a mockup: "focus" opens it on its own; "change" gives it the first color named in the message.
     const element = q.references?.find((r) => r.element);
     if (element && /\b(focus|enf[oó]ca|c[eé]ntr)/i.test(asked)) {
@@ -336,6 +353,30 @@ function simulatedOption({ request }, { requestId, name }) {
     reversibility: 'moderate',
     scores: request.criteria.map((c, i) => ({ criterionId: c.id, score: 2 + (i % 3) })),
   };
+}
+
+// A change to a component in each option: the color or the size they name; else another text, if that is all it has.
+function simulatedVersions(decision, focus, asked) {
+  const color = /\b(red|green|blue|orange|purple|black|teal|gold)\b/i.exec(asked)?.[1].toLowerCase();
+  const size = /bigger|m[aá]s grande/i.test(asked) ? 1.3 : /smaller|m[aá]s peque/i.test(asked) ? 0.75 : 0;
+  const css = [color && `color:${color}`, size && `font-size:${size * 2}em`].filter(Boolean).join(';');
+  const perOption = {};
+  const lines = [];
+  for (const { tabs, source } of componentNow(decision, focus)) {
+    for (const tab of source ? tabs.filter((x) => x && x !== 'today') : []) {
+      const name = decision.request.options.find((o) => o.id === tab).name;
+      if (css) {
+        perOption[tab] = { css };
+        lines.push(`- **${name}:** ${css} (simulated)`);
+        continue;
+      }
+      const [, open, text, close] = /^(<[^>]+>)([^<]+)(<\/[^>]+>)$/.exec(source) ?? [];
+      const hue = 60 * (lines.length + 1);
+      perOption[tab] = text ? { html: `${open}Another text for ${name} (simulated)${close}` } : { css: `filter:hue-rotate(${hue}deg)` };
+      lines.push(text ? `- **${name}:** “${text.trim()}” → “Another text for ${name} (simulated)”` : `- **${name}:** another color (simulated)`);
+    }
+  }
+  return { perOption, lines };
 }
 
 // Two questions about what was picked. A real agent writes them for the element and this decision.
