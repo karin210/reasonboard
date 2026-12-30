@@ -19,8 +19,10 @@ export const inOptions = (names) => (names === 'all' ? tr('tab.in.all') : names.
  * @param {string} o.focusId
  * @param {() => Promise<void>} o.refresh - fetch the snapshot again
  * @param {(status: string) => void} o.onClosed
+ * @param {(optionId: string, tab: { focusId: string, id: string }) => Promise<string | null>} o.decide - make the main
+ *   decision from here; resolves to what went wrong
  */
-export function createTabDecision({ focusId, refresh, onClosed }) {
+export function createTabDecision({ focusId, refresh, onClosed, decide }) {
   let focus = null;
   let data = null;
   let about = null;
@@ -53,7 +55,8 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
   const save = h('button', { type: 'button', class: 'btn btn-plain tab-save', onclick: () => act({ action: 'save', ...chosen() }) });
   const submit = h('button', { type: 'button', class: 'btn btn-primary tab-submit', onclick: () => act({ action: 'choose', ...chosen(), base }) });
   const help = h('span');
-  const bar = h(
+  const needs = h('div', { class: 'tab-needs', role: 'alert', hidden: true }); // what they chose needs a main option: right above the button they pressed
+  const controls = h(
     'div',
     { class: 'bar-inner tab-bar' },
     h('p', { class: 'bar-help' }, h('strong', { class: 'bar-help-step' }, tr('tab.bar.step')), ' ', help),
@@ -62,6 +65,7 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
     h('div', { class: 'bar-actions' }, save, submit),
     error
   );
+  const bar = h('div', { class: 'tab-dock' }, needs, controls);
 
   const optionName = (id) => data.request.options.find((o) => o.id === id)?.name ?? null;
   const baseName = (id) => (id === 'today' ? tr('today') : optionName(id));
@@ -88,6 +92,19 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
       busy = false;
       drawBar();
     }
+  }
+  /** Take all of the main option that the choice needs: that is the main decision, and the page closes. */
+  async function applyWhole(main) {
+    if (busy || closed) return;
+    busy = true;
+    error.hidden = true;
+    drawBar();
+    const wrong = await decide(main.id, { focusId, id: about.id });
+    busy = false;
+    if (closed) return;
+    error.textContent = wrong ?? '';
+    error.hidden = !wrong;
+    drawBar();
   }
   const chosen = () => ({ id: about.id, optionId: picked[about.id], in: scopes[about.id] });
   const savedNow = (optionId) => about.saved.find((s) => s.optionId === optionId);
@@ -149,7 +166,7 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
     const away = data.agentAway ? queuedHint(data.agentSilent) : null;
     if (closed) return showNews(null, null);
     if (focus.preparing) return showNews(h('p', {}, dots(), away ?? tr('tab.preparing', { subject: focus.preparing })), [focus.preparing, away]);
-    const c = about?.choice;
+    const c = about?.choice?.status === 'blocked' ? null : about?.choice; // that one is asked about in the bar
     if (!c && !about?.saved.length) return showNews(null, null);
     const everywhere = about.saved.some((s) => s.in === 'all');
     const open = h('p', { class: 'hint' }, tr('tab.open'), ...(everywhere ? [] : [' ', tr('tab.wins')]));
@@ -160,34 +177,47 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
     const key = [c, away, about.saved, names];
     if (c.status === 'queued') return showNews([h('p', {}, dots(), away ?? tr('tab.queued', { choice: what })), ...saved], key);
     if (c.status === 'working') return showNews([h('p', {}, dots(), tr('tab.working', { choice: what })), ...saved], key);
-    if (c.status === 'applied')
-      return showNews(
-        [
-          h('p', {}, h('strong', {}, `✓ ${tr('tab.applied', { choice: what })}`)),
-          c.files.length ? h('p', { class: 'tab-files' }, tr('tab.files'), ' ', ...c.files.flatMap((f, i) => [i ? ', ' : '', h('code', {}, f)])) : null,
-          c.note ? h('p', {}, c.note) : null,
-          c.changed ? h('p', { class: 'tab-changed' }, tr('tab.changed')) : null,
-          ...(saved.length ? saved : [open]),
-        ],
-        key,
-        'ok'
-      );
     showNews(
       [
-        h('p', {}, h('strong', {}, tr('tab.blocked', { choice: what }))),
-        h('p', {}, c.reason),
-        h(
-          'div',
-          { class: 'tab-ways' },
-          h('a', { class: 'btn btn-primary', href: pageUrl(), target: `reasonboard-decision-${decisionId}` }, tr('tab.blocked.main')),
-          h('button', { type: 'button', class: 'btn tab-keep', onclick: () => act({ action: 'save', id: about.id, optionId: c.optionId, in: c.in.length ? c.in : 'all' }) }, tr('tab.blocked.keep'))
-        ),
-        h('p', { class: 'hint' }, tr('tab.blocked.other')),
-        ...saved,
+        h('p', {}, h('strong', {}, `✓ ${tr('tab.applied', { choice: what })}`)),
+        c.files.length ? h('p', { class: 'tab-files' }, tr('tab.files'), ' ', ...c.files.flatMap((f, i) => [i ? ', ' : '', h('code', {}, f)])) : null,
+        c.note ? h('p', {}, c.note) : null,
+        c.changed ? h('p', { class: 'tab-changed' }, tr('tab.changed')) : null,
+        ...(saved.length ? saved : [open]),
       ],
       key,
-      'warn'
+      'ok'
     );
+  }
+
+  /** The choice in the bar can't be applied alone: only what it needs of the main option, or all of it. */
+  function drawNeeds() {
+    const c = about.choice;
+    const shown = !closed && c?.status === 'blocked' && !c.changed && picked[about.id] === c.optionId && base === c.base;
+    redraw('needs', [shown && [about.id, c], busy], () => {
+      needs.hidden = !shown;
+      if (!shown) return void needs.replaceChildren();
+      const { main, least } = c;
+      const way = (button, ...says) => h('div', { class: 'tab-way' }, button, h('p', {}, ...says));
+      const kind = (first) => `btn ${first ? 'btn-primary' : 'btn-plain'}`;
+      needs.replaceChildren(
+        h(
+          'div',
+          { class: 'tab-needs-inner' },
+          h('p', {}, h('strong', {}, main ? tr('tab.needs', { choice: c.name, option: main.name }) : tr('tab.blocked', { choice: c.name })), ' ', c.reason),
+          h(
+            'div',
+            { class: 'tab-needs-ways' },
+            least ? way(h('button', { type: 'button', class: `${kind(true)} tab-least`, disabled: busy, onclick: () => act({ action: 'least', id: about.id }) }, tr('tab.least')), least, ' ', tr('tab.open')) : null,
+            main
+              ? way(h('button', { type: 'button', class: `${kind(!least)} tab-whole`, disabled: busy, onclick: () => applyWhole(main) }, tr('tab.whole', { option: main.name })), least ? '' : `${tr('tab.least.none')} `, tr('tab.whole.what', { choice: c.name }))
+              : way(h('a', { class: kind(!least), href: pageUrl(), target: `reasonboard-decision-${decisionId}` }, tr('tab.blocked.main')))
+          ),
+          h('p', { class: 'hint' }, tr('tab.blocked.other'))
+        )
+      );
+    });
+    return shown;
   }
 
   /** Which main option the component is seen as in: the change is carried out as it is there. */
@@ -347,11 +377,12 @@ export function createTabDecision({ focusId, refresh, onClosed }) {
     const id = about.options.some((o) => o.id === picked[about.id]) ? picked[about.id] : null;
     choice.value = id ?? '';
     const name = about.options.find((o) => o.id === id)?.name;
-    const done = id && about.choice?.optionId === id && about.choice.base === base && !about.choice.changed && ['applied', 'queued'].includes(status());
+    const done = id && about.choice?.optionId === id && about.choice.base === base && !about.choice.changed && ['applied', 'queued', 'blocked'].includes(status());
     const now = id && savedNow(id);
     const isSaved = !!now && !now.changed && same(now.in, scopes[about.id]);
     const as = name && nameAs(name, base === 'today' ? null : baseName(base));
-    help.replaceChildren(...(name ? [h('strong', {}, tr('tab.submit')), ' ', tr('tab.bar.apply', { choice: as }), ' ', h('strong', {}, tr('tab.save')), ' ', tr(about.scope.length > 1 ? 'tab.bar.save' : 'tab.bar.save.one')] : [tr('tab.bar.help')]));
+    const asked = drawNeeds();
+    help.replaceChildren(...(name ? [...(asked ? [] : [h('strong', {}, tr('tab.submit')), ' ', tr('tab.bar.apply', { choice: as }), ' ']), h('strong', {}, tr('tab.save')), ' ', tr(about.scope.length > 1 ? 'tab.bar.save' : 'tab.bar.save.one')] : [tr('tab.bar.help')]));
     submit.textContent = isWorking() ? tr('tab.submit.working') : tr('tab.submit');
     save.textContent = isSaved ? tr('tab.save.done') : tr('tab.save');
     const off = busy || closed || isWorking();

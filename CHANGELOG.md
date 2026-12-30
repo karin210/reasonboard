@@ -36,7 +36,8 @@
   What you write there is about that component, in every option: "bigger", "how would it look in green?" or "suggest other texts" change the mockups, and "why?" only gets an answer.
 - **A decision of its own for one component:** if you move on to something else on a component's tab (from the art style to the font of a title), the agent asks whether that tab should be about it.
   Say yes and the tab compares options for that alone, with new blocks (metrics, risks, code, charts…) chosen to assess it. Then **Apply now**, and the agent changes that component in your project while the main decision stays open; or **Save change**, and it becomes part of the main decision.
-  You pick which main options have it, all or some, and their mockups show it. If it can't be done on its own, the page says why and you decide.
+  You pick which main options have it, all or some, and their mockups show it. If your choice needs something of a main option that your project doesn't have yet, a warning above the bar says so: apply only what it needs, or that whole option.
+  If you choose another main option later, the agent adapts what it had added.
 - **No need to point at everything:** each message tells the agent which tab you sent it from and what was on screen (the blocks, their tab, the phone width, the dark theme), so it knows what "this" is
   and changes it on the page when that is what you want.
 - **No more Record decision switch:** the agent documents every decision you submit. If you don't want a record for one, tell the agent in its chat before you submit.

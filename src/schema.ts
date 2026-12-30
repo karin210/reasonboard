@@ -227,9 +227,11 @@ export const DecisionRequest = DecisionInput.superRefine((r, ctx) => {
 export const StoredRequest = DecisionInput.extend({ options: z.array(Option).min(1).max(MAX_ASKED_OPTIONS * 4) }).superRefine(checkRequest);
 
 // What the browser sends when the developer clicks (validated against the request's option ids server-side).
+const TabDecisionId = z.string().regex(/^f\d{1,2}\.\d$/);
 export const DecisionSubmission = z.object({
   optionId: Id,
   rationale: z.string().trim().max(2000).optional(), // why, in their own words: optional in the decision bar
+  tab: z.object({ focusId: z.string().max(4), id: TabDecisionId }).optional(), // "Apply all of <option>", for a choice on the tab of a component that needs it
 });
 
 // The browser asks for a deep dive of one option.
@@ -255,7 +257,6 @@ export const MessagePage = z.discriminatedUnion('kind', [
 ]);
 
 // Where blocks are: those pages, and the tab of one component when it has a decision of its own ("f1.1").
-const TabDecisionId = z.string().regex(/^f\d{1,2}\.\d$/);
 export const BlockPage = z.discriminatedUnion('kind', [...MessagePage.options, z.object({ kind: z.literal('tab'), id: TabDecisionId })]);
 export type BlockPage = z.infer<typeof BlockPage>;
 
@@ -312,7 +313,8 @@ const TabEntry = z.object({
   sections: Overview.optional(), // blocks that assess it, checked with its own options
   more: z.array(z.string().min(1).max(40)).max(6).optional(), // the titles of the ones to come
   applied: z.object({ files: z.array(z.string().min(1).max(300)).max(30).default([]), note: z.string().trim().min(1).max(300).optional() }).optional(),
-  blocked: z.string().trim().min(1).max(300).optional(),
+  blocked: z.string().trim().min(1).max(300).optional(), // what the project is missing for their choice
+  least: z.string().trim().min(1).max(300).optional(), // with "blocked": what adding only what it needs would be
 });
 export type TabEntry = z.infer<typeof TabEntry>;
 
@@ -329,6 +331,7 @@ export const TabRequest = z.object({
     z.object({ action: z.literal('answer'), answer: z.enum(['yes', 'no']) }),
     z.object({ action: z.literal('show'), id: TabDecisionId.nullable() }),
     z.object({ action: z.literal('choose'), id: TabDecisionId, optionId: Id, base: z.string().max(41), in: TabScope }),
+    z.object({ action: z.literal('least'), id: TabDecisionId }),
     z.object({ action: z.literal('save'), id: TabDecisionId, optionId: Id, in: TabScope }),
     z.object({ action: z.literal('drop'), id: TabDecisionId, optionId: Id }),
   ]),

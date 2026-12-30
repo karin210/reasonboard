@@ -107,7 +107,7 @@ for (;;) {
   for (const x of outcome.newCriteria) console.log(`[criterion ${x.requestId}] ${x.text}`);
   for (const x of outcome.focuses) console.log(`[focus ${x.focusId}] ${x.title}: find it in ${x.unmatched.join(', ') || '(nowhere: it is all there)'}`);
   for (const x of outcome.switches) console.log(`[new focus of ${x.focusId}] ${x.subject}`);
-  for (const x of outcome.choices) console.log(`[carry out, ${x.focusId}] ${x.choice.name}, as in ${x.choice.base || 'the mockup'}`);
+  for (const x of outcome.choices) console.log(`[carry out, ${x.focusId}] ${x.choice.name}, as in ${x.choice.base || 'the mockup'}${x.choice.only ? `, only what it needs: ${x.choice.only}` : ''}`);
   if (outcome.sections.length) console.log(`[page] still to send: ${outcome.sections.join(', ')}`);
   for (const x of outcome.views) console.log(`[view ${x.block}] still to send: ${x.more.join(', ')}`);
   if (outcome.weights) console.log(`[weights] ${outcome.weights.join('; ') || "(back to the agent's)"}`);
@@ -154,7 +154,8 @@ for (;;) {
   const focusViews = outcome.focuses.map((x) => ({ focusId: x.focusId, perOption: Object.fromEntries([...x.found.map((k, i) => [k, { note: `What it is like here, ${i + 1} (simulated)` }]), ...x.unmatched.map((k) => [k, { missing: true }])]) }));
   const aboutBlocks = new Set(); // threads answered here
   // Demo of a tab with a decision of its own: asking there about fonts makes the agent ask whether the tab should be about
-  // that ("let's compare fonts" is a yes already). Choosing there "changes the project"; Courier New shows one that can't be done alone.
+  // that ("let's compare fonts" is a yes already). Choosing there "changes the project"; Courier New shows one that needs a main
+  // option: as in the first one it says what the least would be, and in the others that it takes nearly all of it.
   // The blocks that assess the fonts come one call later, as a real agent sends them.
   const tabDecisions = outcome.switches.map((x) => ({ focusId: x.focusId, ...simulatedFonts() }));
   for (const x of outcome.tabBlocks) {
@@ -165,7 +166,7 @@ for (;;) {
   }
   if (outcome.choices.length) await new Promise((r) => setTimeout(r, 3000));
   for (const { focusId, choice } of outcome.choices)
-    tabDecisions.push(choice.optionId === 'courier' ? { focusId, blocked: 'The headline is part of the new hero, which the project does not have yet (simulated).' } : { focusId, applied: { files: ['app/components/hero.tsx'], note: 'Nothing was really changed (simulated).' } });
+    tabDecisions.push(choice.optionId === 'courier' && !choice.only ? { focusId, blocked: 'The headline is part of the new hero, which the project does not have yet (simulated).', ...(choice.base === decision.request.options[0].id ? { least: 'Adds the headline to the hero there is now; its photo and its button stay as they are (simulated).' } : {}) } : { focusId, applied: { files: ['app/components/hero.tsx'], note: 'Nothing was really changed (simulated).' } });
   for (const q of outcome.questions) {
     const block = (q.references ?? []).map((r) => pointedBlock(decision, r)).find(Boolean);
     const asked = q.text.replace(/^Reference: #\d+\s*$/gm, '').trim();

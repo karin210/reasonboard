@@ -215,7 +215,10 @@ You may open a component's tab to compare art styles and end up looking for a fo
 - **Save change** leaves your project as it is. The change becomes part of the main options: their mockups show it, on the decision page too, and it's built with the one you choose in the end.
 - **Show it in** says which main options have it: all of them (also the ones added later) or the ones you check. It counts for both buttons. You can save one choice for some options and another for the rest. To move one, pick it again, check others and save.
 - **Remove** takes a change out of the main options, on the tab or on the decision page. If it was applied, your project doesn't change back: ask the agent in its chat.
-- **If it can't be applied on its own** (the component is part of something the project doesn't have yet), the page says why. You can go and make the main decision, save the change for it, or choose something else.
+- **If your choice needs the main decision** (the panel you are coloring only exists in one of its options, say), a warning above the bar says what is missing and gives two ways:
+  - **Apply only what it needs:** the agent adds the least of that option that your choice needs. The warning says what that is, and the main decision stays open. It isn't there when that would be nearly the whole option.
+  - **Apply all of** that option: the whole option, with your choice. This makes the main decision and closes the page, as **Submit decision** does, and the agent asks you before building.
+- **If you change your mind later** and choose another main option, the agent adapts what it had added to that option. It removes it only if the two can't work together, and tells you.
 - **When you choose the main option,** the changes it has are part of it. What you applied but left out of that option gives way where the two don't fit, and the agent tells you what changes.
 - A saved change stays as it was when you saved it. If you ask for a change to that option later, the tab says so, and you can save or apply it again.
 - A tab can have several of these, such as the font and then the color. Each is compared with the others already in place.

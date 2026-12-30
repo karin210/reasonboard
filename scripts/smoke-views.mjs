@@ -403,9 +403,19 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   check('it says how it went before it waits again', (await waitDecision(info.id, quick)).outcome.choices?.length === 1);
   await say(null, { blocked: 'The card is not in the project.' });
   now = await f();
+  const whole = (optionId, id = 'f1.1') => http(info, 'POST', '/submit', { optionId, tab: { focusId: 'f1', id } });
+  check('it needs nearly all of the main option: the page offers that one, and nothing smaller', now.about.choice.main?.id === 'night' && now.about.choice.least === null && (await tab({ action: 'least', id: 'f1.1' })).status === 409, JSON.stringify(now.about.choice));
+  check('"apply all of" another option, or for nothing -> 409, and the decision stays open', (await whole('warm')).status === 409 && (await whole('night', 'f1.2')).status === 409 && (await snap(info)).status === 'pending');
   check('it could not be done alone: the page says why, and they decide', now.about.choice.status === 'blocked' && now.about.choice.reason === 'The card is not in the project.' && (await tab({ action: 'save', id: 'f1.1', optionId: 'mono', in: ['night'] })).status === 200 && (await f()).about.choice === null && (await f()).about.saved[0].in.join() === 'night');
   await tab({ action: 'choose', id: 'f1.1', optionId: 'georgia', base: 'warm', in: 'all' });
   await waitDecision(info.id, quick);
+  check('"least" without "blocked" -> error', (await say(null, { least: 'x' })).error?.includes('goes with "blocked"'));
+  await say(null, { blocked: 'There is no grid.', least: 'Adds the grid only.' });
+  check('what the least would be reaches the page', (await f()).about.choice.least === 'Adds the grid only.' && (await f()).about.choice.main.id === 'warm');
+  const least = await tab({ action: 'least', id: 'f1.1' });
+  const only = (await waitDecision(info.id, quick)).outcome;
+  check('only what it needs: back to the agent as that, with the main decision open', least.status === 200 && only.choices[0]?.choice.only === 'Adds the grid only.' && only.choices[0].choice.optionId === 'georgia' && (await snap(info)).status === 'pending', JSON.stringify(only));
+  check('it cannot ask the same again', (await say(null, { blocked: 'x', least: 'y' })).error?.includes('already said yes'));
   check('not part of the main options until it is applied', !(await doc(info, 'warm')).includes('data-rb="f1.1"'));
   const applied = await say(null, { applied: { files: ['app/card.tsx'] } });
   const list = (await snap(info)).tabChoices;
@@ -671,6 +681,10 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   await post('/tab', { focusId: 'f1', do: { action: 'choose', id: 'f1.1', optionId: 'mono-one', base: 'warm', in: ['warm'] } });
   const carry = await tool('wait_decision', { decisionId });
   check('chosen: carry it out for that component, without asking, with the main decision open', carry.includes('CARRY IT OUT NOW') && carry.includes('they chose "mono-one", on the component as in option "Warm and direct" (warm)') && carry.includes('<element-css>font-family:monospace</element-css>') && carry.includes('<element><button class="btn buy"') && carry.includes('"blocked"') && carry.includes('NOT made and stays open'), carry);
+  await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', blocked: 'There is no hero.', least: 'Adds the hero box only.' }] });
+  await post('/tab', { focusId: 'f1', do: { action: 'least', id: 'f1.1' } });
+  const only = await tool('wait_decision', { decisionId });
+  check('it is asked what the least would be, and told when they want just that', carry.includes('"least"') && !carry.includes('Marked ONLY') && only.includes('ONLY WHAT IT NEEDS: "Adds the hero box only."') && only.includes('Marked ONLY WHAT IT NEEDS'), only);
   await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', applied: { files: ['app/hero.tsx'] } }] });
   await post('/tab', { focusId: 'f1', do: { action: 'save', id: 'f1.1', optionId: 'serif-one', in: ['night'] } });
   await post('/messages', { text: 'Why?', page: { kind: 'decision' } });
@@ -685,7 +699,29 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   const [part, other] = [end.indexOf('PART OF "After dark"'), end.indexOf('NOT part of "After dark"')];
   check('decided: what was saved in that option is part of it', part > 0 && end.slice(part, other).includes('serif-one. Not applied yet. {"css":"font-family:serif"}') && end.includes('ASK BEFORE BUILDING'), end);
   check('and it wins over what was applied for others', other > part && end.slice(other).includes('mono-one, as in option "Warm and direct" (warm). You applied it, in app/hero.tsx'), end);
+  check('they went another way: what was added ahead is adapted, and removed only as a last resort', end.includes('ALREADY IN THE PROJECT') && end.includes('for mono-one, from option "Warm and direct": Adds the hero box only.') && end.includes('ADAPT it') && end.includes('Remove it only if the two clash so hard'), end);
   child.kill();
+}
+
+// 9b. "Apply all of <option>": the main decision, made from the tab of a component
+{
+  const info = await open(withTabs(tabs));
+  const { type, ...own } = target(await element(info, 'warm', 'card', 1));
+  await http(info, 'POST', '/focus', { target: own });
+  await waitDecision(info.id, quick);
+  await agent(info, { focusViews: [{ focusId: 'f1', perOption: {} }] });
+  const r = await http(info, 'POST', '/messages', { text: 'fonts', focus: 'f1', page: { kind: 'decision' }, screen: [] });
+  await waitDecision(info.id, quick);
+  const option = (id) => ({ id, name: id, summary: id, css: `font-family:${id}` });
+  await agent(info, { answers: [{ threadId: r.json.threadId, answer: 'x' }], tabDecisions: [{ focusId: 'f1', threadId: r.json.threadId, title: 'Choose the font', more: [], options: [option('serif'), option('mono')] }] });
+  await http(info, 'POST', '/tab', { focusId: 'f1', do: { action: 'choose', id: 'f1.1', optionId: 'serif', base: 'warm', in: ['night'] } });
+  await waitDecision(info.id, quick);
+  await agent(info, { tabDecisions: [{ focusId: 'f1', blocked: 'There is no card.', least: 'Adds the card.' }] });
+  const done = await http(info, 'POST', '/submit', { optionId: 'warm', rationale: 'Warmer', tab: { focusId: 'f1', id: 'f1.1' } });
+  const { outcome } = getById(info.id);
+  const chosen = (await snap(info)).tabChoices;
+  check('all of it: the main decision is that option, as with "Submit decision"', done.status === 200 && outcome.status === 'decided' && outcome.optionId === 'warm' && outcome.rationale === 'Warmer', JSON.stringify([done, outcome]));
+  check('with what they chose as part of it, also if they had left it out', chosen.length === 1 && chosen[0].status === 'saved' && chosen[0].in.includes(example.options[0].name), JSON.stringify(chosen));
 }
 
 await stopServer();

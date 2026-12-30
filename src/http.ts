@@ -31,7 +31,7 @@ import {
   withdrawMessage,
   type PendingDecision,
 } from './store.js';
-import { changeTab, tabMockup } from './tab-decision.js';
+import { applyWhole, changeTab, tabMockup } from './tab-decision.js';
 
 // Local-only HTTP server, started lazily on the first decision and shut down again once no
 // decision is open (after a grace period, so tabs can still show the final state).
@@ -391,7 +391,10 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, d: Pendin
   if (!activeOptions(d).some((o) => o.id === parsed.data.optionId))
     return sendJson(res, 400, { error: `unknown optionId "${parsed.data.optionId}"` });
 
-  settle(d, { status: 'decided', optionId: parsed.data.optionId, rationale: parsed.data.rationale || undefined, decidedAt: Date.now(), via: 'view' });
+  const { optionId, rationale, tab } = parsed.data;
+  const whole = tab && applyWhole(d, tab, optionId);
+  if (whole && 'error' in whole) return sendJson(res, whole.status, { error: whole.error });
+  settle(d, { status: 'decided', optionId, rationale: rationale || undefined, decidedAt: Date.now(), via: 'view' });
   maybeIdleShutdown();
   return sendJson(res, 200, { ok: true, agentListening });
 }

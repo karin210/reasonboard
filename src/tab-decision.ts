@@ -39,6 +39,7 @@ export interface TabDecision {
   more?: string[]; // the titles of the sections to come; none said and none sent: it still owes them
   choice?: TabChoice; // the last one to apply now
   saved?: Saved[]; // part of the main options, applied or not
+  added?: { name: string; base: string; what: string }[]; // of a main option, only what a choice applied here needed
 }
 export interface TabChoice {
   optionId: string;
@@ -51,7 +52,9 @@ export interface TabChoice {
   option?: TabOption; // the option as it was then
   styles?: string;
   applied?: { files: string[]; note?: string };
-  blocked?: string; // why it can't be done before the main decision
+  blocked?: string; // what the project is missing for it, that a main option brings
+  least?: string; // what adding only what it needs would be; none: that would be nearly the whole option
+  only?: string; // they said yes to that
 }
 /** "Seems like you're focusing on <subject>": asked under the agent's answer, with Yes and No. */
 export interface TabAsk {
@@ -167,7 +170,7 @@ export function tabView(d: PendingDecision, f: Focus) {
           ),
           scope: scopeOf(d, f).filter(Boolean), // the main options a change can be part of
           saved: (t.saved ?? []).map((s) => ({ optionId: s.option.id, name: s.option.name, in: s.in, applied: isApplied(t, s), changed: look(t.options.find((o) => o.id === s.option.id), t.styles) !== look(s.option, s.styles) })),
-          choice: t.choice ? { ...choiceView(t.choice), baseName: baseName(d, t.choice.base), changed: hasChanged(d, t) } : null,
+          choice: t.choice ? { ...choiceView(t.choice), baseName: baseName(d, t.choice.base), main: mainOf(d, f, t.choice.base), changed: hasChanged(d, t) } : null,
         }
       : null,
   };
@@ -185,7 +188,7 @@ function hasChanged(d: PendingDecision, t: TabDecision): boolean {
   return !!now && now !== t.choice!.design;
 }
 
-const choiceView = ({ optionId, name, base, in: scope, applied, blocked, delivered }: TabChoice) => ({
+const choiceView = ({ optionId, name, base, in: scope, applied, blocked, least, delivered }: TabChoice) => ({
   optionId,
   name,
   base,
@@ -194,7 +197,15 @@ const choiceView = ({ optionId, name, base, in: scope, applied, blocked, deliver
   files: applied?.files ?? [],
   note: applied?.note ?? null,
   reason: blocked ?? null,
+  least: least ?? null,
 });
+
+/** The main option that brings what a choice needs: the one it is seen in, or the one whose deep dive it is in. */
+function mainOf(d: PendingDecision, f: Focus, base: string): { id: string; name: string } | null {
+  const id = f.at?.page.kind === 'dive' && base !== 'today' ? f.at.page.optionId : base;
+  const o = activeOptions(d).find((x) => x.id === id);
+  return o ? { id: o.id, name: o.name } : null;
+}
 
 /** The name of a main option; null for the project as it is, or a mockup without tabs. */
 const baseName = (d: PendingDecision, base: string) => d.request.options.find((o) => o.id === base)?.name ?? null;
@@ -211,7 +222,7 @@ export const tabChoices = (d: PendingDecision) =>
         ...(t.choice ? [{ ...of, ...choiceView(t.choice), baseName: baseName(d, t.choice.base), in: names(t.choice.applied ? (applied?.in ?? []) : t.choice.in) }] : []),
         ...saved
           .filter((s) => s !== applied)
-          .map((s) => ({ ...of, optionId: s.option.id, name: s.option.name, base: null, baseName: null, status: 'saved', files: [], note: null, reason: null, in: names(s.in) })),
+          .map((s) => ({ ...of, optionId: s.option.id, name: s.option.name, base: null, baseName: null, status: 'saved', files: [], note: null, reason: null, least: null, in: names(s.in) })),
       ];
     })
   );
@@ -222,6 +233,7 @@ export type TabAction =
   | { action: 'answer'; answer: 'yes' | 'no' }
   | { action: 'show'; id: string | null } // what the tab is about: one of its decisions, or the main one
   | { action: 'choose'; id: string; optionId: string; base: string; in: Scope } // apply it now
+  | { action: 'least'; id: string } // apply the one that needs a main option, with only what it needs of it
   | { action: 'save'; id: string; optionId: string; in: Scope } // make it part of those main options
   | { action: 'drop'; id: string; optionId: string }; // take it out of them
 
@@ -248,6 +260,13 @@ export function changeTab(d: PendingDecision, focusId: string, a: TabAction): { 
     t.saved = t.saved.filter((s) => s.option.id !== a.optionId);
     return { wakes: false };
   }
+  if (a.action === 'least') {
+    const c = t.choice;
+    if (c?.blocked === undefined || !c.least) return { error: 'nothing to answer', status: 409 };
+    if (!basesOf(d, f).includes(c.base)) return { error: 'this mockup changed', status: 409 };
+    t.choice = { optionId: c.optionId, name: c.name, base: c.base, in: c.in, at: Date.now(), delivered: false, only: c.least };
+    return { wakes: true };
+  }
   const o = t.options.find((x) => x.id === a.optionId);
   const known = scopeOf(d, f);
   if (!o || (a.in !== 'all' && a.in.some((x) => !known.includes(x)))) return { error: 'this mockup changed', status: 409 };
@@ -262,6 +281,22 @@ export function changeTab(d: PendingDecision, focusId: string, a: TabAction): { 
   if (!basesOf(d, f).includes(a.base)) return { error: 'this mockup changed', status: 409 };
   t.choice = { optionId: o.id, name: o.name, base: a.base, in: a.in, at: Date.now(), delivered: false };
   return { wakes: true };
+}
+
+/**
+ * "Apply all of <option>": the choice needs a main option, and they take all of it. The choice becomes part of that
+ * option, also if they had left it out of it; the caller settles the main decision.
+ */
+export function applyWhole(d: PendingDecision, { focusId, id }: { focusId: string; id: string }, optionId: string): { ok: true } | { error: string; status: number } {
+  const f = d.focuses.find((x) => x.id === focusId);
+  const t = f?.decisions.find((x) => x.id === id);
+  const c = t?.choice;
+  const option = t?.options.find((o) => o.id === c?.optionId);
+  if (!f || !t || !option || c?.blocked === undefined || mainOf(d, f, c.base)?.id !== optionId) return { error: 'nothing to answer', status: 409 };
+  const scope = c.in === 'all' || !scopeOf(d, f).includes(optionId) ? 'all' : [...new Set([...c.in, optionId])];
+  t.saved = withSaved(t.saved, { option: structuredClone(option), ...(t.styles ? { styles: t.styles } : {}), in: scope, at: Date.now(), later: {} });
+  delete t.choice;
+  return { ok: true };
 }
 
 // ---------- the agent ----------
@@ -326,8 +361,9 @@ function addBlocks(was: Sections, sent: Overview, ids: string[], what: string): 
 /** What the agent sends about a tab, checked against it. `commit` gives the tab as it will be. */
 export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared {
   const what = `tabDecisions "${f.id}"`;
-  const { ask, applied, blocked, focusId, threadId, ...own } = e;
+  const { ask, applied, blocked, least, focusId, threadId, ...own } = e;
   const sent = Object.values(own).some((x) => x !== undefined);
+  if (least !== undefined && blocked === undefined) return { error: `${what}: "least" goes with "blocked"` };
   if ([ask, applied, blocked, sent || undefined].filter((x) => x !== undefined).length !== 1)
     return { error: `${what}: send one thing: "ask", the decision ("title", "options"...), "applied" or "blocked"` };
 
@@ -341,10 +377,11 @@ export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared 
   if (applied || blocked !== undefined) {
     const t = f.decisions.find((x) => x.choice?.delivered && !isCarriedOut(x.choice));
     if (!t) return { error: `${what}: there is no choice to carry out there` };
-    const { option, styles, in: scope } = t.choice!;
+    const { option, styles, in: scope, name, base, only } = t.choice!;
+    if (least !== undefined && only !== undefined) return { error: `${what}: they already said yes to adding only what it needs ("${only}"): do it and send "applied"` };
     // in the project now, so it is part of the main options they picked too
     const saved = applied && option ? withSaved(t.saved, { option, ...(styles ? { styles } : {}), in: scope, at: Date.now(), later: {} }) : t.saved;
-    return { commit: (x) => ({ ...x, decisions: x.decisions.map((y) => (y.id === t.id ? { ...y, saved, choice: { ...y.choice!, ...(applied ? { applied } : { blocked }) } } : y)) }) };
+    return { commit: (x) => ({ ...x, decisions: x.decisions.map((y) => (y.id === t.id ? { ...y, saved, ...(applied && only ? { added: [...(y.added ?? []), { name, base, what: only }] } : {}), choice: { ...y.choice!, ...(applied ? { applied } : { blocked, ...(least ? { least } : {}) }) } } : y)) }) };
   }
 
   if (d.outcome) return { commit: (x) => x, warning: 'The decision is already closed, so the tab was not changed.' };
@@ -399,6 +436,7 @@ export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared 
     ...(more ? { more } : {}),
     ...(was?.choice ? { choice: was.choice } : {}),
     ...(was?.saved ? { saved: was.saved } : {}),
+    ...(was?.added ? { added: was.added } : {}),
   };
   // An option that comes later has nothing in the blocks that are there.
   const fresh = was ? ids.filter((id) => !was.options.some((o) => o.id === id)) : [];
@@ -411,7 +449,7 @@ export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared 
     commit: (x) => ({
       ...x,
       about: onlyBlocks && was ? x.about : next.id,
-      decisions: was ? x.decisions.map((y) => (y.id === next.id ? { ...next, choice: y.choice, saved: y.saved } : y)) : [...x.decisions, next],
+      decisions: was ? x.decisions.map((y) => (y.id === next.id ? { ...next, choice: y.choice, saved: y.saved, added: y.added } : y)) : [...x.decisions, next],
       // also when they said yes in words instead of with the button
       asks: onlyBlocks && was ? x.asks : x.asks.map((y) => (y.done ? y : { ...y, answer: 'yes' as const, delivered: true, done: true })),
     }),
@@ -430,14 +468,15 @@ export const savedText = (d: PendingDecision, clip: (text: string) => string): s
 
 /**
  * What was chosen on tabs of their own, once the main decision is over. With a main option: what is part of it, and
- * what is not.
+ * what is not. `added`: what was put in the project ahead of it, for a choice that needed it.
  */
-export function chosenOnTabs(d: PendingDecision, optionId?: string, clip = (text: string) => text): { part: string[]; other: string[]; applied: string[] } {
-  const out = { part: [] as string[], other: [] as string[], applied: [] as string[] };
+export function chosenOnTabs(d: PendingDecision, optionId?: string, clip = (text: string) => text): { part: string[]; other: string[]; applied: string[]; added: string[] } {
+  const out = { part: [] as string[], other: [] as string[], applied: [] as string[], added: [] as string[] };
   for (const f of d.focuses)
     for (const t of f.decisions) {
       const what = `- "${f.title}" (${f.id}), "${t.title}": `;
       const c = t.choice;
+      for (const x of t.added ?? []) out.added.push(`${what}for ${x.name}, from option "${mainOf(d, f, x.base)?.name ?? baseName(d, x.base) ?? x.base}": ${x.what}`);
       const as = c && c.base !== '' ? (baseName(d, c.base) ? `, as in option "${baseName(d, c.base)}" (${c.base})` : ', on the component as the project has it') : '';
       const files = c?.applied ? `You applied it${c.applied.files.length ? `, in ${c.applied.files.join(', ')}` : ''}.` : '';
       if (c?.applied) out.applied.push(`${what}${c.name}${as}. ${files}`);

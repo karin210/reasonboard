@@ -107,6 +107,28 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
   });
 
   // ---------- finishing: send the decision, or stop the task ----------
+  /**
+   * Decide from the tab of a component: what was chosen there needs that option ("Apply all of <option>").
+   * Resolves to what went wrong, if anything did: the controls there say it.
+   */
+  async function decide(optionId, tab) {
+    if (closed || busy) return null;
+    disarm();
+    setBusy(true);
+    const r = await post('/submit', { optionId, rationale: why.value, tab }, 'bar.error.send');
+    if (!r) {
+      const wrong = error.hidden ? null : error.textContent;
+      error.hidden = true;
+      return wrong;
+    }
+    sent(optionId, r);
+    return null;
+  }
+  function sent(id, r) {
+    const name = options.find((o) => o.id === id)?.name ?? id;
+    finish(onSent, tr(r.listening ? 'bar.sent' : 'bar.saved', { option: name }), r.listening ? tr('bar.sent.detail') : PAUSED());
+  }
+
   async function send() {
     if (closed || busy) return;
     disarm();
@@ -114,9 +136,7 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
     confirm.textContent = tr('bar.sending');
     const r = await post('/submit', { optionId: selected, rationale: why.value }, 'bar.error.send');
     confirm.textContent = tr('bar.confirm');
-    if (!r) return;
-    const name = options.find((o) => o.id === selected)?.name ?? selected;
-    finish(onSent, tr(r.listening ? 'bar.sent' : 'bar.saved', { option: name }), r.listening ? tr('bar.sent.detail') : PAUSED());
+    if (r) sent(selected, r);
   }
 
   // Two clicks (no browser dialog): the first arms the button for a few seconds, the second stops.
@@ -203,6 +223,7 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
 
   return {
     el,
+    decide,
     get selected() {
       return selected;
     },

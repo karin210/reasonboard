@@ -34,7 +34,7 @@ async function boot() {
   setWorkspace(data.workspace);
   bar = createDecisionBar({ onSent: () => stop('decided'), onStopped: () => stop('stopped'), onClosed: closed });
   setupItems({ refresh: poll });
-  own = createTabDecision({ focusId, refresh: poll, onClosed: closed });
+  own = createTabDecision({ focusId, refresh: poll, onClosed: closed, decide: (optionId, tab) => bar.decide(optionId, tab) });
   $('content').before(own.tabs, own.news);
   panel = createPanel({ bar: bar.el, refresh: poll, onClosed: closed, examples, focus: { id: focusId, page: pageOf(focusIn(data)), seenIn: () => own.base } });
   apply(data);
