@@ -140,7 +140,7 @@ While a decision is open, the agent is in one of three states:
 | `src/handoff.ts` | Checks the request, opens the decision, opens the browser, how long one call waits in each client, `continueDecision` rules |
 | `src/http.ts` | The local HTTP server: routes, security checks, serving the page |
 | `src/open.ts` | Opens the default browser without a shell, on Windows, macOS, Linux and WSL; finds the session variables a client left out |
-| `src/editor.ts` | Which editor project references open (picker, `REASONBOARD_EDITOR`, detection) |
+| `src/editor.ts` | Which editor project references open (picker, `REASONBOARD_EDITOR`, detection), and which ones are installed |
 | `src/files.ts` | Read-only project access: the file tree, the current content of files a deep dive lists, symbol definitions for editor links, and the images and fonts of component previews, with the safety checks |
 | `ui/index.html` | Main page skeleton |
 | `ui/dive.html` | Deep-dive page skeleton |

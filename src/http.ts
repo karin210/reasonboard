@@ -7,7 +7,7 @@ import { isSymbolName, listProjectFiles, readProjectFile, resolveSymbols } from 
 import { blockContent } from './edits.js';
 import { drawn as asShown } from './saved.js';
 import { PREVIEW_CSP, previewDocument, withMedia, type Mockup } from './preview.js';
-import { currentEditor, isEditorId, setEditor } from './editor.js';
+import { currentEditor, editorChoices, isEditorId, linkRoot, setEditor } from './editor.js';
 import {
   bumpAll,
   addDeveloperMessage,
@@ -266,7 +266,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 type Action = 'submit' | 'stop' | 'messages' | 'withdraw' | 'dives' | 'focus' | 'tab' | 'options' | 'block-items' | 'criteria' | 'question-suggestions' | 'editor' | 'resolve';
 
 // What the page needs to build "open in editor" links: the decision's own project.
-const workspace = (d: PendingDecision) => ({ root: d.projectRoot.replace(/\\/g, '/'), editor: currentEditor().id });
+const workspace = (d: PendingDecision) => ({ root: d.projectRoot.replace(/\\/g, '/'), linkRoot: linkRoot(d.projectRoot), editor: currentEditor().id, editors: editorChoices() });
 
 async function handleAction(req: IncomingMessage, res: ServerResponse, d: PendingDecision, kind: Action) {
   // Browsers always send Origin on cross-origin POSTs; reject anything that is not us.

@@ -53,6 +53,13 @@ Many clients start MCP servers with only a few environment variables, without th
 Linux, reasonBoard reads those from the processes that started it (`/proc/<pid>/environ`): a fixed list of display,
 browser and editor variables (`SESSION_VARS` in `src/open.ts`). Nothing else in there is kept, and the page gets none of it.
 
+## Looking for your editors
+
+To list your editors in the **Linked editor** picker, reasonBoard asks the system, on each new decision, whether each one it supports can open its links: with
+`reg query` on Windows and WSL, with `xdg-mime` on Linux, and by the names in the Applications folders on macOS. On WSL it also asks `wslpath` for the project's
+path on Windows, for the links. It only reads, it starts none of them, and
+only their names and that path reach the page.
+
 ## What the page does with agent text
 
 Every string in a decision was written by an LLM, which can be influenced by whatever is in the code it read.

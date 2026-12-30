@@ -562,21 +562,26 @@ export const EDITORS = {
   rider: { name: 'Rider', url: jetbrains('rider') },
 };
 
-export const refs = { root: null, editor: 'vscode', files: null, dirs: null, symbols: new Map(), loading: null };
+// `linkRoot` is the project's folder for the links: on WSL, its path on Windows.
+export const refs = { root: null, linkRoot: null, editor: 'vscode', editors: null, files: null, dirs: null, symbols: new Map(), loading: null };
 
 /** From every snapshot: where the project is and which editor links target. */
 export function setWorkspace(ws) {
   if (!ws) return;
   refs.root = ws.root;
-  if (ws.editor && ws.editor !== refs.editor) {
-    refs.editor = ws.editor;
-    for (const s of document.querySelectorAll('.editor-select')) s.value = ws.editor;
+  refs.editors = ws.editors ?? null;
+  const linkRoot = ws.linkRoot ?? ws.root;
+  const editor = ws.editor || refs.editor;
+  if (editor !== refs.editor || linkRoot !== refs.linkRoot) {
+    refs.editor = editor;
+    refs.linkRoot = linkRoot;
     for (const a of document.querySelectorAll('a.ref[data-path]')) decorate(a, a.dataset.path, a.dataset.line);
   }
+  syncPicker();
 }
 
 export function editorHref(rel, line) {
-  return refs.root ? EDITORS[refs.editor]?.url(`${refs.root}/${rel}`, line) ?? '#' : '#';
+  return refs.linkRoot ? EDITORS[refs.editor]?.url(`${refs.linkRoot}/${rel}`, line) ?? '#' : '#';
 }
 
 function decorate(a, rel, line, label) {
@@ -718,15 +723,28 @@ export async function enhanceRefs(root) {
   }
 }
 
+let syncPicker = () => {}; // set by wireEditorPicker: Component focus has no picker
+
 /**
- * The "Linked editor" picker in the top bar. It only shows while the page has something it applies to: a
- * project reference that opens in the editor. References appear at different times (after the file
+ * The "Linked editor" picker in the top bar. It lists the editors the server found on this computer, so it waits for
+ * them, and it only shows while the page has something it applies to: a project reference that opens in the editor. References appear at different times (after the file
  * list loads, in deep-dive files, in discussion answers), so the page is watched rather than checked once.
  */
 export function wireEditorPicker(select) {
   if (!select) return;
   const pick = select.closest('.editor-pick') ?? select;
-  const sync = () => (pick.hidden = !document.querySelector('a.ref[data-path]'));
+  let listed = '';
+  const sync = () => {
+    const editors = (refs.editors ?? []).filter((id) => EDITORS[id]);
+    pick.hidden = !editors.length || !document.querySelector('a.ref[data-path]');
+    if (select.matches(':focus')) return; // its list may be open: the options stay put until it is left
+    if (editors.join() !== listed) {
+      listed = editors.join();
+      select.replaceChildren(...editors.map((id) => h('option', { value: id }, EDITORS[id].name)));
+    }
+    select.value = refs.editor;
+  };
+  syncPicker = sync;
   const label = select.previousElementSibling;
   label.id = 'editor-label';
   select.setAttribute('aria-labelledby', label.id); // not the whole <label>: the help link is in it
@@ -743,11 +761,10 @@ export function wireEditorPicker(select) {
     });
   }).observe(document.body, { childList: true, subtree: true });
   sync();
-  select.replaceChildren(...Object.entries(EDITORS).map(([id, e]) => h('option', { value: id }, e.name)));
-  select.value = refs.editor;
+  select.addEventListener('blur', sync);
   select.addEventListener('change', async () => {
     const editor = select.value;
-    setWorkspace({ root: refs.root, editor });
+    setWorkspace({ root: refs.root, linkRoot: refs.linkRoot, editors: refs.editors, editor });
     try {
       await api('/editor', { method: 'POST', body: JSON.stringify({ editor }) });
     } catch {

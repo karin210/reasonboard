@@ -51,7 +51,7 @@ This is a beta: the tools and settings may still change between versions.
 - Component and view previews are the agent's copy of your code: the final result may differ a little, and web fonts aren't loaded.
 - Over plain SSH, or without a desktop, the page doesn't open by itself: see
   [Remote machines](docs/configuration.md#macos-linux-wsl-and-remote-machines).
-- On WSL, links to project files don't open an editor on Windows yet.
+- On WSL, links to project files open in [VS Code, Cursor or Zed on Windows](docs/decision-view.md#on-wsl), not in other editors yet.
 - On macOS and on a Linux desktop, only the automated tests have run: opening the browser and the editor links haven't been
   checked by hand there yet. If the page doesn't open, the agent has its link.
 

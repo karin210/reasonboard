@@ -43,6 +43,8 @@
 - **No need to point at everything:** each message tells the agent which tab you sent it from and what was on screen (the blocks, their tab, the phone width, the dark theme), so it knows what "this" is
   and changes it on the page when that is what you want.
 - **No more Record decision switch:** the agent documents every decision you submit. If you don't want a record for one, tell the agent in its chat before you submit.
+- **Your editors only:** the **Linked editor** picker lists the editors installed on your computer, instead of every one reasonBoard supports.
+- **File links on WSL:** they open your project's files in VS Code, Cursor or Zed on Windows.
 
 ## 0.1.0-beta.4 (2026-12-23)
 

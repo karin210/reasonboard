@@ -114,8 +114,8 @@ If anything is wrong the SDK returns the zod issues to the agent and **nothing o
 |---|---|
 | [`src/index.ts:137`](../src/index.ts#L137) | The handler. Marks the catalog as already sent if it was fetched in the last 30 minutes (`onReady`) |
 | [`src/index.ts:35`](../src/index.ts#L35) | `waitOptions`: the abort signal (Esc in the agent) and MCP progress notifications |
-| [`src/handoff.ts:126`](../src/handoff.ts#L126) | `prepareRequest`: finds the project, copies the code the mockups name, and makes every check. If anything fails, nothing opens |
-| [`src/handoff.ts:141`](../src/handoff.ts#L141) | `runDecision`: create the decision, build the URL, open the browser, report the URL, wait. From the tool it doesn't wait (`sliceMs: 0`): it returns the link for the agent to write in its chat (`linkGiven`), and `wait_decision` does the waiting |
+| [`src/handoff.ts:128`](../src/handoff.ts#L128) | `prepareRequest`: finds the project, copies the code the mockups name, and makes every check. If anything fails, nothing opens |
+| [`src/handoff.ts:143`](../src/handoff.ts#L143) | `runDecision`: create the decision, build the URL, open the browser, report the URL, wait. From the tool it doesn't wait (`sliceMs: 0`): it returns the link for the agent to write in its chat (`linkGiven`), and `wait_decision` does the waiting |
 | [`src/store.ts:246`](../src/store.ts#L246) | `createPending`: a random 16-hex id (the URL) and a 192-bit token (the secret). Kept in memory only (`pending`, L222) |
 | [`src/http.ts:64`](../src/http.ts#L64), [`:46`](../src/http.ts#L46), [`:78`](../src/http.ts#L78) | `getOrigin` → `ensureServer` → `start`: the HTTP server starts lazily on `127.0.0.1`, port 0 (the OS picks one), `unref()` so it never keeps the process alive |
 | [`src/open.ts:24`](../src/open.ts#L24) | `tryOpenBrowser`: no shell, best effort. That's why the URL is also sent as a progress message. `openCommands` (L11) picks the command for each OS, and `sessionEnv` (L73) finds the display on Linux when the client left it out |
@@ -124,7 +124,7 @@ If anything is wrong the SDK returns the zod issues to the agent and **nothing o
 
 | Read | What happens |
 |---|---|
-| [`src/handoff.ts:105`](../src/handoff.ts#L105) | `waitForDeveloper`: waits, for as long as one call may last. The slice and grace periods are at the top of the file, and how long one call lasts in each client is `waitSliceMs` (L56) |
+| [`src/handoff.ts:107`](../src/handoff.ts#L107) | `waitForDeveloper`: waits, for as long as one call may last. The slice and grace periods are at the top of the file, and how long one call lasts in each client is `waitSliceMs` (L56) |
 | [`src/store.ts:888`](../src/store.ts#L888) | `waitForNext`: returns queued questions right away, otherwise stores a `waiter` callback and returns a Promise. **The agent's tool call is that Promise.** A check every 250 ms ends it with `waiting` after the slice, or `away` if the view never got the developer's focus (or they left it, with `REASONBOARD_AWAY_GRACE_MS` set; off by default). Abort (Esc) → `away`, the decision stays open |
 | [`src/store.ts:855`](../src/store.ts#L855), [`:858`](../src/store.ts#L871) | `expectCall` and `agentCalled`: if the agent's next call is late, its client may be asking for permission, so the page says to check the terminal |
 | [`src/store.ts:326`](../src/store.ts#L326), [`:336`](../src/store.ts#L336) | `reportPresence` and `isPresent`: each page reports whether it has the focus; the developer is in the view while one focused page keeps reporting |
@@ -162,11 +162,11 @@ same `runDecision`, then a simulated agent.
 
 | Read | What happens |
 |---|---|
-| [`ui/shared.js:666`](../ui/shared.js#L666) | `enhanceRefs`: turns real file paths and defined symbols into editor links. Only **real** ones: checked against the file list |
+| [`ui/shared.js:671`](../ui/shared.js#L671) | `enhanceRefs`: turns real file paths and defined symbols into editor links. Only **real** ones: checked against the file list |
 | [`src/http.ts:236`](../src/http.ts#L236) → [`src/files.ts:64`](../src/files.ts#L64) | `/tree`: the project's file names (skips `node_modules`, `.git`…) |
 | [`src/http.ts:290`](../src/http.ts#L290) → [`src/files.ts:157`](../src/files.ts#L157) | `/resolve`: where a symbol is **defined**, across languages |
-| [`src/editor.ts:21`](../src/editor.ts#L21) | Which editor: the picker, then `REASONBOARD_EDITOR`, then detection (L29), then VS Code |
-| [`ui/shared.js:726`](../ui/shared.js#L726) | The "Linked editor" picker, shown only while the page has a link to open |
+| [`src/editor.ts:32`](../src/editor.ts#L32) | Which editor: the picker, then `REASONBOARD_EDITOR`, then detection (L133), then VS Code. `findEditors` (L125) looks for the ones installed, on each new decision, and on WSL for the project's path on Windows |
+| [`ui/shared.js:733`](../ui/shared.js#L733) | The "Linked editor" picker: the editors found, shown only while the page has a link to open |
 
 **Things to notice**
 - Every string on the page was written by an LLM that read arbitrary code. Rendering uses text nodes only
@@ -189,7 +189,7 @@ same `runDecision`, then a simulated agent.
 | [`src/http.ts:271`](../src/http.ts#L271) | `handleAction`: Origin check (L271), JSON only, size limit, then the action. `messages` is at L307 |
 | [`src/store.ts:380`](../src/store.ts#L380) | `addDeveloperMessage`: limits (12 questions, 8 topics), a new thread `t1` with an auto-named topic (`autoTopic`, L348) |
 | [`src/store.ts:759`](../src/store.ts#L759) | `deliverQueued`: marks the message delivered and builds the `QuestionResult`. Since the agent is waiting, its `waiter` is called right away |
-| [`src/handoff.ts:105`](../src/handoff.ts#L105) | `waitForDeveloper` returns: the agent's blocked tool call **finishes** |
+| [`src/handoff.ts:107`](../src/handoff.ts#L107) | `waitForDeveloper` returns: the agent's blocked tool call **finishes** |
 | [`src/index.ts:212`](../src/index.ts#L212) | `result` → `describe` (L850) → `describeQuestion` (L588): the text the agent reads. The question is wrapped in `<developer-question>` tags so it can't pose as instructions |
 | [`src/index.ts:686`](../src/index.ts#L686) | References: a question with `Reference: #N` lines gets one sentence saying what they are, and a `<pointed ref="#N">` line per reference after it (the picker's line, sent with the message) |
 
@@ -207,7 +207,7 @@ arrive about 2.5 s later.
 |---|---|
 | [`src/index.ts:155`](../src/index.ts#L155) | The `continue_decision` handler |
 | [`src/schema.ts:442`](../src/schema.ts#L442) | `ContinueDecision`: `answers`, `revise` (patches, new options, recommendation, overview), `deepDives` |
-| [`src/handoff.ts:188`](../src/handoff.ts#L188) | `continueDecision`: apply, then either remind (something still open) or wait again |
+| [`src/handoff.ts:191`](../src/handoff.ts#L191) | `continueDecision`: apply, then either remind (something still open) or wait again |
 | [`src/store.ts:967`](../src/store.ts#L967) | `applyAgentReply`: **all or nothing**. Answers to cancelled questions are dropped; option patches are merged and the whole request is re-validated; deep dives are validated block by block. A deep-dive part (`more: true`) is appended to the page already started, with the limits counted for the whole page |
 | [`ui/app.js:524`](../ui/app.js#L524), [`ui/panel.js:734`](../ui/panel.js#L734) | The page marks *New* / *Updated* options and shows a note in the thread |
 
@@ -309,7 +309,7 @@ waiting". See [Discussion](discussion.md).
 |---|---|
 | [`ui/blocks.js:146`](../ui/blocks.js#L146) | `filesBlock`: today's tree vs the tree with this option |
 | [`src/http.ts:245`](../src/http.ts#L245) → [`src/store.ts:1545`](../src/store.ts#L1545) | `/file`: only files a ready deep dive lists (`diveFilePaths`) |
-| [`src/files.ts:23`](../src/files.ts#L23) | `resolveProjectRoot`: each decision's project, the folder the agent researched (`projectRoot`, required); an absolute, existing folder, never a drive root or the home folder. A deep dive that changes files the folder lacks gets a warning back (`missingFromProject`, [`src/handoff.ts:161`](../src/handoff.ts#L161)) |
+| [`src/files.ts:23`](../src/files.ts#L23) | `resolveProjectRoot`: each decision's project, the folder the agent researched (`projectRoot`, required); an absolute, existing folder, never a drive root or the home folder. A deep dive that changes files the folder lacks gets a warning back (`missingFromProject`, [`src/handoff.ts:164`](../src/handoff.ts#L164)) |
 | [`src/files.ts:183`](../src/files.ts#L183) | `readProjectFile`: inside the decision's project root (realpath), no secrets, no binaries, size limit |
 | [`ui/blocks.js:392`](../ui/blocks.js#L392) | `applyHunks`: the agent's changed line ranges spliced into today's file, so unchanged lines are real |
 
@@ -350,8 +350,8 @@ waiting". See [Discussion](discussion.md).
 |---|---|
 | **Stop task** (two clicks) | [`ui/decision-bar.js:149`](../ui/decision-bar.js#L149) → [`src/http.ts:302`](../src/http.ts#L302) |
 | The developer leaves the view | [`ui/shared.js:49`](../ui/shared.js#L49) `watchPresence` → [`src/http.ts:226`](../src/http.ts#L226) → `waitForNext` → `away`; the agent ends its turn |
-| An answer in the chat | [`src/handoff.ts:276`](../src/handoff.ts#L276) `closeDecision` → [`src/store.ts:942`](../src/store.ts#L942) `closeFromChat` → `decided`/`cancelled` with `via: 'chat'` |
-| Esc in the agent | the abort signal in [`src/store.ts:888`](../src/store.ts#L888) → `away`; the decision stays open for the next `wait_decision` ([`src/handoff.ts:261`](../src/handoff.ts#L261)) |
+| An answer in the chat | [`src/handoff.ts:279`](../src/handoff.ts#L279) `closeDecision` → [`src/store.ts:942`](../src/store.ts#L942) `closeFromChat` → `decided`/`cancelled` with `via: 'chat'` |
+| Esc in the agent | the abort signal in [`src/store.ts:888`](../src/store.ts#L888) → `away`; the decision stays open for the next `wait_decision` ([`src/handoff.ts:264`](../src/handoff.ts#L264)) |
 | `REASONBOARD_TIMEOUT_MS` | `d.deadline`, checked in `waitForNext` → `timeout` |
 
 ---

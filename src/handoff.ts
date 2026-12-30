@@ -1,5 +1,6 @@
 import { DecisionRequest, type ContinueDecision, type DecisionInput } from './schema.js';
 import {
+  bumpAll,
   agentCalled,
   applyAgentReply,
   closeFromChat,
@@ -31,6 +32,7 @@ import { formatIssues } from './common.js';
 import { mediaErrors, mediaProblem } from './preview.js';
 import { sourceProblem, withSources } from './source.js';
 import { tryOpenBrowser } from './open.js';
+import { findEditors } from './editor.js';
 
 // No timeout by default: discussions can take a while. Set REASONBOARD_TIMEOUT_MS to bring one back: the
 // decision settles as "timeout" after the agent has waited that long with no question in between.
@@ -143,6 +145,7 @@ export async function runDecision(
   opts: WaitOptions & { onReady?: (info: { id: string; token: string; url: string }) => void; projectRoot?: string } = {}
 ): Promise<{ outcome: WaitResult; decision: PendingDecision }> {
   const decision = createPending(request, undefined, opts.projectRoot);
+  void findEditors(bumpAll, decision.projectRoot); // the page shows its editor picker when this is known
   const url = `${await getOrigin()}/d/${decision.id}?t=${decision.token}`;
   decision.url = url;
   tryOpenBrowser(url);

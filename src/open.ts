@@ -50,7 +50,7 @@ export function tryOpenBrowser(url: string): boolean {
   return true;
 }
 
-function isWsl(): boolean {
+export function isWsl(): boolean {
   if (process.platform !== 'linux') return false;
   try {
     return /microsoft/i.test(readFileSync('/proc/sys/kernel/osrelease', 'utf8'));

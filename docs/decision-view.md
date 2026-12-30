@@ -30,7 +30,7 @@ The view is in the language you write to the agent in. The page's own text (butt
   - Green with a check, "Decided · you can close this tab" (or "Stopped", "Closed"), once the
     decision is closed.
   - A countdown after "waiting for you", only if a timeout is configured.
-- **Linked editor**: the editor that project references open (Zed, VS Code, Cursor, JetBrains IDEs…). The choice applies to every open reasonBoard tab. It only appears when the page has a reference that can be opened, and shows up as soon as one does (for example when a deep dive's files or an answer with a file path arrive).
+- **Linked editor**: the editor that project references open (Zed, VS Code, Cursor, JetBrains IDEs…). It lists the ones found on your computer, and appears once that is known. The choice applies to every open reasonBoard tab. It only appears when the page has a reference that can be opened, and shows up as soon as one does (for example when a deep dive's files or an answer with a file path arrive).
 - **Docs**: opens the [guide](https://karin210.github.io/reasonBoard-website/guide) in a new tab.
 
 ### Help
@@ -64,6 +64,15 @@ Files, functions and types the agent mentions are clickable when they're real:
 Linked references are shown in orange with an underline. Library methods, routes and anything
 not found in the project stay plain. The first time, your browser asks whether to open the editor: tick
 "always allow" to skip that afterwards.
+
+### On WSL
+
+When the agent runs inside WSL, the links open the editor you have on Windows, with the project's path as Windows sees it
+(`//wsl.localhost/Ubuntu/home/…`, or `C:/…` for what is under `/mnt/c`).
+
+- They work in **VS Code**, **Cursor** and **Zed**, and the **Linked editor** picker only offers those. The others haven't been tried:
+  one set in `REASONBOARD_EDITOR` is offered too, but it may not open the file.
+- The first time, VS Code asks whether to allow the host `wsl.localhost`, which is your own WSL. Tick **Permanently allow host** and press **Allow**.
 
 ## Option cards
 
