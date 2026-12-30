@@ -177,15 +177,14 @@ h2 { font-size: 18px; letter-spacing: -0.01em; }
 .items-removed.options-removed { margin-top: 14px; }
 .items-removed.options-removed[hidden] { display: none; }
 
-/* Another option to weigh: the form in the last card, and a placeholder card until the agent's comes. */
-.card-add { display: grid; align-content: center; gap: 10px; min-height: 96px; padding: 18px; border-radius: var(--radius); border: 1.5px dashed var(--line-strong); }
-.option-form { display: flex; gap: 8px; }
+/* Another option to weigh: the form next to the title of the options, and a placeholder card until the agent's comes. */
+.option-form { display: flex; flex: 0 1 360px; gap: 8px; margin-right: auto; }
 .option-input { flex: 1; min-width: 0; padding: 6px 12px; border-radius: var(--radius-s); border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; }
 .option-input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
 .option-input:disabled { opacity: 0.6; cursor: not-allowed; }
 .option-form .option-add { padding: 6px 14px; border-color: var(--line-strong); background: var(--panel); color: var(--accent-text); font-size: 14px; min-width: 98px; }
 .option-form .option-add:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
-.option-note { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.option-note { margin: 0 0 12px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .option-note:empty { display: none; }
 .option-note:is(.is-error, .is-declined) { padding: 10px 14px; border: 1px solid; border-left-width: 4px; border-radius: var(--radius-s); font-size: 14px; color: var(--ink); }
 .option-note.is-declined { border-color: color-mix(in srgb, var(--mid) 45%, transparent); border-left-color: var(--mid); background: var(--mid-soft); }
@@ -198,7 +197,7 @@ h2 { font-size: 18px; letter-spacing: -0.01em; }
 .section-coming { display: grid; gap: 10px; margin-top: 36px; padding: 18px; border-radius: var(--radius); border: 1.5px dashed var(--line-strong); }
 .section-coming h2 { font-size: 16px; }
 .section-coming + .section-coming { margin-top: 12px; }
-body.closed :is(.card-add, .options-removed, .card-asked, .section-coming) { display: none; }
+body.closed :is(.option-form, .option-note, .options-removed, .card-asked, .section-coming) { display: none; }
 /* the deep dive of an option that was taken off */
 body.option-off main > :not(.banner, .dive-intro), body.option-off :is(#summary, #badges) { display: none; }
 .banner .btn { margin-top: 10px; }

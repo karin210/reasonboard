@@ -81,13 +81,13 @@ overview's tabs switch to it.
 
 ### Weigh another option
 
-Type an option in the last card and press **Add** (or Enter). The agent researches it and
+Type an option next to the **Options** title and press **Add** (or Enter). The agent researches it and
 judges it like the others. Meanwhile, a dashed card with what you typed holds its place, and says whether the agent
 is weighing it, is busy with something else, or is paused. The button reads **Loading...** and the agent's status in
 the header is highlighted until it answers; type another option and the button goes back to **Add**. Then its card arrives with a **New** tag, and the
 option joins the comparison, the diagram, the blocks with a tab per option, the mockups and the list in the decision bar.
 
-- If it can't be an option here, or it's the same as one on the page, nothing is added and a highlighted note in that card says it can't be compared on this subject, and why.
+- If it can't be an option here, or it's the same as one on the page, nothing is added and a highlighted note under the title says it can't be compared on this subject, and why.
 - A decision holds up to 6 options, counting the ones being weighed, or up to 12 if you asked the agent for that many. At the limit, the box is disabled.
 - An option you removed doesn't count. Type its name and it comes back at once, as it was.
 - It doesn't use up one of your questions. You can still ask for an option in the [discussion](discussion.md#asking-for-new-ui).

@@ -239,7 +239,7 @@ question. That decides where what you ask for goes:
 |---|---|---|
 | A new chart, diagram, table or other block | a deep dive | That deep dive, about that option unless you say otherwise (`deepDives[].add`) |
 | A new chart, diagram, table or other block | the main page | The main page overview (`revise.addOverview`) |
-| Another option to assess | any page, or the box in the [last option card](decision-view.md#weigh-another-option) | The main page (`revise.addOptions`): options live there. On a deep dive, the thread's note says so, with a link to the main page |
+| Another option to assess | any page, or the box next to the [**Options** title](decision-view.md#weigh-another-option) | The main page (`revise.addOptions`): options live there. On a deep dive, the thread's note says so, with a link to the main page |
 
 The agent says in its answer what it added and where. What's added appears with a **New** tag and fades in;
 what was already on the page stays as it was.

@@ -27,7 +27,7 @@
   "options.hint": {"text": "Compare them here, choose in the bar below"},
   "options.add": {"text": "Add", "note": "Button next to options.add.placeholder: sends the option to the agent. Short"},
   "options.add.loading": {"text": "Loading...", "note": "The same button while the agent weighs the option. Short"},
-  "options.add.placeholder": {"text": "Weight another option", "note": "In the text box of the last option card: the developer types another option for the agent to assess and compare. Short"},
+  "options.add.placeholder": {"text": "Weight another option", "note": "In the text box next to the “Options” title: the developer types another option for the agent to assess and compare. Short"},
   "options.add.queued": {"text": "Sent: the agent gets to it as soon as it’s free."},
   "options.add.weighing": {"text": "The agent is weighing this option…"},
   "options.add.declined": {"text": "This option can’t be compared on this subject.", "note": "Followed by the reason, a sentence the agent wrote"},

@@ -219,7 +219,7 @@ waiting". See [Discussion](discussion.md).
 
 | Read | What happens |
 |---|---|
-| `wireOptionForm`, `renderOptionRequests` ([`ui/app.js`](../ui/app.js)) | The box in the last card: `POST /options`, then a placeholder card until the agent's arrives |
+| `wireOptionForm`, `renderOptionRequests` ([`ui/app.js`](../ui/app.js)) | The box next to the **Options** title: `POST /options`, then a placeholder card until the agent's arrives |
 | `addOptionRequest` ([`src/store.ts`](../src/store.ts)) | Limits and duplicates; it reaches the agent like a question (`deliverQueued`) |
 | `describeNewOptions` ([`src/index.ts`](../src/index.ts)) | What a complete option needs in this decision. The answer is `revise.addOptions` plus `weighedOptions`, which links the option to the request or says why there is none |
 | `removeOption`, `restoreOption` ([`src/store.ts`](../src/store.ts)) | **×** on a card and **Removed**. Only `removedOptions` changes: the option stays in the request, so putting it back is exact |

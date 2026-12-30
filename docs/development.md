@@ -35,7 +35,7 @@ This opens the decision view for a payload, with a **simulated agent**:
 
 - Questions get a canned answer after about 2.5 seconds.
 - Auto-named topics get renamed.
-- An option typed in the last card is added with made-up data, a tab in each block that has one per option, and a mockup. With the word "none" in it, it's turned down.
+- An option typed next to the **Options** title is added with made-up data, a tab in each block that has one per option, and a mockup. With the word "none" in it, it's turned down.
 - Remove the recommended option and the simulated agent recommends the first one left.
 - A metric or a risk added under its block gets made-up data. With "none" in it, it's turned down; a risk with "only" in it goes to the first option alone.
 - Pointing at a block and asking to "change" or "add" something changes that block; with "impossible" in it, the answer says it can't.

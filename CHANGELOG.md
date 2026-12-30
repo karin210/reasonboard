@@ -11,7 +11,7 @@
   Antigravity, every 2.5 minutes, or every 10 if you run `reasonboard setup` again, which raises their time limit for reasonBoard's calls only.
   To write to the agent in its chat meanwhile, press Esc first.
 - **Pick the agents in `setup`:** `reasonboard setup` lists the agents it found, all checked. Uncheck the ones to leave as they are.
-- **Weigh another option:** type one in the last card and press **Add**. The agent assesses it like the others, and its card,
+- **Weigh another option:** type one next to the **Options** title and press **Add**. The agent assesses it like the others, and its card,
   scores, diagram and mockup join the page. If it can't be an option here, the page says why.
 - **Remove an option:** press **×** on its card and everything about it goes too: its mockup, its column, its tabs, its part of the charts and its deep dive. Put it back
   whenever you like, as it was. If it was the recommended one, the agent recommends another.

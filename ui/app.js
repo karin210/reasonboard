@@ -378,8 +378,8 @@ function renderFits() {
 }
 
 // ---------- another option ----------
-// The developer types an option in the last card and the agent weighs it like the others. Until its card
-// comes, a placeholder with what they typed stands before it.
+// The developer types an option next to the title of the options and the agent weighs it like the others. Until its
+// card comes, a placeholder with what they typed holds its place.
 const openOptionRequests = () => state.optionRequests.filter((x) => x.status === 'queued' || x.status === 'weighing');
 
 function wireOptionForm() {
@@ -444,7 +444,7 @@ function renderOptionRequests() {
   if (state.optionsAsked === key) return;
   state.optionsAsked = key;
   for (const el of document.querySelectorAll('.card-asked')) el.remove();
-  $('option-adder').before(
+  $('options').append(
     ...cards.map((c) =>
       h(
         'article',

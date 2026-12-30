@@ -247,7 +247,7 @@ for (;;) {
     const left = decision.request.options.find((o) => !decision.removedOptions.includes(o.id));
     revise = { ...revise, recommendation: { optionId: left.id, rationale: 'The best of the ones left (simulated).' } };
   }
-  // Options typed in the last option card: made-up data for each. "none" in the name shows one being turned down.
+  // Options typed next to the title of the options: made-up data for each. "none" in the name shows one being turned down.
   const weighedOptions = outcome.newOptions.map((x) =>
     /\bnone\b/i.test(x.name) ? { requestId: x.requestId, reason: 'It is not a way to do this (simulated).' } : { requestId: x.requestId, optionId: `weighed-${x.requestId}` }
   );
