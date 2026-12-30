@@ -191,10 +191,10 @@ const quiet = async (f) => {
   const h = home({ '.codex/config.toml': before });
   const o = { home: h.dir, env: {}, platform: 'linux', launch };
   const no = await quiet(() => setupCommand(['--no-allow'], { ...o, choose: async () => [], ask: async () => false }));
-  check('a registration from before: a no leaves its limit', no.out.includes('raise its time limit') && h.text('.codex/config.toml') === before, no.out);
+  check('a registration from before: a no leaves its limit', no.out.includes('update its settings') && h.text('.codex/config.toml') === before, no.out);
   const asked = [];
   const yes = await quiet(() => setupCommand(['--no-allow'], { ...o, ask: async (q) => (asked.push(q), true) }));
-  check('...and a yes raises it', asked.length === 1 && asked[0].includes('time limit') && yes.out.includes('time limit raised') && h.text('.codex/config.toml').includes('tool_timeout_sec = 900'), yes.out);
+  check('...and a yes raises it', asked.length === 1 && asked[0].includes('settings') && yes.out.includes('settings updated') && h.text('.codex/config.toml').includes('tool_timeout_sec = 900'), yes.out);
   const other = home({ '.gemini/config/mcp_config.json': '{ broken', [AG]: '{}' });
   check('settings that can\'t be read: no promise about the limit', !planSetup({ ...o, home: other.dir }).find((p) => p.id === 'antigravity').error && other.text('.gemini/config/mcp_config.json') === '{ broken');
 }

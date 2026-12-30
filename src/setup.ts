@@ -86,9 +86,6 @@ Registers reasonBoard in the coding agents on this machine, for all your project
 you pick the agents. Then it offers, as a separate and optional question, to let them use its tools without asking
 each time.
 
-Codex and Antigravity end a tool call after a few minutes. There it also raises that limit, for reasonBoard's calls only,
-so the agent checks back every 10 minutes while you decide instead of every 2.5. Each time uses tokens.
-
   agent...     only these, without the list to pick from: ${AGENT_IDS.join(', ')}
   --yes        don't ask: only register, unless you add --allow
   --allow      allow reasonBoard's tools too, without the second question
@@ -154,9 +151,7 @@ export async function setupCommand(args: string[], machine: SetupMachine = {}): 
     const ready = plan.filter((p) => !toChange.includes(p));
     if (ready.length) console.log(`Already registered: ${ready.map((p) => p.name).join(', ')}\n`);
   } else console.log('reasonBoard can be registered in these agents:\n');
-  for (const p of pick ? [] : plan) console.log(`  ${p.name.padEnd(width)}${p.register ? 'register reasonBoard' : 'already registered'}${p.longerWait ? `${p.register ? ' and' : ':'} raise its time limit for reasonBoard's calls` : ''}`);
-  const why = 'With a higher time limit, the agent checks back every 10 minutes while you decide, instead of every 2.5. Each time uses tokens.';
-  if (plan.some((p) => p.longerWait)) console.log(pick ? `${why}\n` : `\n${why}`);
+  for (const p of pick ? [] : plan) console.log(`  ${p.name.padEnd(width)}${p.register ? 'register reasonBoard' : 'already registered'}${p.register ? '' : p.longerWait ? ': update its settings' : ''}`);
 
   const showRules = () => {
     console.log(`\nOptional: let them use reasonBoard's ${TOOLS.length} tools without asking each time. It covers only reasonBoard's tools:\neverything else your agents do is asked as before. This is what would be added:\n`);
@@ -201,7 +196,7 @@ export async function setupCommand(args: string[], machine: SetupMachine = {}): 
     }
     const t = terminal(givenAsk)!;
     try {
-      if (changes && !pick && !(await t.ask(register ? 'Register reasonBoard in these agents?' : "Raise the time limit for reasonBoard's calls?"))) {
+      if (changes && !pick && !(await t.ask(register ? 'Register reasonBoard in these agents?' : "Update reasonBoard's settings in these agents?"))) {
         console.log('Nothing was changed.');
         return 0;
       }
@@ -224,7 +219,7 @@ export async function setupCommand(args: string[], machine: SetupMachine = {}): 
   return results.some((r) => r.error) ? 1 : 0;
 }
 
-const willDo = (p: PlanItem) => (!p.register ? 'raise its time limit (already registered)' : p.longerWait ? 'register, and raise its time limit' : 'register');
+const willDo = (p: PlanItem) => (p.register ? 'register' : 'update its settings (already registered)');
 
 const describeDone = (r: SetupResult) =>
-  [r.register ? 'registered' : 'already registered', ...(r.longerWait ? ['time limit raised'] : []), r.allow === 'manual' ? `you still need to: ${r.detail}` : r.allow === 'skipped' ? 'may ask before each tool' : 'tools allowed'].join(', ');
+  [r.register ? 'registered' : r.longerWait ? 'already registered, settings updated' : 'already registered', r.allow === 'manual' ? `you still need to: ${r.detail}` : r.allow === 'skipped' ? 'may ask before each tool' : 'tools allowed'].join(', ');

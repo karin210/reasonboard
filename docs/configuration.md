@@ -27,11 +27,9 @@ nothing. Then start a new session in each agent.
 ```
 Already registered: Claude Code
 
-With a higher time limit, the agent checks back every 10 minutes while you decide, instead of every 2.5. Each time uses tokens.
-
 Where do you want to set up reasonBoard?
 
-  [x] Codex   register, and raise its time limit
+  [x] Codex   register
 > [ ] Cursor  leave as it is
 
 Up/Down: move   Space: check or uncheck   A: all or none
