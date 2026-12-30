@@ -1,4 +1,4 @@
-// One element of a mockup, on its own (ui/preview.js, on the page of one component): the element, and what is really
+// One element of a mockup, on its own (ui/preview.js, on the Component focus page): the element, and what is really
 // behind it. Its neighbours, the text around it, and the lines and ornaments of what it sits in are made invisible
 // where they are, so nothing moves: the element keeps its size and its place, at any width.
 // Only marks and a stylesheet are added to the mockup's document, so the image of the section (ui/export.js) has them too.

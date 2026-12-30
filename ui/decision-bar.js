@@ -29,7 +29,7 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
   let selected = null;
   let closed = false;
   let busy = false; // sending the decision, or stopping the task
-  let instead = null; // other controls in place of these: on the tab of a component that has a decision of its own
+  let instead = null; // other controls in place of these: on a Component focus page that has a decision of its own
 
   const choice = h('select', { id: 'choice', class: 'choice-select', 'aria-labelledby': 'choice-label', 'aria-describedby': 'bar-help' });
   const why = h('textarea', { id: 'why', class: 'why-input', rows: 2, maxlength: 2000, placeholder: tr('bar.why.placeholder') });
@@ -108,7 +108,7 @@ export function createDecisionBar({ onSelect = () => {}, onSent, onStopped, onCl
 
   // ---------- finishing: send the decision, or stop the task ----------
   /**
-   * Decide from the tab of a component: what was chosen there needs that option ("Apply all of <option>").
+   * Decide from a Component focus page: what was chosen there needs that option ("Apply all of <option>").
    * Resolves to what went wrong, if anything did: the controls there say it.
    */
   async function decide(optionId, tab) {

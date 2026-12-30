@@ -251,7 +251,7 @@ export function locate(el) {
 /** The element a `locate()` result points at, if it is on this page and still shows the same text. */
 export function relocate(loc) {
   if (loc?.mockup) {
-    const { at, tab, state, n } = loc.mockup; // the tab of one component shows the same mockups as the page it is from
+    const { at, tab, state, n } = loc.mockup; // the Component focus page shows the same mockups as the page it is from
     const stage = document.querySelector(`[data-at="${CSS.escape(at)}"] .pv[data-tab="${CSS.escape(tab)}"] .pv-stage`);
     const frame = stage?.querySelector(`.pv-frame:not(.is-loading)[data-state="${CSS.escape(state)}"]`);
     const el = frame?.contentDocument?.querySelector(`[data-rb-n="${CSS.escape(n)}"]`);

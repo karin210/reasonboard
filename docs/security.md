@@ -129,7 +129,7 @@ The mockups are the one place where HTML written by the agent is rendered. It ne
 - **It can't go elsewhere:** links are made to lead nowhere, and the page's `frame-src 'self'` stops a frame from opening another site.
 - The checks on the markup (no `<script>`, handlers, web addresses…) are there to tell the agent early. The protection is the policy.
 - **A change to one element** (`editElements`) is checked like any other markup or CSS, and its CSS can't close its own rule to reach other elements.
-- **The page of one component** (`/d/<id>/focus/<focusId>`) has the same token, policy and rules as the main page.
+- **The Component focus page** (`/d/<id>/focus/<focusId>`) has the same token, policy and rules as the main page.
 
 ## Not covered
 

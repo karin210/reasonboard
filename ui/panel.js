@@ -21,7 +21,7 @@ const WIDTH_KEY = 'reasonboard:panel-width'; // the same for every decision
  * @param {() => Promise<void>} o.refresh - re-fetch the snapshot now (the page then calls update)
  * @param {(status: string) => void} o.onClosed - the decision closed or expired while sending
  * @param {(req: object) => {topic: string, msg: string}[]} o.examples - example questions for a new topic
- * @param {{ id: string, page: object, seenIn: () => string | null }} [o.focus] - on the page of one component: which, the
+ * @param {{ id: string, page: object, seenIn: () => string | null }} [o.focus] - on the Component focus page: which, the
  *   page its block is on, and, if the tab has a decision of its own, the main option it is seen in
  */
 export function createPanel({ bar, refresh, onClosed, examples, focus = null }) {
@@ -397,7 +397,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
       onDone: (text, el) => {
         $('pick-btn').setAttribute('aria-pressed', 'false');
         if (!text) return void $('pick-btn').focus();
-        // what the tab of a component shows of its own is in no block of the page: the words say what it is
+        // what a Component focus page shows of its own is in no block of the page: the words say what it is
         const target = focus?.seenIn() == null ? targetOf(el) : null;
         const key = addReference(text, target);
         if (!key) return;
@@ -742,7 +742,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     return h('li', { class: 'sysnote' }, parts.length ? tr('rev.did', { changes: parts.join(', ') }) : tr('rev.page'), ...there);
   }
 
-  // The agent thinks that the developer moved on to something else on the tab of a component: should the tab follow?
+  // The agent thinks that the developer moved on to something else on a Component focus page: should the page follow?
   function switchNote({ id }, { subject, answer }) {
     if (answer) return h('li', { class: 'sysnote' }, tr(answer === 'yes' ? 'tab.ask.yes.done' : 'tab.ask.no.done', { subject }));
     const reply = (value, text, cls) =>
@@ -806,7 +806,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     const [id, generic] = block === 'diagram' ? ['topo-h', 'diagram.title'] : ['matrix-h', 'matrix.title'];
     const name = label ?? (document.getElementById(id)?.textContent || tr(generic));
     const dive = block?.match(/^dive:(.+)\//)?.[1];
-    const own = block?.match(/^tab:(f\d+)\./)?.[1]; // on the tab of a component
+    const own = block?.match(/^tab:(f\d+)\./)?.[1]; // on a Component focus page
     const isHere = focus || own ? !!block && !!document.querySelector(`[data-at="${CSS.escape(block)}"]`) : here.kind === 'dive' ? here.optionId === dive : !dive;
     const show = !block
       ? null

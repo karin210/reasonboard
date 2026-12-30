@@ -188,7 +188,7 @@ for (;;) {
       a.answer = apply ? 'Done in the project: only that part (simulated).' : said ? 'I changed it on this page only (simulated).' : 'I would move that section and keep the rest as it is (simulated).';
       continue;
     }
-    // On the tab of one component: "suggest", "change", "how would it look"... changes it in each option; "why", "which"... only answers.
+    // On the Component focus page: "suggest", "change", "how would it look"... changes it in each option; "why", "which"... only answers.
     const own = decision.focuses.find((f) => f.id === q.focus);
     const tab = own && aboutNow(own);
     if (own && !tab && /\b(fonts?|typefaces?|fuentes?|tipograf[ií]as?)(?!\p{L})/iu.test(asked) && !tabDecisions.some((x) => x.focusId === own.id)) {

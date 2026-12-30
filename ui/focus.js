@@ -1,4 +1,4 @@
-// reasonBoard page of one component: /d/<decisionId>/focus/<focusId>
+// reasonBoard Component focus page: /d/<decisionId>/focus/<focusId>
 // An element the developer picked inside a mockup, compared on its own across the options. It draws the same mockups as
 // the page it came from, each cut to that element (ui/preview.js), so a change asked for here shows there too. The
 // server finds the element in the options that share its markup; the agent finds it in the rest (src/focus.ts).

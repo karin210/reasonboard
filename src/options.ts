@@ -14,7 +14,7 @@ export const isRemoved = (d: PendingDecision, optionId: string) => d.removedOpti
 /** The options on the page. */
 export const activeOptions = (d: PendingDecision) => d.request.options.filter((o) => !isRemoved(d, o.id));
 export const removedOptions = (d: PendingDecision) => d.request.options.filter((o) => isRemoved(d, o.id));
-/** Is this the page of an option that was taken off, or the tab of a component that is only there? */
+/** Is this the page of an option that was taken off, or a Component focus page of a component that is only there? */
 export const onRemovedPage = (d: PendingDecision, page: BlockPage): boolean => {
   const on = page.kind === 'tab' ? d.focuses.find((f) => f.decisions.some((t) => t.id === page.id))?.at?.page : page;
   return on?.kind === 'dive' && isRemoved(d, on.optionId);

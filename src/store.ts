@@ -73,7 +73,7 @@ export interface Question {
   text: string;
   references: Reference[]; // what "Reference: #<key>" lines in the text point at
   page?: MessagePage; // where the developer was when they wrote (the latest message)
-  focus?: string; // on the tab of one component
+  focus?: string; // on the Component focus page
   screen?: Seen[]; // what that tab showed then
   partials?: PartialAnswer[]; // the buttons they pressed about partial decisions
 }
@@ -126,7 +126,7 @@ export interface Message {
   withdrawn?: boolean; // developer cancelled it after the agent received it
   references?: Reference[]; // developer messages: what its "Reference: #<key>" lines point at
   page?: MessagePage; // developer messages: the page they wrote it on
-  focus?: string; // or the tab of one component (its id)
+  focus?: string; // or a Component focus page (its id)
   screen?: Seen[]; // and what it showed then
   partial?: PartialAnswer; // developer messages: sent by a button under the agent's question about a partial decision
 }
@@ -215,7 +215,7 @@ export interface PendingDecision {
   weightsTold: string; // what the agent was last told about the weights
   removedItems: { at: Place; label: string }[]; // taken off a block by the developer (they can put them back)
   removedTold: string; // what the agent was last told about those
-  savedTold?: string; // what the agent knows of what was saved on the tabs of components
+  savedTold?: string; // what the agent knows of what was saved on Component focus pages
   edits: BlockEdit[]; // blocks changed from the discussion
   focuses: Focus[]; // components of the mockups opened on their own (src/focus.ts)
   partials: PartialDecision[]; // parts of an option built before the decision (src/partial.ts)
@@ -1108,7 +1108,7 @@ export function applyAgentReply(
     warnings.push(`So ${what.replace(/^\w+ /, '')} was not changed either.`);
     return false;
   };
-  // What the tab of a component is about. How a choice there went counts after the decision is closed too: the project changed.
+  // What a Component focus page is about. How a choice there went counts after the decision is closed too: the project changed.
   const tabsIn: { focusId: string; commit: (f: Focus) => Focus; next?: TabDecision; resent?: boolean }[] = [];
   const tabNext = (id: string) => tabsIn.find((x) => x.next?.id === id)?.next;
   for (const e of tabDecisions) {
@@ -1189,7 +1189,7 @@ export function applyAgentReply(
   const edits: PreparedEdit[] = [];
   const whole = (dd: DeepDive) => !dd.add && !d.dives.find((x) => x.optionId === dd.optionId)?.partial; // sends the page again
   if ((editBlocks.length || editElements.length || viewSections.length || focusViews.length) && d.outcome) warnings.push('The decision is already closed, so the blocks were not changed.');
-  // One component on its own: completing what the developer opened, or opening what they asked for.
+  // Component focus: completing what the developer opened, or opening what they asked for.
   const focusIn: Focus[] = [];
   const opened: string[] = [];
   for (const e of d.outcome ? [] : focusViews) {
@@ -1261,7 +1261,7 @@ export function applyAgentReply(
   };
   const found: { focusId: string; loc: Locator }[] = []; // where each component was when it changed
   for (const e of d.outcome ? [] : editElements) {
-    if (!e.ref === !e.focusId) return { ok: false, error: 'editElements: give ref, for what they pointed at, or focusId with perOption, for the component of a tab of its own' };
+    if (!e.ref === !e.focusId) return { ok: false, error: 'editElements: give ref, for what they pointed at, or focusId with perOption, for the component of a Component focus page' };
     const what = `editElements "${e.focusId ?? `#${refKey(e.ref!)}`}"`;
     const problem = unanswered(e.threadId, what);
     if (problem) return { ok: false, error: problem };
@@ -1407,7 +1407,7 @@ export function applyAgentReply(
 }
 
 const optionsOnTab = (d: PendingDecision, id: string) => d.focuses.flatMap((f) => f.decisions).find((t) => t.id === id)?.options ?? [];
-/** Does it only give tabs to options that have none, in a block of the tab of one component? */
+/** Does it only give tabs to options that have none, in a block of a Component focus page? */
 function fillsTab(d: PendingDecision, e: Edit): boolean {
   const at = parseAddress(e.block);
   const has = at?.page.kind === 'tab' && blockAt(pageSections(d, at.page), at)?.perOption;

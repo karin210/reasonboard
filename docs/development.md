@@ -77,7 +77,7 @@ runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, a
 | `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, partial decisions, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the main page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
 | `scripts/smoke-options.mjs` | How many options there may be, removing one with everything about it, putting it back exactly, what the agent hears and is still asked for, and giving a new option its tabs and mockup |
 | `scripts/smoke-parts.mjs` | The main page in parts, mockups copied from the project's files (JSX, Svelte, Vue, HTML and CSS), and the size of the tools |
-| `scripts/smoke-views.mjs` | Entire views in parts and the reminders of what is left, one element of a mockup changed alone, one component on its own page, the decision of its tab from the question to the change (applied, or saved in the main options), and what the agent reads about them |
+| `scripts/smoke-views.mjs` | Entire views in parts and the reminders of what is left, one element of a mockup changed alone, the Component focus page, its own decision from the question to the change (applied, or saved in the main options), and what the agent reads about them |
 
 They play both sides: the developer with raw HTTP requests, like the page, and the agent through the same
 functions the MCP tools use.

@@ -8,7 +8,7 @@ import type { ContinueDecision } from './schema.js';
 import type { PendingDecision } from './store.js';
 import { tabView, type TabAsk, type TabDecision } from './tab-decision.js';
 
-// One component of the mockups in a tab of its own: the same mockups, each cut to that component, so a change made in
+// Component focus, a page for one component of the mockups: the same mockups, each cut to that component, so a change made in
 // one place shows in both. The server finds the component in the other options when its markup is the same or alike;
 // the agent says where it is in the rest, and how it compares.
 

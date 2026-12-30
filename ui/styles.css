@@ -750,7 +750,7 @@ body.closed .btn-dive { opacity: 0.8; }
 .pv-missing { display: flex; align-items: center; gap: 8px; padding: 24px 16px; border: 1px dashed var(--line-strong); border-radius: 0 0 var(--radius) var(--radius); }
 .pv-note { margin: 0; }
 
-/* the tab of one component, with a decision of its own (ui/tab-decision.js) */
+/* a Component focus page with a decision of its own (ui/tab-decision.js) */
 .tab-about { margin-bottom: 16px; flex-wrap: wrap; }
 .tab-about .pv-btn { white-space: normal; text-align: left; }
 .tab-news { margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--soft); }

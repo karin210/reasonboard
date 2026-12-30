@@ -10,7 +10,7 @@ import type { PendingDecision, Reference } from './store.js';
 // Changing a block from the discussion: the developer points at it (or names it) and asks, and the agent sends that one
 // block again, whole, with editBlocks. It keeps its place and its kind, and the page draws only that block again.
 // A block is named by its address: "decision/1.0" (section 1, block 0), "dive:jotai/0.1", "tab:f1.1/0.0" (the decision of
-// the tab of one component), "comparison" or "diagram".
+// a Component focus page), "comparison" or "diagram".
 
 export type Edit = ContinueDecision['editBlocks'][number];
 

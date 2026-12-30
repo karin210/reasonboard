@@ -27,7 +27,7 @@ src/index.ts  ── tools ──►  src/handoff.ts ──► src/http.ts ─�
                                                                ui/matrix.js (the comparison, weights and totals)
                                                                ui/preview.js (mockups of a component or a view)
                                                                ui/isolate.js (hides what isn't the element shown on its own)
-                                                               ui/focus.js  (one component on its own)
+                                                               ui/focus.js  (Component focus: one component on its own)
    command line: src/setup.ts, src/choose.ts, src/allow.ts (register reasonBoard in the coding agents)
    validation: src/schema.ts, src/blocks.ts, src/common.ts, src/preview.ts, src/markup.ts
    the developer's changes: src/options.ts (options removed) · src/items.ts (added metrics, risks, criteria) · src/edits.ts (blocks edited in place)
@@ -264,9 +264,9 @@ waiting". See [Discussion](discussion.md).
 | `sectionsOwed`, `addSections` ([`src/preview.ts`](../src/preview.ts)), `pendingViews` ([`src/store.ts`](../src/store.ts)) | An entire view in parts: what the agent said would follow, adding it, and reminding it of the rest before it waits |
 | `elementAt`, `targetOf` ([`ui/picker.js`](../ui/picker.js)), `locatorAt` ([`src/markup.ts`](../src/markup.ts)) | From the pointer to an element inside a frame, and from there to its place in the markup the agent sent |
 | `changeElement` ([`src/preview.ts`](../src/preview.ts)), `editElement` ([`src/markup.ts`](../src/markup.ts)) | One element changed alone: a mark on it in that option's own copy, and CSS that only that mark gets |
-| `createFocus`, `completeFocus` ([`src/focus.ts`](../src/focus.ts)), [`ui/focus.js`](../ui/focus.js) | One component on its own: found in each option by the server or by the agent, and the same mockups cut to it |
+| `createFocus`, `completeFocus` ([`src/focus.ts`](../src/focus.ts)), [`ui/focus.js`](../ui/focus.js) | Component focus: the component is found in each option by the server or by the agent, and the same mockups cut to it |
 | `componentNow`, `componentAt` ([`src/focus.ts`](../src/focus.ts)), `describeAskedOnFocus` ([`src/index.ts`](../src/index.ts)) | A question asked on that tab: the agent gets the component's markup in every option, and can change it in several with one `editElements` entry |
-| `prepareTab`, `changeTab`, `tabView` ([`src/tab-decision.ts`](../src/tab-decision.ts)), [`ui/tab-decision.js`](../ui/tab-decision.js) | The decision of a component's tab: what the agent sends, what the developer does, and what the page gets. Its mockups are the main option's with that component changed (`tabMockup`, at `f1.1@<main option>`) |
+| `prepareTab`, `changeTab`, `tabView` ([`src/tab-decision.ts`](../src/tab-decision.ts)), [`ui/tab-decision.js`](../ui/tab-decision.js) | The decision of a Component focus page: what the agent sends, what the developer does, and what the page gets. Its mockups are the main option's with that component changed (`tabMockup`, at `f1.1@<main option>`) |
 | `addBlocks`, `pendingTabBlocks` ([`src/tab-decision.ts`](../src/tab-decision.ts)), `describeTabBlocks` ([`src/index.ts`](../src/index.ts)) | The blocks that assess that decision: checked with its own options, asked for after them, and a page of blocks like the others (`tab:f1.1/0.0`, `BlockPage`) |
 | `drawn`, `fromPage`, `changedLater` ([`src/saved.ts`](../src/saved.ts)) | What was saved from a tab as part of the main options: drawn over the agent's mockup each time, never written into it. `fromPage` finds the agent's element under one that the page points at, and a later change by the agent goes on top |
 | `describeSwitches`, `describeChoices`, `describeTabChoices` ([`src/index.ts`](../src/index.ts)) | A yes to the question, a choice to carry out while the main decision stays open, and which of them are part of the option chosen in the end |

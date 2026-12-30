@@ -1,6 +1,6 @@
 // reasonBoard interactive blocks: the developer adds a metric or a risk to a block, and takes off what doesn't matter
 // to them. They type a few words in place; the agent sends that one entry, never the block again. Used by the main
-// page (app.js), the deep dives (dive.js) and the tab of a component (tab-decision.js). The agent's data and the developer's changes come apart in the snapshot
+// page (app.js), the deep dives (dive.js) and the Component focus page (tab-decision.js). The agent's data and the developer's changes come apart in the snapshot
 // (src/items.ts) and are put together here, so only the blocks that changed are drawn again.
 // SECURITY: text nodes only, as everywhere.
 import { h, api, queuedHint, enhanceRefs } from './shared.js';
@@ -12,7 +12,7 @@ const LABEL = { metrics: 'label', risks: 'risk' }; // the field that names an it
 const [, , , place, name] = location.pathname.split('/');
 const diveOption = place === 'options' ? name : null;
 let page = diveOption ? { kind: 'dive', optionId: decodeURIComponent(diveOption) } : { kind: 'decision' };
-/** The page of one component shows the blocks of its own decision, and that can be another one later. */
+/** The Component focus page shows the blocks of its own decision, and that can be another one later. */
 export function setBlocksPage(next) {
   page = next;
 }

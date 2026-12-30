@@ -221,7 +221,7 @@ function result(d: PendingDecision, outcome: WaitResult, warnings: string[] = []
 // Where the developer was when they wrote: new UI they ask for goes on that page (see WHERE NEW UI GOES).
 function askedOn(d: PendingDecision, { page, focus }: Question): string {
   const own = d.focuses.find((f) => f.id === focus);
-  if (own) return ` · asked on: the tab of "${own.title}" on its own (${own.id})${aboutNow(own) ? `, which is about "${aboutNow(own)!.title}"` : ''}`;
+  if (own) return ` · asked on: Component focus of "${own.title}" (${own.id})${aboutNow(own) ? `, which is about "${aboutNow(own)!.title}"` : ''}`;
   if (!page) return '';
   if (page.kind === 'decision') return ' · asked on: the main page of the view';
   const name = d.request.options.find((o) => o.id === page.optionId)?.name ?? page.optionId;
@@ -331,7 +331,7 @@ const ELEMENT_CSS =
 
 // What the developer is talking about, and whether they expect to see a change or to read an answer. Said once, for every page.
 const WHAT_THEY_MEAN =
-  'WHAT THEY MEAN: each question says the tab it was sent from ("asked on") and what was on screen there. "This", "it", or a change that names nothing is about what they point at; else, on the tab of one component, about that component; ' +
+  'WHAT THEY MEAN: each question says the tab it was sent from ("asked on") and what was on screen there. "This", "it", or a change that names nothing is about what they point at; else, on the Component focus page, about that component; ' +
   'else about what was on screen. It is about something else only if they say so. If two readings are left, take the likeliest and say which in the answer. ' +
   'With the phone width on, a change of size or layout is for the phone; with the dark theme on, a change of color is for the dark theme: say so in the answer. Any other change is for all.\n' +
   'Then decide, for each question, what they expect to get, not by its grammar:\n' +
@@ -350,7 +350,7 @@ const PARTIAL_DECISIONS =
   'Then send with the answer partialDecisions [{"threadId","part":"Quick start right after the hero","optionId":"<the option it comes from, if any>","applied":{"files":["src/routes/+page.svelte"],"note":"one line, if there is something to know"}}]. ' +
   'In the same call, bring the page up to date: what each option still has left to do, and what the project is like now (revise.updateOptions, editBlocks). Mockups of "today" stay as they were when the page opened.\n' +
   '- It could be either, the project or only the page ("move x after y", about work that an option would do): change nothing yet. Say in the answer what you would change in the project, and send partialDecisions [{"threadId","part","optionId"}] without "applied": the page asks them, with a button for each. ' +
-  'Do not ask it in the answer too. A change to a mockup, or on the tab of one component, is for the page unless they name the project: no need to ask.\n' +
+  'Do not ask it in the answer too. A change to a mockup, or on the Component focus page, is for the page unless they name the project: no need to ask.\n' +
   '- It makes no sense without the rest of the option: change nothing, and say in the answer what else it needs.\n' +
   '"part" is what it is, in under 100 characters, in the language of the view. No decision record for it: it goes with the main decision.';
 
@@ -396,7 +396,7 @@ function describeTabBlocks(d: PendingDecision, asks: BlocksAsk[], call: string):
   const [first] = asks;
   const list = asks.map((x) => `${x.focusId}, "${x.title}"${x.more.length ? `: ${x.more.map((t) => `"${t}"`).join(', ')}` : ''}`).join('; ');
   return (
-    `BLOCKS FOR THE TAB OF A COMPONENT, still to send: ${list}. The page shows the options there and says that these are coming. ` +
+    `BLOCKS FOR THE COMPONENT FOCUS PAGE, still to send: ${list}. The page shows the options there and says that these are coming. ` +
     `Send them now, all in one call, with ${call}: tabDecisions [{"focusId":"${first!.focusId}","title":"${first!.title}","sections":[{"title":"${first!.more[0] ?? '...'}","blocks":[{"kind","title"?,"data"}]}]}]. ${TAB_BLOCKS} ${NO_TIME_ESTIMATES} ` +
     `If you no longer need one, say what is left: "more":[].${catalog}`
   );
@@ -404,7 +404,7 @@ function describeTabBlocks(d: PendingDecision, asks: BlocksAsk[], call: string):
 
 const taken = (t: TabDecision) => t.options.map((o) => `${o.id} "${o.name}": ${clipSource(JSON.stringify({ css: o.css, html: o.html, perOption: o.perOption }))}`).join('\n');
 
-// Questions asked on the tab of one component: what the tab is about, and whether that has changed.
+// Questions asked on the Component focus page: what the tab is about, and whether that has changed.
 function describeTabFocus(d: PendingDecision, questions: Question[]): string {
   return d.focuses
     .filter((f) => questions.some((q) => q.focus === f.id))
@@ -414,7 +414,7 @@ function describeTabFocus(d: PendingDecision, questions: Question[]): string {
       const no = f.asks.filter((x) => x.answer === 'no').map((x) => `"${x.subject}"`);
       const others = f.decisions.filter((x) => x !== t).map((x) => `"${x.title}"`);
       return [
-        `WHAT THE TAB ${f.id} IS ABOUT: ${t ? `"${t.title}"` : `the main decision, "${d.request.title}"`}, seen in "${f.title}". A developer often moves on while they look at one component: from the style of a page to the font of its headline, or its words. ` +
+        `WHAT THE COMPONENT FOCUS PAGE ${f.id} IS ABOUT: ${t ? `"${t.title}"` : `the main decision, "${d.request.title}"`}, seen in "${f.title}". A developer often moves on while they look at one component: from the style of a page to the font of its headline, or its words. ` +
           'They have if their message is about choosing something else for this component, that has alternatives of its own to compare. They have not if it is one change, a question about what is there, or which of the options there is better.',
         `If they have: do what they ask as always, and send with it tabDecisions [{"threadId","focusId":"${f.id}","ask":"the font of this headline"}]. Under your answer the page asks "Seems like you're focusing on <ask>. Do you want to change the decision focus for this tab?", with Yes and No, so do not ask it in the answer. ` +
           'ask: a few words that fit there, in the language of the view. Never change the focus on your own guess. If they already said it ("let\'s compare fonts for this"), do not ask: send its options, with the threadId.',
@@ -451,7 +451,7 @@ function describeSwitches(d: PendingDecision, { switches, reminder }: QuestionRe
   );
 }
 
-// They chose something on the tab of a component: the one thing here that the agent carries out while the main decision is open.
+// They chose something on a Component focus page: the one thing here that the agent carries out while the main decision is open.
 function describeChoices(d: PendingDecision, { choices, reminder }: QuestionResult, call: string): string {
   const list = choices
     .map(({ focusId, decision, choice }) => {
@@ -484,7 +484,7 @@ function describeChoices(d: PendingDecision, { choices, reminder }: QuestionResu
     .join('\n');
 }
 
-// Questions asked on the tab of one component: what it is like in each option, and how to change it there.
+// Questions asked on the Component focus page: what it is like in each option, and how to change it there.
 function describeAskedOnFocus(d: PendingDecision, questions: Question[]): string {
   const asked = d.focuses.filter((f) => !aboutNow(f) && questions.some((q) => q.focus === f.id));
   const now = asked.flatMap((f) =>
@@ -500,7 +500,7 @@ function describeAskedOnFocus(d: PendingDecision, questions: Question[]): string
     return states.length ? [`${f.id} is seen there in its state "${f.from.part}", and only that one changes: if the change is for ${states.map((x) => `"${x}"`).join(', ')} too, send those states with editBlocks. `] : [];
   });
   return (
-    'ASKED ON THE TAB OF ONE COMPONENT: the developer sees only that component there, in every option. To change it, in one option or in several, send with the answer: ' +
+    'ASKED ON THE COMPONENT FOCUS PAGE: the developer sees only that component there, in every option. To change it, in one option or in several, send with the answer: ' +
     `editElements [{"threadId","focusId":"${id}","perOption":{"<optionId>":{"html":"<the whole element>"},"<optionId>":{"css":"color:#0a7"}}}]. Only it changes, only in those options. html is for its text and markup. ${ELEMENT_CSS} ${others.join('')}` +
     'A change goes in every option, unless they name some, or point at it in one. The same change in each, fitted to its design; if they ask for ideas or other versions, a different one in each. "today" stays as it is: it shows the project. ' +
     'If they want several for each option, show the best and list the others in the answer. In the answer, one line per option with what it was and what it is now. ' +
@@ -545,7 +545,7 @@ function describeNewItems(d: PendingDecision, { newItems, reminder }: QuestionRe
     .map((x) => {
       const on = x.at.page;
       const own = on.kind === 'tab' ? d.focuses.find((f) => f.decisions.some((t) => t.id === on.id)) : undefined;
-      const page = on.kind === 'dive' ? `the deep dive of "${nameOf(on.optionId)}"` : on.kind === 'tab' ? `the tab of "${own?.title}" on its own, about "${own?.decisions.find((t) => t.id === on.id)?.title}"` : 'the main page of the view';
+      const page = on.kind === 'dive' ? `the deep dive of "${nameOf(on.optionId)}"` : on.kind === 'tab' ? `the Component focus page of "${own?.title}", about "${own?.decisions.find((t) => t.id === on.id)?.title}"` : 'the main page of the view';
       const reply = x.tabs ? `perOption, tabs: ${x.tabs.join(', ')}` : 'item';
       return `[requestId: ${x.requestId}] ${x.at.kind} block${x.at.title ? ` "${x.at.title}"` : ''} in "${x.at.sectionTitle}" on ${page}; send ${reply}; it lists: ${x.has.join(' | ')}\n<developer-item>\n${x.text}\n</developer-item>`;
     })
@@ -601,7 +601,7 @@ function describeQuestion(d: PendingDecision, outcome: QuestionResult): string {
       dives.length ? `requested ${dives.length} deep dive(s)` : '',
       outcome.focuses.length ? `opened ${outcome.focuses.length} component(s) on their own` : '',
       outcome.switches.length ? `changed what ${outcome.switches.length} tab(s) of a component are about` : '',
-      outcome.choices.length ? `chose something for ${outcome.choices.length} component(s) on their own tab` : '',
+      outcome.choices.length ? `chose something for ${outcome.choices.length} component(s) in Component focus` : '',
       suggestions.length ? 'pointed at something and wants questions to ask about it' : '',
       outcome.pick.length ? `took the option you recommended ("${outcome.pick[0]}") off the page` : '',
     ]
@@ -695,7 +695,7 @@ function describeQuestion(d: PendingDecision, outcome: QuestionResult): string {
           `changes only that element, in that option, whatever other elements share its classes. ${ELEMENT_CSS} ` +
           'If its markup or text changes, "html" with the whole element instead ("" takes it out). The other options stay as they are: if they ask for it in more than one, or in all the elements like it, use viewSections or editBlocks. ' +
           'To redo a whole section of a view: viewSections with that section, by its name, and the threadId. ' +
-          'If they ask to focus on it, or to compare only that component: focusViews [{"threadId","ref":"3","title":"Pre-order button","perOption":{"today":{"note":"..."},"<optionId>":{"note":"one short line: how it is there"}}}], which opens it in a tab of its own, in every option. If an option has it with other markup, add "find":"<its opening tag there>", or "missing":true.'
+          'If they ask to focus on it, or to compare only that component: focusViews [{"threadId","ref":"3","title":"Pre-order button","perOption":{"today":{"note":"..."},"<optionId>":{"note":"one short line: how it is there"}}}], which opens its Component focus page, with every option. If an option has it with other markup, add "find":"<its opening tag there>", or "missing":true.'
       );
     const onFocus = reminder ? '' : describeAskedOnFocus(d, questions);
     if (onFocus) parts.push(onFocus);
@@ -771,16 +771,16 @@ function inChat(d: PendingDecision): string {
   ].join('\n');
 }
 
-// What was chosen on the tabs of components, once there is a main choice: part of that option, or not.
+// What was chosen on Component focus pages, once there is a main choice: part of that option, or not.
 function describeTabChoices(d: PendingDecision, { id, name }: { id: string; name: string }): string {
   const { part, other, added } = chosenOnTabs(d, id, clipSource);
   if (!part.length && !other.length && !added.length) return '';
   return [
     part.length
-      ? `PART OF ${name}, chosen by the developer on the tab of one component. Build the option with them: for these they win over what the option had there. What is applied already stays; if the rest of the option needs it adjusted, say so.\n${part.join('\n')}`
+      ? `PART OF ${name}, chosen by the developer on a Component focus page. Build the option with them: for these they win over what the option had there. What is applied already stays; if the rest of the option needs it adjusted, say so.\n${part.join('\n')}`
       : '',
     other.length
-      ? `ALSO CHOSEN on the tab of one component, but NOT part of ${name}: ${name} wins. Where one of these does not fit it (another color, size, font or text than that option needs), the component follows ${name}. What is applied and fits stays; what is not applied is not to be done. Tell the developer what gives way.\n${other.join('\n')}`
+      ? `ALSO CHOSEN on a Component focus page, but NOT part of ${name}: ${name} wins. Where one of these does not fit it (another color, size, font or text than that option needs), the component follows ${name}. What is applied and fits stays; what is not applied is not to be done. Tell the developer what gives way.\n${other.join('\n')}`
       : '',
     added.length
       ? `ALREADY IN THE PROJECT, added ahead of this decision with only what a choice on a tab needed:\n${added.join('\n')}\nIf ${name} brings that too, build on it instead of adding it twice. If ${name} goes another way, ADAPT it: move, restyle or merge it so that what they chose stays and fits ${name}. ` +
@@ -811,7 +811,7 @@ function appliedStays(d: PendingDecision): string {
   const partial = partialLines(d).applied;
   return (
     (partial.length ? ` The partial decisions you already carried out stay in the project: do not undo them, and say so.\n${partial.join('\n')}` : '') +
-    (applied.length ? ` What you already applied from the tabs of components stays in the project: do not undo it, and say so.\n${applied.join('\n')}` : '') +
+    (applied.length ? ` What you already applied from Component focus pages stays in the project: do not undo it, and say so.\n${applied.join('\n')}` : '') +
     (d.focuses.some((f) => f.decisions.some((x) => x.saved?.length)) ? '\nWhat they saved there without applying it was for the main decision: do not do it.' : '')
   );
 }
@@ -821,9 +821,9 @@ function describeSaved(d: PendingDecision): string {
   const now = savedText(d, clipSource);
   if (now === (d.savedTold ?? '')) return '';
   d.savedTold = now;
-  if (!now) return 'The developer took out of the main options what they had saved from the tabs of components.';
+  if (!now) return 'The developer took out of the main options what they had saved from Component focus pages.';
   return (
-    'SAVED FROM THE TABS OF COMPONENTS: the developer made these part of main options. The page draws them in the mockups of those options, over what you sent, and they are built with the option they choose. ' +
+    'SAVED FROM COMPONENT FOCUS: the developer made these part of main options. The page draws them in the mockups of those options, over what you sent, and they are built with the option they choose. ' +
     'Nothing to send for this, and nothing to do in the project. Take them into account in your answers. To change one of those components in a main option, use editElements: what comes later wins. ' +
     `Each stays as it was when they saved it.\n${now}`
   );

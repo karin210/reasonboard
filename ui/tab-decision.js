@@ -1,4 +1,4 @@
-// reasonBoard: what the tab of one component is about, when it is no longer the main decision (src/tab-decision.ts).
+// reasonBoard: what a Component focus page is about, when it is no longer the main decision (src/tab-decision.ts).
 // Its options drawn on that component, as one of the main options has it; their pros and cons; the blocks that the agent
 // chose to assess them; the comparison; and, in the bar, what to do with one: apply it in the project now, or save it as part of the main options. The main decision stays
 // open, on its own page.

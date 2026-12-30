@@ -31,11 +31,11 @@
   together, section by section, so you always compare the same part. Turn off **Sync views** to move each one on its own.
 - **Mockups easier to tell apart:** each one has its option's name on a band joined to it, with more space between them. The band of the option you choose turns orange.
 - **Point at any element of a mockup:** the context picker now goes inside them. Zoom in, pick a button, ask for another color, and only that button changes, only in that option.
-- **Focus on one component:** press **Focus on this component** after picking it, or ask for it in the discussion, and a new tab compares only that component across the options,
+- **Component focus:** press **Focus on this component** after picking it, or ask for it in the discussion, and the Component focus page opens in a new tab, comparing only that component across the options,
   without its neighbors: just the component and what is behind it.
   What you write there is about that component, in every option: "bigger", "how would it look in green?" or "suggest other texts" change the mockups, and "why?" only gets an answer.
-- **A decision of its own for one component:** if you move on to something else on a component's tab (from the art style to the font of a title), the agent asks whether that tab should be about it.
-  Say yes and the tab compares options for that alone, with new blocks (metrics, risks, code, charts…) chosen to assess it. Then **Apply now**, and the agent changes that component in your project while the main decision stays open; or **Save change**, and it becomes part of the main decision.
+- **A decision of its own for one component:** if you move on to something else on the Component focus page (from the art style to the font of a title), the agent asks whether the page should be about it.
+  Say yes and the page compares options for that alone, with new blocks (metrics, risks, code, charts…) chosen to assess it. Then **Apply now**, and the agent changes that component in your project while the main decision stays open; or **Save change**, and it becomes part of the main decision.
   You pick which main options have it, all or some, and their mockups show it. If your choice needs something of a main option that your project doesn't have yet, a warning above the bar says so: apply only what it needs, or that whole option.
   If you choose another main option later, the agent adapts what it had added.
 - **Partial decisions:** apply one part of an option without choosing it. Write "meanwhile, move the quick start right after the hero" and the agent does only that in your project, with the main decision still open.

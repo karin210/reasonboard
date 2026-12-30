@@ -1,7 +1,7 @@
 // reasonBoard previews: a mockup of a UI component, or of an entire view, per option next to today's. They are compared
 // as one: the buttons, the zoom and the scroll position apply to all of them at once. With Sync views off, the zoom and
-// the scroll position are each mockup's own. The page of one component on its
-// own (ui/focus.js) draws the same mockups, each cut to that component.
+// the scroll position are each mockup's own. The Component focus page
+// (ui/focus.js) draws the same mockups, each cut to that component.
 // SECURITY: the agent's HTML never enters this page. Each mockup is a document of its own, served with a policy that runs
 // and loads nothing (src/preview.ts), in a sandboxed frame. This page only reads it, sets its theme, marks what doesn't
 // show when it is cut to one element (ui/isolate.js) and listens to it.

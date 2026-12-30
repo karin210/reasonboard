@@ -231,7 +231,7 @@ const TabDecisionId = z.string().regex(/^f\d{1,2}\.\d$/);
 export const DecisionSubmission = z.object({
   optionId: Id,
   rationale: z.string().trim().max(2000).optional(), // why, in their own words: optional in the decision bar
-  tab: z.object({ focusId: z.string().max(4), id: TabDecisionId }).optional(), // "Apply all of <option>", for a choice on the tab of a component that needs it
+  tab: z.object({ focusId: z.string().max(4), id: TabDecisionId }).optional(), // "Apply all of <option>", for a choice on a Component focus page that needs it
 });
 
 // The browser asks for a deep dive of one option.
@@ -256,7 +256,7 @@ export const MessagePage = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('dive'), optionId: Id }),
 ]);
 
-// Where blocks are: those pages, and the tab of one component when it has a decision of its own ("f1.1").
+// Where blocks are: those pages, and a Component focus page when it has a decision of its own ("f1.1").
 export const BlockPage = z.discriminatedUnion('kind', [...MessagePage.options, z.object({ kind: z.literal('tab'), id: TabDecisionId })]);
 export type BlockPage = z.infer<typeof BlockPage>;
 
@@ -290,7 +290,7 @@ export const MessageReference = z.object({
 /** How one element of a mockup changes. */
 const ElementChange = { css: ElementCss.optional(), html: z.string().max(12_000).optional() };
 
-// What the agent says about the tab of one component (src/tab-decision.ts): a question, the decision it is about now, or
+// What the agent says about a Component focus page (src/tab-decision.ts): a question, the decision it is about now, or
 // how the developer's choice there went. Its format travels in the tool results: the tools only say that it exists.
 const TabChange = { css: ElementCss.pipe(Css).optional(), html: Html.max(12_000).optional() };
 const Words = z.array(z.string().min(1).max(140)).max(4).optional();
@@ -385,7 +385,7 @@ export const DeveloperMessage = z
     text: z.string().trim().min(1).max(2000),
     references: z.array(MessageReference).max(10).optional(),
     page: MessagePage.optional(),
-    focus: FocusId.optional(), // written on the tab of one component
+    focus: FocusId.optional(), // written on the Component focus page
     screen: z.array(OnScreen).max(8).optional(), // what that tab showed then
     partial: z.object({ id: PartialId, answer: z.enum(['apply', 'show']) }).optional(), // a button under the agent's question about a partial decision
   })
@@ -539,12 +539,12 @@ export const ContinueDecision = z.object({
     .max(4)
     .default([])
     .describe('Sections of an entire view: the next ones, or a new version of one'),
-  focusViews: z.array(z.looseObject({}).pipe(FocusViewEntry)).max(4).default([]).describe('One component of the mockups, compared across the options in its own tab, as the result says'),
+  focusViews: z.array(z.looseObject({}).pipe(FocusViewEntry)).max(4).default([]).describe('The Component focus page: one component of the mockups compared across the options, as the result says'),
   tabDecisions: z
     .array(z.looseObject({ focusId: FocusId }).pipe(TabEntry))
     .max(4)
     .default([])
-    .describe('About the tab of one component, as the result says'),
+    .describe('About a Component focus page, as the result says'),
   partialDecisions: z.array(z.looseObject({ threadId: ThreadId }).pipe(PartialEntry)).max(4).default([]).describe('Parts of an option built early, as the result says'),
   suggestedQuestions: z
     .array(

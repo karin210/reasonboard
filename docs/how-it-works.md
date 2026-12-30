@@ -132,7 +132,7 @@ While a decision is open, the agent is in one of three states:
 | `src/source.ts` | A mockup's code copied from the project's files, and turned into plain HTML and CSS |
 | `src/preview.ts` | Component and view previews: what a mockup may contain, a view's sections in parts, an option's change on top of today's, the project's images in it, its document and its security policy |
 | `src/markup.ts` | Reads a mockup's HTML: finding the element the developer points at, changing it alone, and finding its counterpart in another option |
-| `src/focus.ts` | One component of the mockups on its own page: where it is in each option |
+| `src/focus.ts` | Component focus, one component of the mockups on its own: where it is in each option |
 | `src/tab-decision.ts` | What that page is about when it is no longer the main decision: its options, and applying or saving one |
 | `src/partial.ts` | Partial decisions: one part of an option built before the main choice, with the developer's yes when it isn't clear |
 | `src/saved.ts` | What was saved there as part of the main options, drawn over their mockups |
@@ -144,7 +144,7 @@ While a decision is open, the agent is in one of three states:
 | `src/files.ts` | Read-only project access: the file tree, the current content of files a deep dive lists, symbol definitions for editor links, and the images and fonts of component previews, with the safety checks |
 | `ui/index.html` | Main page skeleton |
 | `ui/dive.html` | Deep-dive page skeleton |
-| `ui/focus.html`, `ui/focus.js` | The page of one component: the same mockups, each cut to it |
+| `ui/focus.html`, `ui/focus.js` | The Component focus page: the same mockups, each cut to it |
 | `ui/shared.js` | Shared by every page: DOM helpers, API client, Markdown, the graph renderer and layout |
 | `ui/i18n.js`, `ui/locales/*.json` | The page's own text, one catalog per language; `en.json` is the source, with notes for translators. See [Languages](languages.md) |
 | `ui/app.js` | The main page: cards, overview, matrix, diagram |

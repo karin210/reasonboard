@@ -11,7 +11,7 @@ import { after, changeIn, drawn, drawOn, isPartOf, onPage, scopeOf, withSaved, t
 import type { TabEntry } from './schema.js';
 import type { PendingDecision } from './store.js';
 
-// What the tab of one component is about. It starts with the options of the decision, but the developer may move on to
+// What a Component focus page is about. It starts with the options of the decision, but the developer may move on to
 // something else there: from the art style of the page to the font of its headline. The agent asks whether to change the
 // focus of the tab, and then sends the options of that: a small decision of its own, linked to the main one. Its options
 // are drawn on the component as one of the main options has it (its "base"). The developer can have one applied now, for

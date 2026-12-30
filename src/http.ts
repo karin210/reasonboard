@@ -187,7 +187,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 200, 'text/html; charset=utf-8', html, { 'Content-Security-Policy': PAGE_CSP });
   }
 
-  // One component of the mockups on its own, across the options.
+  // Component focus: one component of the mockups on its own, across the options.
   const focus = FOCUS_ROUTE.exec(url.pathname);
   if (focus) {
     if (!isGet) return methodNotAllowed('GET');
@@ -321,7 +321,7 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, d: Pendin
     return sendJson(res, 200, { ok: true, ...r });
   }
 
-  // An element of a mockup in a tab of its own: the page draws it at once, and the agent completes it.
+  // Component focus on an element of a mockup: the page draws it at once, and the agent completes it.
   if (kind === 'focus') {
     const f = FocusRequest.safeParse(body.value);
     if (!f.success) return sendJson(res, 400, { error: 'invalid focus request' });
@@ -330,7 +330,7 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, d: Pendin
     return sendJson(res, 200, { ok: true, focusId: r.focus.id });
   }
 
-  // What the tab of one component is about, and what is chosen there: the main decision stays open.
+  // What a Component focus page is about, and what is chosen there: the main decision stays open.
   if (kind === 'tab') {
     const t = TabRequest.safeParse(body.value);
     if (!t.success) return sendJson(res, 400, { error: 'invalid tab request' });

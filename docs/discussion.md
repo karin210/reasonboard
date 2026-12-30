@@ -63,7 +63,7 @@ usually a few seconds later, they replace the note as chips, under the heading *
 - **−** collapses the suggestions to their heading, and **+** shows them again. They go away once you send the
   message. Or just write your own question under the reference.
 - **×** dismisses the note while the agent is still writing them.
-- **Focus on this component** also shows when you pick an element of a mockup: it [compares only that component](decision-view.md#one-component-on-its-own) in a new tab, at once.
+- **Focus on this component** also shows when you pick an element of a mockup: it [compares only that component](decision-view.md#component-focus) in a new tab, at once.
 
 The questions come from the agent through the same loop as everything else, so they work in any client:
 the pick reaches it like a question (`POST /api/decisions/<id>/question-suggestions`), and it answers with
@@ -116,13 +116,13 @@ thread says which block changed, and **Show it** takes you there.
   the agent's answer says what the problem is and what would work instead.
 - The metrics, risks and criteria you [added or took off](decision-view.md) count: the agent sees the block as you do, and what you took off can still be put back.
 - **An element of a mockup changes alone.** Pick one button and ask for another color: the other buttons, and the other options, stay as they are. To change it in every option, say so.
-- **On the [tab of one component](decision-view.md#one-component-on-its-own), a change goes in every option**, unless you name one. Ask for "other texts for each option" and each one shows its own. *Today* stays as it is.
+- **On the [Component focus page](decision-view.md#component-focus), a change goes in every option**, unless you name one. Ask for "other texts for each option" and each one shows its own. *Today* stays as it is.
 - You can also name the block instead of pointing at it, or just have it on screen: see below.
 
 ### Without pointing at anything
 
 Every message also says which tab you sent it from and what was on screen: the blocks, the tab each one was showing, and for a mockup its state, the phone width and the dark theme.
-So "make this shorter" is about what you were looking at, and on the [tab of one component](decision-view.md#one-component-on-its-own) everything is about that component.
+So "make this shorter" is about what you were looking at, and on the [Component focus page](decision-view.md#component-focus) everything is about that component.
 
 The agent decides by what you expect to get, not by how you word it:
 
@@ -147,7 +147,7 @@ element's source and answers with `editElements`: CSS for it alone, or its new m
 What was on screen travels with each message (`screen`, from `onScreen` in `ui/panel.js`). The server keeps what is really on the page, and it follows its block if the page changes before
 the agent reads it. How to tell a change from a question is in `WHAT_THEY_MEAN` ([`src/index.ts`](../src/index.ts)).
 
-A question asked on the tab of one component carries the component's id (`focus`). The agent gets its markup in every option (`componentNow`, [`src/focus.ts`](../src/focus.ts)) and
+A question asked on the Component focus page carries the component's id (`focus`). The agent gets its markup in every option (`componentNow`, [`src/focus.ts`](../src/focus.ts)) and
 answers with one `editElements` entry: the `focusId`, and the change for each option (`perOption`).
 
 If the question is about something else than the main decision, the agent does what was asked and sends `tabDecisions` with `ask`: the page puts [the question](decision-view.md#a-decision-of-its-own) under its answer,

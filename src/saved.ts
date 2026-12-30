@@ -5,7 +5,7 @@ import type { Mockup } from './preview.js';
 import type { PendingDecision } from './store.js';
 import type { Change, TabDecision, TabOption } from './tab-decision.js';
 
-// What the developer saved on the tab of a component, as part of the main options they picked. It is never written into
+// What the developer saved on a Component focus page, as part of the main options they picked. It is never written into
 // what the agent sent: it is drawn over it each time. So it can be taken out again, an option that comes later has it
 // too, and a new version of a section does not lose it.
 

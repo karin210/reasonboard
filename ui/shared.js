@@ -61,7 +61,7 @@ export function watchPresence(report) {
   });
 }
 export const pageUrl = (optionId) => `/d/${decisionId}${optionId ? `/options/${encodeURIComponent(optionId)}` : ''}?t=${encodeURIComponent(token)}`;
-/** The page of one component of the mockups (ui/focus.js). */
+/** The Component focus page: one component of the mockups (ui/focus.js). */
 export const focusUrl = (id) => pageUrl().replace('?', `/focus/${encodeURIComponent(id)}?`);
 /** The link under a page's title to the one it was opened from: the main page, or the deep dive of an option. In its own tab if it is still open. */
 export const backLink = (optionId) =>

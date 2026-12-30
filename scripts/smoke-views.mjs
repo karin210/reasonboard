@@ -1,5 +1,5 @@
 // Smoke test for entire views and their elements (run after `npm run build`): sections that come in parts, one element
-// changed alone, and one component on its own page. Plays the developer (raw HTTP, like the page) and the agent.
+// changed alone, and the Component focus page. Plays the developer (raw HTTP, like the page) and the agent.
 // Usage: node scripts/smoke-views.mjs
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -174,7 +174,7 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   check('a malformed element -> 400', (await http(info, 'POST', '/messages', { text: 'x', references: [{ key: '9', context: 'c', target: target({ tab: 'warm', n: 'x' }) }] })).status === 400);
 }
 
-// 4. One component on its own
+// 4. Component focus
 {
   const info = await open(withTabs(tabs));
   const url = (id, token = info.token) => fetch(`${origin}/d/${info.id}/focus/${id}?t=${token}`);
@@ -218,7 +218,7 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   check('changed there: the view has it, and it is still the one shown', dark.ok && f3.tabs.night.status === 'there' && f3.tabs.night.n === at[0], dark.error ?? `${JSON.stringify(f3.tabs.night)} ${at}`);
 }
 
-// 4b. A change asked for on the page of one component, in several options at once
+// 4b. A change asked for on the Component focus page, in several options at once
 {
   const info = await open(withTabs(tabs));
   const docs = async () => ({ today: await doc(info, 'today'), warm: await doc(info, 'warm'), night: await doc(info, 'night') });
@@ -648,11 +648,11 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   const focus = await tool('wait_decision', { decisionId });
   check('a component on its own: what to send', focus.includes('COMPONENTS ON THEIR OWN') && focus.includes('[focusId: f1]') && focus.includes('focusViews') && focus.includes('The page shows it in: "today", "warm", "night"'), focus);
   check('how to tell a change from a question, once', question.split('WHAT THEY MEAN').length === 2 && question.includes('how would it look with') && question.includes('- AN ANSWER: why'), question);
-  check('no word of its tab before it is asked on it', !question.includes('ASKED ON THE TAB') && !focus.includes('ASKED ON THE TAB'));
+  check('no word of its tab before it is asked on it', !question.includes('ASKED ON THE COMPONENT FOCUS') && !focus.includes('ASKED ON THE COMPONENT FOCUS'));
   await tool('continue_decision', { decisionId, focusViews: [{ focusId: 'f1', perOption: {} }] });
   await post('/messages', { text: 'How would it look bigger?', focus: 'f1', page: { kind: 'decision' }, screen: [{ at: VIEW, phone: true, dark: true }] });
   const there = await tool('wait_decision', { decisionId });
-  check('asked on its tab: its markup in every option, how to change it in several, and how they were looking at it', there.includes('ASKED ON THE TAB OF ONE COMPONENT') && there.includes('Shop from $14</button></component>') && ['today', 'warm', 'night'].every((x) => new RegExp(`(in="[^"]*|is not in: .*)\\b${x}\\b`).test(there)) && there.includes('"focusId":"f1","perOption"') && there.includes('(f1), seen in: phone width, dark theme') && there.includes(`in its block (${VIEW})`), there);
+  check('asked on its tab: its markup in every option, how to change it in several, and how they were looking at it', there.includes('ASKED ON THE COMPONENT FOCUS PAGE') && there.includes('Shop from $14</button></component>') && ['today', 'warm', 'night'].every((x) => new RegExp(`(in="[^"]*|is not in: .*)\\b${x}\\b`).test(there)) && there.includes('"focusId":"f1","perOption"') && there.includes('(f1), seen in: phone width, dark theme') && there.includes(`in its block (${VIEW})`), there);
   const bigger = await tool('continue_decision', { decisionId, answers: [{ threadId: 't2', answer: 'Bigger.' }], editElements: [{ threadId: 't2', focusId: 'f1', perOption: { warm: { css: 'font-size:2em;.dark &{color:gold}@media(max-width:600px){font-size:3em}' } } }] });
   const styled = await (await fetch(`${base}/d/${decisionId}/preview?${new URLSearchParams({ t: token, at: VIEW, tab: 'warm', state: 0 })}`)).text();
   check('its css can be for the dark theme and the phone alone', styled.includes('{font-size:2em;.dark &{color:gold}@media(max-width:600px){font-size:3em}}'), bigger);
@@ -663,19 +663,19 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   await tool('continue_decision', { decisionId, answers: [{ threadId: 't3', answer: 'x' }] });
   await post('/messages', { text: 'What fonts could work here?', focus: 'f1', page: { kind: 'decision' } });
   const moved = await tool('wait_decision', { decisionId });
-  check('asked on a tab: how to tell that they moved on, and to ask', moved.includes('WHAT THE TAB f1 IS ABOUT: the main decision') && moved.includes('"ask":"the font of this headline"') && moved.includes('Never change the focus on your own guess') && !seen.includes('WHAT THE TAB'), moved);
+  check('asked on a tab: how to tell that they moved on, and to ask', moved.includes('WHAT THE COMPONENT FOCUS PAGE f1 IS ABOUT: the main decision') && moved.includes('"ask":"the font of this headline"') && moved.includes('Never change the focus on your own guess') && !seen.includes('WHAT THE COMPONENT FOCUS PAGE'), moved);
   await tool('continue_decision', { decisionId, answers: [{ threadId: 't4', answer: 'x' }], tabDecisions: [{ focusId: 'f1', threadId: 't4', ask: 'the font of this button' }] });
   await post('/tab', { focusId: 'f1', do: { action: 'answer', answer: 'yes' } });
   const go = await tool('wait_decision', { decisionId });
   check('they said yes: what to send', go.includes('NEW FOCUS FOR A TAB') && go.includes('the font of this button') && go.includes('"options":[{"id"'), go);
   const option = (id, css) => ({ id, name: id, summary: id, css });
   const owed = await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', title: 'Choose the font', options: [option('serif-one', 'font-family:serif'), option('mono-one', 'font-family:monospace')], more: ['What loads'] }] });
-  check('its options sent: the blocks that assess the new subject, chosen for it', go.includes('"more":["What loads"') && owed.includes('BLOCKS FOR THE TAB OF A COMPONENT') && owed.includes('f1, "Choose the font": "What loads"') && owed.includes('Do not repeat or adapt the blocks of the main decision') && owed.includes('- metrics: '), owed);
+  check('its options sent: the blocks that assess the new subject, chosen for it', go.includes('"more":["What loads"') && owed.includes('BLOCKS FOR THE COMPONENT FOCUS PAGE') && owed.includes('f1, "Choose the font": "What loads"') && owed.includes('Do not repeat or adapt the blocks of the main decision') && owed.includes('- metrics: '), owed);
   const complete = await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', sections: [{ title: 'What loads', blocks: [{ kind: 'metrics', perOption: { 'serif-one': [{ label: 'Files', after: 0, better: 'lower' }], 'mono-one': [{ label: 'Files', after: 1, better: 'lower' }] } }] }] }] });
   check('all there: not asked for again', !complete.includes('BLOCKS FOR THE TAB'), complete);
   await post('/messages', { text: 'Bigger', focus: 'f1', page: { kind: 'decision' }, screen: [{ at: VIEW, tab: 'warm' }, { at: 'tab:f1.1/0.0', tab: 'mono-one' }] });
   const inTab = await tool('wait_decision', { decisionId });
-  check('asked there after: the options of the tab, not how to change the main ones', inTab.includes('which is about "Choose the font"') && inTab.includes('serif-one "serif-one": {"css":"font-family:serif"}') && !inTab.includes('ASKED ON THE TAB OF ONE COMPONENT') && inTab.includes('seen in: tab "Warm and direct" (warm)'), inTab);
+  check('asked there after: the options of the tab, not how to change the main ones', inTab.includes('which is about "Choose the font"') && inTab.includes('serif-one "serif-one": {"css":"font-family:serif"}') && !inTab.includes('ASKED ON THE COMPONENT FOCUS PAGE') && inTab.includes('seen in: tab "Warm and direct" (warm)'), inTab);
   check('and its blocks: which there are, which was on screen, and where a new one goes', inTab.includes('The blocks on this tab, by address: tab:f1.1/0.0 metrics "What loads"') && inTab.includes('on screen: tab:f1.1/0.0 metrics "What loads" (tab "mono-one" (mono-one))') && inTab.includes('goes on this tab, not in the overview'), inTab);
   await tool('continue_decision', { decisionId, answers: [{ threadId: 't5', answer: 'x' }] });
   await post('/tab', { focusId: 'f1', do: { action: 'choose', id: 'f1.1', optionId: 'mono-one', base: 'warm', in: ['warm'] } });
@@ -689,7 +689,7 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   await post('/tab', { focusId: 'f1', do: { action: 'save', id: 'f1.1', optionId: 'serif-one', in: ['night'] } });
   await post('/messages', { text: 'Why?', page: { kind: 'decision' } });
   const told = await tool('wait_decision', { decisionId });
-  check('saved: the agent knows with the next question, once', told.includes('SAVED FROM THE TABS OF COMPONENTS') && told.includes('serif-one, in "After dark" (night), not applied. {"css":"font-family:serif"}'), told);
+  check('saved: the agent knows with the next question, once', told.includes('SAVED FROM COMPONENT FOCUS') && told.includes('serif-one, in "After dark" (night), not applied. {"css":"font-family:serif"}'), told);
   await tool('continue_decision', { decisionId, answers: [{ threadId: 't6', answer: 'x' }] });
   await post('/messages', { text: 'And?', page: { kind: 'decision' }, threadId: 't6' });
   check('and not again', !(await tool('wait_decision', { decisionId })).includes('SAVED FROM'));
@@ -714,7 +714,7 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   child.kill();
 }
 
-// 9b. "Apply all of <option>": the main decision, made from the tab of a component
+// 9b. "Apply all of <option>": the main decision, made from a Component focus page
 {
   const info = await open(withTabs(tabs));
   const { type, ...own } = target(await element(info, 'warm', 'card', 1));

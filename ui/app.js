@@ -200,7 +200,7 @@ function renderPartials(all) {
   );
 }
 
-// What the developer chose for one component, on a tab of its own, while this decision is open.
+// What the developer chose for one component, on its Component focus page, while this decision is open.
 function renderTabChoices(list) {
   const key = JSON.stringify(list);
   if (key === state.tabChoices) return;
