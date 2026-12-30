@@ -151,6 +151,7 @@ function applySnapshot(data) {
     enableExport($('main'));
   }
   updateItems(data, typing);
+  renderPartials(data.partialDecisions ?? []);
   renderTabChoices(data.tabChoices ?? []);
   flashEdited(data);
   const answered = state.optionRequests.filter((x) => (x.optionId || x.reason) && wasAsked.has(x.requestId));
@@ -159,7 +160,7 @@ function applySnapshot(data) {
   for (const x of answered) if (x.optionId) flashCard(x.optionId); // its card took the placeholder's place
   panel.update(data);
   // project references -> editor links (only real files / defined symbols are linked)
-  for (const id of ['context', 'rec', 'preface', 'options', 'overview']) enhanceRefs($(id));
+  for (const id of ['context', 'rec', 'preface', 'options', 'partials-list', 'overview']) enhanceRefs($(id));
   renderDiveStatus();
   renderStatus();
   if (data.status !== 'pending' && !state.closed) showClosed(data.status);
@@ -175,6 +176,28 @@ async function dropSaved(button, { focusId, id, optionId }) {
   } catch {
     button.disabled = false;
   }
+}
+
+// Parts of an option that the agent built already, because the developer asked for them in the discussion.
+function renderPartials(all) {
+  const list = all.filter((x) => x.status === 'applied');
+  const key = JSON.stringify(list);
+  if (key === state.partials) return;
+  state.partials = key;
+  $('partials').hidden = !list.length;
+  $('partials-list').replaceChildren(
+    ...list.map((x) =>
+      h(
+        'li',
+        {},
+        h('strong', {}, x.part),
+        x.option ? ` · ${tr('partial.from', { option: x.option })}` : null,
+        h('span', { class: 'tab-state is-applied' }, tr('tab.state.applied')),
+        x.files.length ? h('p', { class: 'partial-files' }, tr('tab.files'), ' ', ...x.files.flatMap((f, i) => [i ? ', ' : '', h('code', {}, f)])) : null,
+        x.note ? h('p', { class: 'partial-files' }, x.note) : null
+      )
+    )
+  );
 }
 
 // What the developer chose for one component, on a tab of its own, while this decision is open.

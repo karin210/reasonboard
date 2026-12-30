@@ -129,8 +129,10 @@ The agent decides by what you expect to get, not by how you word it:
 | You write | You get |
 |---|---|
 | "Change x", "bigger", "how would it look with…?", "what if it were…?", "other ideas for…?" | The change, on the page. The answer says what it was, so you can ask for it back |
+| "Meanwhile, move x", "apply that part already", "do x in the project" | That part, in your project, with the decision still open: a [partial decision](decision-view.md#partial-decisions) |
 | "Why…?", "which is better?", "would this work on…?" | An answer. Nothing changes, though the agent may offer to |
 | Something unclear | A change if it's about how something looks. If it's about facts (scores, numbers, the recommendation), only an answer |
+| "Move x after y", which could be about the project or only the page | A question with two buttons: **Apply it in the project** or **Only show it here** |
 
 On phone width, a change of size or layout is for the phone; in the dark theme, a change of color is for the dark theme.
 
@@ -153,6 +155,9 @@ with **Yes, change it** and **No, keep it**. A yes comes back in the next result
 
 After the options, the agent sends `sections`: blocks chosen to assess the new subject. If it sends the options alone, the next result asks for them, before any more waiting (`pendingTabBlocks`, `TAB_BLOCKS` in `src/index.ts`).
 Their addresses start with `tab:` (`tab:f1.1/0.0`), so pointing at one, `editBlocks`, `blockItems` and what was on screen work as on the other pages.
+
+For a [partial decision](decision-view.md#partial-decisions), the agent sends `partialDecisions` with its answer: with `applied` if it is done, or without it to have the page ask. Each button sends a normal message in the same thread,
+which also says which one was pressed (`partial`), so it can be cancelled like any other. Once the page has asked, the server takes `applied` only after a yes, and after a yes it takes no answer that leaves out how it went ([`src/partial.ts`](../src/partial.ts)).
 
 ## The loop
 
@@ -265,7 +270,8 @@ Any message the developer sent that hasn't been answered yet can be cancelled:
 
 | Limit | Value |
 |---|---|
-| Questions per decision | 12 (refunded when a queued message is cancelled) |
+| Questions per decision | 12 (refunded when a queued message is cancelled; the buttons of a partial decision don't count) |
+| Partial decisions | 20 per decision |
 | Topics per decision | 8 |
 | Question length | 2000 characters |
 | Topic title | 80 characters (developer), 60 (agent) |

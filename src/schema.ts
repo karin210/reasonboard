@@ -294,6 +294,7 @@ const ElementChange = { css: ElementCss.optional(), html: z.string().max(12_000)
 // how the developer's choice there went. Its format travels in the tool results: the tools only say that it exists.
 const TabChange = { css: ElementCss.pipe(Css).optional(), html: Html.max(12_000).optional() };
 const Words = z.array(z.string().min(1).max(140)).max(4).optional();
+const Applied = z.object({ files: z.array(z.string().min(1).max(300)).max(30).default([]), note: z.string().trim().min(1).max(300).optional() });
 const TabEntry = z.object({
   focusId: z.string(),
   threadId: z.string().optional(),
@@ -312,13 +313,43 @@ const TabEntry = z.object({
   seenIn: z.string().optional(),
   sections: Overview.optional(), // blocks that assess it, checked with its own options
   more: z.array(z.string().min(1).max(40)).max(6).optional(), // the titles of the ones to come
-  applied: z.object({ files: z.array(z.string().min(1).max(300)).max(30).default([]), note: z.string().trim().min(1).max(300).optional() }).optional(),
+  applied: Applied.optional(),
   blocked: z.string().trim().min(1).max(300).optional(), // what the project is missing for their choice
   least: z.string().trim().min(1).max(300).optional(), // with "blocked": what adding only what it needs would be
 });
 export type TabEntry = z.infer<typeof TabEntry>;
 
+// One part of an option, built before the main decision (src/partial.ts). Its format travels in the results too.
+const PartialId = z.string().regex(/^p\d{1,2}$/, 'an id from the question result, e.g. "p1"');
+const PartialEntry = z.object({
+  threadId: z.string(),
+  id: PartialId.optional(), // one that is there; none: a new one
+  part: z.string().trim().min(1).max(100).optional(),
+  optionId: Id.optional(), // the option it comes from
+  applied: Applied.optional(), // without it, a new one is asked about
+  blocked: z.string().trim().min(1).max(300).optional(),
+  undone: z.literal(true).optional(),
+});
+export type PartialEntry = z.infer<typeof PartialEntry>;
+
 const FocusId = z.string().regex(/^f\d{1,2}$/, 'a focusId from the question result, e.g. "f1"');
+// Its format travels in the results that ask for it.
+const FocusViewEntry = z.object({
+  focusId: FocusId.optional(), // one the developer opened
+  threadId: ThreadId.optional(), // or, to open one they asked for: the question
+  ref: z.string().regex(/^#?\d{1,6}$/).optional(), // and the number of the reference to the element
+  title: z.string().trim().min(1).max(48).optional(),
+  perOption: z
+    .record(
+      z.string(),
+      z.object({
+        find: z.string().min(1).max(4000).optional(), // the element's opening tag there, exactly as in the markup
+        missing: z.literal(true).optional(), // it is not in that option
+        note: z.string().trim().min(1).max(160).optional(), // how this component is there, compared with the others
+      })
+    )
+    .default({}),
+});
 /** The developer opens one element of the mockups on its own. */
 export const FocusRequest = z.object({ target: z.object({ ...BlockSpot, kind: z.literal('preview'), element: PointedElement }) });
 export type FocusTarget = z.infer<typeof FocusRequest>['target'];
@@ -356,6 +387,7 @@ export const DeveloperMessage = z
     page: MessagePage.optional(),
     focus: FocusId.optional(), // written on the tab of one component
     screen: z.array(OnScreen).max(8).optional(), // what that tab showed then
+    partial: z.object({ id: PartialId, answer: z.enum(['apply', 'show']) }).optional(), // a button under the agent's question about a partial decision
   })
   .refine((m) => !(m.threadId !== undefined && m.topic !== undefined), {
     message: 'a reply (threadId) cannot set a topic',
@@ -507,33 +539,13 @@ export const ContinueDecision = z.object({
     .max(4)
     .default([])
     .describe('Sections of an entire view: the next ones, or a new version of one'),
-  focusViews: z
-    .array(
-      z.object({
-        focusId: FocusId.optional().describe('One the developer opened'),
-        threadId: ThreadId.optional().describe('Or, to open one they asked for: the question'),
-        ref: z.string().regex(/^#?\d{1,6}$/).optional().describe('and the number of the reference to the element'),
-        title: z.string().trim().min(1).max(48).optional(),
-        perOption: z
-          .record(
-            z.string(),
-            z.object({
-              find: z.string().min(1).max(4000).optional().describe("The element's opening tag there, exactly as in the markup"),
-              missing: z.literal(true).optional().describe('It is not in that option'),
-              note: z.string().trim().min(1).max(160).optional().describe('How this component is there, compared with the others'),
-            })
-          )
-          .default({}),
-      })
-    )
-    .max(4)
-    .default([])
-    .describe('One component of the mockups, compared across the options in its own tab'),
+  focusViews: z.array(z.looseObject({}).pipe(FocusViewEntry)).max(4).default([]).describe('One component of the mockups, compared across the options in its own tab, as the result says'),
   tabDecisions: z
     .array(z.looseObject({ focusId: FocusId }).pipe(TabEntry))
     .max(4)
     .default([])
     .describe('About the tab of one component, as the result says'),
+  partialDecisions: z.array(z.looseObject({ threadId: ThreadId }).pipe(PartialEntry)).max(4).default([]).describe('Parts of an option built early, as the result says'),
   suggestedQuestions: z
     .array(
       z.object({

@@ -56,6 +56,15 @@
       <p id="options-says" class="visually-hidden" role="status" data-noexport></p>
     </section>
 
+    <!-- Parts of an option that are in the project already, with the decision still open (app.js renderPartials). -->
+    <section id="partials" class="block" aria-labelledby="partials-h" hidden>
+      <header class="block-head">
+        <h2 id="partials-h" data-i18n="partial.list">Partial decisions</h2>
+      </header>
+      <ul id="partials-list" class="tab-list"></ul>
+      <p class="hint" data-i18n="partial.list.hint">Already in your project, with the main decision still open. When you choose an option, the agent builds on these, or adapts them if it goes another way. To take one out, ask in the discussion.</p>
+    </section>
+
     <!-- What was chosen for one component, on a tab of its own (app.js renderTabChoices). -->
     <section id="tab-choices" class="block" aria-labelledby="tab-choices-h" hidden>
       <header class="block-head">

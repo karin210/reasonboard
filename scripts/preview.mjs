@@ -165,12 +165,29 @@ for (;;) {
     tabDecisions.push({ focusId: x.focusId, sections: simulatedFontBlocks() });
   }
   if (outcome.choices.length) await new Promise((r) => setTimeout(r, 3000));
+  // Demo of partial decisions: "meanwhile, move..." does it in the project at once; "move..." alone makes the agent ask first.
+  const partialDecisions = [];
+  const partOfIt = (threadId, extra) => ({ threadId, ...extra, applied: { files: ['app/page.tsx'], note: 'Nothing was really changed (simulated).' } });
+  const from = decision.request.options[0];
+  const lessLeft = () => (revise = { updateOptions: [{ id: from.id, summary: `${from.summary} One part is in the project already (simulated).` }], addOptions: revise?.addOptions ?? [] });
   for (const { focusId, choice } of outcome.choices)
     tabDecisions.push(choice.optionId === 'courier' && !choice.only ? { focusId, blocked: 'The headline is part of the new hero, which the project does not have yet (simulated).', ...(choice.base === decision.request.options[0].id ? { least: 'Adds the headline to the hero there is now; its photo and its button stay as they are (simulated).' } : {}) } : { focusId, applied: { files: ['app/components/hero.tsx'], note: 'Nothing was really changed (simulated).' } });
   for (const q of outcome.questions) {
     const block = (q.references ?? []).map((r) => pointedBlock(decision, r)).find(Boolean);
     const asked = q.text.replace(/^Reference: #\d+\s*$/gm, '').trim();
     const a = answers.find((x) => x.threadId === q.threadId);
+    const said = q.partials?.at(-1);
+    const now = /\b(meanwhile|already|in the project|mientras|en el proyecto)(?!\p{L})/iu.test(asked);
+    if (said || now || /^(move|mueve)(?!\p{L})/iu.test(asked)) {
+      aboutBlocks.add(q.threadId);
+      const apply = said ? said.answer === 'apply' : now;
+      if (apply) await new Promise((r) => setTimeout(r, 2000));
+      if (apply) partialDecisions.push(partOfIt(q.threadId, said ? { id: said.id } : { part: 'The part you asked for', optionId: from.id }));
+      else if (!said) partialDecisions.push({ threadId: q.threadId, part: 'The part you asked for', optionId: from.id });
+      if (apply) lessLeft();
+      a.answer = apply ? 'Done in the project: only that part (simulated).' : said ? 'I changed it on this page only (simulated).' : 'I would move that section and keep the rest as it is (simulated).';
+      continue;
+    }
     // On the tab of one component: "suggest", "change", "how would it look"... changes it in each option; "why", "which"... only answers.
     const own = decision.focuses.find((f) => f.id === q.focus);
     const tab = own && aboutNow(own);
@@ -270,7 +287,7 @@ for (;;) {
   const viewSections = outcome.views.map(({ block }) => rest.get(block)?.shift()).filter(Boolean);
   if (viewSections.length || nextSections) await new Promise((r) => setTimeout(r, nextSections ? 3500 : 1500));
   const suggestedQuestions = (outcome.suggestions ?? []).map((x) => simulatedSuggestions(x));
-  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks, editElements, focusViews, tabDecisions }), viewSections, nextSections }, { signal: ac.signal });
+  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks, editElements, focusViews, tabDecisions, partialDecisions }), viewSections, nextSections }, { signal: ac.signal });
   if (!r.ok) {
     console.error('continue failed:', r.error);
     process.exit(1);

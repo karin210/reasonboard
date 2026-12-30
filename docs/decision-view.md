@@ -326,6 +326,27 @@ options next to the conversation.
 
 How answers, queueing and revisions work: [Discussion](discussion.md).
 
+## Partial decisions
+
+Sometimes you aren't ready to choose, but one part of an option is already clear to you. A **partial decision** puts that part in your project now and leaves the main decision open.
+
+**An example.** You are deciding the order of the sections of a home page, with three options. You don't know yet which one you want, but one thing is already obvious: the *Quick start* belongs right after the hero.
+Write in the discussion: "Meanwhile, move the quick start right after the hero". The agent moves that section in your project and nothing else. The three options are still there, brought up to date with what is already done, and you keep comparing.
+
+- **Say that you want it in the project,** with words like "meanwhile", "apply that already" or "in the project". The agent does it without asking again.
+- **If it isn't clear** ("move the quick start after the hero" could also be about the page you are looking at), the agent changes nothing, says what it would do, and the page asks you:
+  - **Apply it in the project:** the agent does it now.
+  - **Only show it here:** the options and blocks on the page change, and your project doesn't.
+- **Only that part.** The agent changes the least that the part needs to work, and never takes it as your choice of an option. If it makes no sense without the rest of the option, it says what else it needs and changes nothing.
+- **The page keeps track.** **Partial decisions**, on the main page, lists what is in your project already, the option it comes from and the files that changed.
+- **To take one out,** ask in the discussion.
+- **When you choose an option,** the agent builds on the partial decisions that are part of it. If the option goes another way, it adapts them, and removes one only if the two can't work together, telling you which and why. They go in the [decision record](#decision-record), a line each.
+- **If you stop the task,** what was applied stays in your project.
+
+Up to 20 per decision. Answering with the buttons doesn't use up your questions.
+
+On the tab of one component with [a decision of its own](#a-decision-of-its-own), **Apply now** does the same for that component.
+
 ## Decision bar
 
 The final step, and the only place to finish. It's pinned at the bottom of every page of the decision, the deep

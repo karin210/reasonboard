@@ -134,6 +134,7 @@ While a decision is open, the agent is in one of three states:
 | `src/markup.ts` | Reads a mockup's HTML: finding the element the developer points at, changing it alone, and finding its counterpart in another option |
 | `src/focus.ts` | One component of the mockups on its own page: where it is in each option |
 | `src/tab-decision.ts` | What that page is about when it is no longer the main decision: its options, and applying or saving one |
+| `src/partial.ts` | Partial decisions: one part of an option built before the main choice, with the developer's yes when it isn't clear |
 | `src/saved.ts` | What was saved there as part of the main options, drawn over their mockups |
 | `src/record.ts` | What the agent is told after a decision: how to record it in the project, what the view showed, and to ask before building |
 | `src/handoff.ts` | Checks the request, opens the decision, opens the browser, how long one call waits in each client, `continueDecision` rules |

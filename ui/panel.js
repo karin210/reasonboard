@@ -25,7 +25,7 @@ const WIDTH_KEY = 'reasonboard:panel-width'; // the same for every decision
  *   page its block is on, and, if the tab has a decision of its own, the main option it is seen in
  */
 export function createPanel({ bar, refresh, onClosed, examples, focus = null }) {
-  const data = { threads: [], revisions: [], edits: [], focuses: [], removedOptions: [], req: null, questionsAsked: 0, maxQuestions: 12, maxTopics: 8, agentAway: false, agentSilent: false, agentWaiting: false, questionSuggestions: [] };
+  const data = { threads: [], revisions: [], edits: [], focuses: [], partials: [], removedOptions: [], req: null, questionsAsked: 0, maxQuestions: 12, maxTopics: 8, agentAway: false, agentSilent: false, agentWaiting: false, questionSuggestions: [] };
   const ui = { open: false, active: null, sending: false, closed: false, seen: {}, drafts: {}, suggest: null, ...load() };
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel(`reasonboard-${decisionId}`) : null;
   // The context picker's references in the message being written (see "references" below). Declared
@@ -650,6 +650,10 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
         if (ask.threadId === t.id) items.push({ at: ask.at, ord: 4e6 + j, el: switchNote(x, ask) });
       })
     );
+    data.partials.forEach((x, j) => {
+      const el = x.threadId === t.id && partialNote(x);
+      if (el) items.push({ at: x.doneAt ?? x.at, ord: 5e6 + j, el });
+    });
     items.sort((a, b) => a.at - b.at || a.ord - b.ord);
 
     let status = null;
@@ -761,6 +765,37 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
       await refresh();
     } catch (e) {
       showComposerError(tr('tab.error', { error: serverText(e.message ?? e) }));
+      for (const b of buttons.children) b.disabled = false;
+    }
+  }
+
+  // One part of an option, to build before the decision: the agent asks where they want it, or says how it went.
+  function partialNote({ id, threadId, part, status, reason }) {
+    if (status === 'applied') return h('li', { class: 'sysnote' }, tr('partial.applied', { part }));
+    if (status === 'undone') return h('li', { class: 'sysnote' }, tr('partial.undone', { part }));
+    if (status === 'blocked') return h('li', { class: 'sysnote' }, tr('partial.blocked', { part }), ' ', reason);
+    if (status !== 'asked') return null; // their answer is a message of its own
+    const reply = (answer, text, said, cls) =>
+      h('button', { type: 'button', class: `btn ${cls}`, disabled: ui.closed, onclick: (e) => answerPartial({ id, threadId, answer, text: said }, e.currentTarget.parentElement) }, text);
+    return h(
+      'li',
+      { class: 'msg agent switch-ask' },
+      h('p', {}, tr('partial.ask', { part })),
+      h('div', { class: 'switch-ways' }, reply('apply', tr('partial.apply'), tr('partial.apply.said', { part }), 'btn-primary'), reply('show', tr('partial.show'), tr('partial.show.said', { part }), 'btn-plain'))
+    );
+  }
+  async function answerPartial({ id, threadId, answer, text }, buttons) {
+    for (const b of buttons.children) b.disabled = true;
+    try {
+      const r = await api('/messages', { method: 'POST', body: JSON.stringify({ threadId, text, partial: { id, answer }, page: here, ...(focus ? { focus: focus.id } : {}), screen: onScreen() }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 404 || (r.status === 409 && j.status)) return onClosed(j.status ?? 'expired');
+      if (!r.ok && r.status !== 409) throw new Error(j.error ?? `HTTP ${r.status}`); // 409: answered in another tab
+      announce();
+      await refresh();
+      render({ scrollToEnd: true });
+    } catch (e) {
+      showComposerError(tr('composer.error.send', { error: serverText(e.message ?? e) }));
       for (const b of buttons.children) b.disabled = false;
     }
   }
@@ -933,6 +968,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
         revisions: snap.revisions ?? [],
         edits: snap.edits ?? [],
         focuses: snap.focuses ?? [],
+        partials: snap.partialDecisions ?? [],
         removedOptions: snap.removedOptions ?? [],
         req: snap.request,
         questionsAsked: snap.questionsAsked ?? 0,

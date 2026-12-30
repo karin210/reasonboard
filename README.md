@@ -34,6 +34,7 @@ options in reasonBoard".
   works them out; take off what doesn't matter to you, options included.
 - **See it before building it.** Compare designs of a UI component, with your own code and images, next to today's, without touching your project.
 - **Discussion.** Ask questions next to the options. The agent can read your code, revise the options or add new ones.
+- **Partial decisions.** Sure about one part of an option only? Ask for it in the discussion: the agent does just that in your project, and the decision stays open.
 - **Deep dives.** Open any option in its own tab, with diagrams, data models, code and risks.
 - **Your language.** Ask in Spanish and the whole view is in Spanish, buttons included.
 - **UI on demand.** Ask for another chart, diagram or table and it's added to the page. Point at one that's there and ask for a change, and it changes in place.

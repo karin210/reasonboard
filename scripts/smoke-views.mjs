@@ -694,12 +694,23 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   await post('/messages', { text: 'And?', page: { kind: 'decision' }, threadId: 't6' });
   check('and not again', !(await tool('wait_decision', { decisionId })).includes('SAVED FROM'));
   await tool('continue_decision', { decisionId, answers: [{ threadId: 't6', answer: 'x' }] });
+  await post('/messages', { text: 'Meanwhile, move the products up', page: { kind: 'decision' }, threadId: 't6' });
+  const early = await tool('wait_decision', { decisionId });
+  check('partial decisions: the agent knows what to do, and in which format', early.includes('- SOMETHING DONE') && early.includes('PARTIAL DECISIONS: the developer may want one part') && early.includes('"applied":{"files"') && !early.includes('already in the project:'), early);
+  const listed = await tool('continue_decision', { decisionId, answers: [{ threadId: 't6', answer: 'Done.' }], partialDecisions: [{ threadId: 't6', part: 'Products first', optionId: 'warm', applied: { files: ['app/page.tsx'] } }] });
+  check('and the tool takes it', !/invalid|error/i.test(listed), listed);
+  await post('/messages', { text: 'And now?', page: { kind: 'decision' }, threadId: 't6' });
+  const knows = await tool('wait_decision', { decisionId });
+  check('with the next question, it knows what is in the project already', knows.includes('PARTIAL DECISIONS already in the project:\n- p1: "Products first", from option "Warm and direct" (warm), in app/page.tsx') && knows.includes('"undone":true'), knows);
+  await tool('continue_decision', { decisionId, answers: [{ threadId: 't6', answer: 'x' }] });
   await post('/submit', { optionId: 'night' });
   const end = await tool('wait_decision', { decisionId });
   const [part, other] = [end.indexOf('PART OF "After dark"'), end.indexOf('NOT part of "After dark"')];
   check('decided: what was saved in that option is part of it', part > 0 && end.slice(part, other).includes('serif-one. Not applied yet. {"css":"font-family:serif"}') && end.includes('ASK BEFORE BUILDING'), end);
   check('and it wins over what was applied for others', other > part && end.slice(other).includes('mono-one, as in option "Warm and direct" (warm). You applied it, in app/hero.tsx'), end);
   check('they went another way: what was added ahead is adapted, and removed only as a last resort', end.includes('ALREADY IN THE PROJECT') && end.includes('for mono-one, from option "Warm and direct": Adds the hero box only.') && end.includes('ADAPT it') && end.includes('Remove it only if the two clash so hard'), end);
+  const partial = end.slice(end.indexOf('as partial decisions, made before this one'));
+  check('a partial decision is built on or adapted, removed only as a last resort, and recorded', partial.includes('p1: "Products first"') && partial.includes('build the rest around it') && partial.includes('ADAPT it') && partial.includes('Remove it only if') && partial.includes('Put the partial decisions in the record') && end.includes('ASK BEFORE BUILDING'), end);
   child.kill();
 }
 

@@ -38,6 +38,8 @@
   Say yes and the tab compares options for that alone, with new blocks (metrics, risks, code, charts…) chosen to assess it. Then **Apply now**, and the agent changes that component in your project while the main decision stays open; or **Save change**, and it becomes part of the main decision.
   You pick which main options have it, all or some, and their mockups show it. If your choice needs something of a main option that your project doesn't have yet, a warning above the bar says so: apply only what it needs, or that whole option.
   If you choose another main option later, the agent adapts what it had added.
+- **Partial decisions:** apply one part of an option without choosing it. Write "meanwhile, move the quick start right after the hero" and the agent does only that in your project, with the main decision still open.
+  If it isn't clear whether you mean the project, two buttons ask: **Apply it in the project** or **Only show it here**. The main page lists what is applied and the files that changed, and the option you choose later builds on it, or adapts it.
 - **No need to point at everything:** each message tells the agent which tab you sent it from and what was on screen (the blocks, their tab, the phone width, the dark theme), so it knows what "this" is
   and changes it on the page when that is what you want.
 - **No more Record decision switch:** the agent documents every decision you submit. If you don't want a record for one, tell the agent in its chat before you submit.

@@ -9,6 +9,7 @@ import { activeCriteria, addressOf, freeId, mapPlaces, mockupsAt, pageSections, 
 import { blockAt, follow, labelOf, labelsIn, parseCriterion, parseItems, placeOf, sameText, type Place, type Placed, type Sections, type Spot } from './items.js';
 import { activeOptions, isRemoved, needsPick, onRemovedPage, optionLimit, removedOptions, visibleRequest, visibleSections } from './options.js';
 import { addPageSections } from './sections.js';
+import { isApplyingPartial, partialsDue, partialStatus, partialViews, preparePartial, type PartialAnswer, type PartialDecision } from './partial.js';
 import { deliverTabs, hasTabNews, pendingChoices, pendingTabBlocks, prepareTab, tabChoices, type BlocksAsk, type ChoiceAsk, type SwitchAsk, type TabDecision } from './tab-decision.js';
 import { expandTopology, MAX_CRITERIA, StoredRequest, type BlockItemAction, type BlockPage, type BlockTarget, type ContinueDecision, type CriteriaAction, type DecisionRequest, type DeveloperMessage, type FocusTarget, type MessagePage, type OnScreen, type ReferenceTarget, type WithdrawMessage } from './schema.js';
 
@@ -74,6 +75,7 @@ export interface Question {
   page?: MessagePage; // where the developer was when they wrote (the latest message)
   focus?: string; // on the tab of one component
   screen?: Seen[]; // what that tab showed then
+  partials?: PartialAnswer[]; // the buttons they pressed about partial decisions
 }
 /** Something that was on screen when the developer wrote. */
 export interface Seen extends Omit<OnScreen, 'at'> {
@@ -126,6 +128,7 @@ export interface Message {
   page?: MessagePage; // developer messages: the page they wrote it on
   focus?: string; // or the tab of one component (its id)
   screen?: Seen[]; // and what it showed then
+  partial?: PartialAnswer; // developer messages: sent by a button under the agent's question about a partial decision
 }
 export interface Thread {
   id: string; // "t1", "t2"...
@@ -215,6 +218,7 @@ export interface PendingDecision {
   savedTold?: string; // what the agent knows of what was saved on the tabs of components
   edits: BlockEdit[]; // blocks changed from the discussion
   focuses: Focus[]; // components of the mockups opened on their own (src/focus.ts)
+  partials: PartialDecision[]; // parts of an option built before the decision (src/partial.ts)
   addedBeside: Set<string>; // messages about a block that the agent was asked about once: change it, or add something new?
   catalogSent?: boolean; // the block catalog went out with an earlier deep-dive request
   rounds: number; // question deliveries to the agent
@@ -271,6 +275,7 @@ export function createPending(request: DecisionRequest, ttlMs = IDLE_TTL_MS, pro
     removedTold: '[]',
     edits: [],
     focuses: [],
+    partials: [],
     addedBeside: new Set(),
     rounds: 0,
     questionsAsked: 0,
@@ -377,7 +382,9 @@ export function addDeveloperMessage(
   m: DeveloperMessage
 ): { threadId: string; messageId: string } | { error: string; status: number } {
   if (d.outcome) return { error: 'decision already closed', status: 409 };
-  if (d.questionsAsked >= MAX_QUESTIONS) return { error: `question limit reached (${MAX_QUESTIONS})`, status: 429 };
+  const about = m.partial && d.partials.find((p) => p.id === m.partial!.id);
+  if (m.partial && (!about || about.threadId !== m.threadId || partialStatus(d, about) !== 'asked')) return { error: 'nothing to answer', status: 409 };
+  if (!m.partial && d.questionsAsked >= MAX_QUESTIONS) return { error: `question limit reached (${MAX_QUESTIONS})`, status: 429 };
   const now = Date.now();
   let t: Thread | undefined;
   if (m.threadId) {
@@ -398,8 +405,9 @@ export function addDeveloperMessage(
   if (m.focus && d.focuses.some((x) => x.id === m.focus)) msg.focus = m.focus;
   const screen = (m.screen ?? []).flatMap((x) => seenAt(d, x) ?? []);
   if (screen.length) msg.screen = screen;
+  if (m.partial) msg.partial = m.partial;
   t.messages.push(msg);
-  d.questionsAsked++;
+  if (!m.partial) d.questionsAsked++; // the agent asked
   touch(d);
   wake(d);
   return { threadId: t.id, messageId: msg.id };
@@ -485,7 +493,7 @@ export function withdrawMessage(
   let threadRemoved = false;
   if (!m.delivered) {
     t.messages.splice(idx, 1);
-    d.questionsAsked--;
+    if (!m.partial) d.questionsAsked--;
     if (!t.messages.length) {
       d.threads.splice(d.threads.indexOf(t), 1);
       threadRemoved = true;
@@ -745,6 +753,8 @@ export function pendingDives(d: PendingDecision): DiveAsk[] {
   return d.dives.filter((x) => x.delivered && (!x.data || x.partial) && !isRemoved(d, x.optionId)).map((x) => diveAsk(d, x));
 }
 
+const partialsIn = (list: Message[]) => (list.some((m) => m.partial) ? { partials: list.flatMap((m) => m.partial ?? []) } : {});
+
 /** Hand every not-yet-delivered developer message to the agent, grouped by thread. */
 export function deliverQueued(d: PendingDecision): QuestionResult | null {
   const questions: Question[] = [];
@@ -761,6 +771,7 @@ export function deliverQueued(d: PendingDecision): QuestionResult | null {
       ...(fresh.at(-1)!.page ? { page: fresh.at(-1)!.page } : {}),
       ...(fresh.at(-1)!.focus ? { focus: fresh.at(-1)!.focus } : {}),
       ...(fresh.at(-1)!.screen ? { screen: fresh.at(-1)!.screen } : {}),
+      ...partialsIn(fresh),
     });
   }
   const freshDives = d.dives.filter((x) => !x.delivered && !x.data && !isRemoved(d, x.optionId));
@@ -813,6 +824,7 @@ export function unansweredQuestions(d: PendingDecision): Question[] {
         ...(asked.at(-1)?.page ? { page: asked.at(-1)!.page } : {}),
         ...(asked.at(-1)?.focus ? { focus: asked.at(-1)!.focus } : {}),
         ...(asked.at(-1)?.screen ? { screen: asked.at(-1)!.screen } : {}),
+        ...partialsIn(asked),
       };
     });
 }
@@ -831,7 +843,7 @@ const REWAIT_MS = Number(process.env.REASONBOARD_REWAIT_MS) || 15_000;
 const BUSY_MS = Number(process.env.REASONBOARD_BUSY_MS) || 60_000;
 
 /** How long the agent may be at it: a section of an entire view is a lot to write, and so is a change to the project. */
-const busyMs = (d: PendingDecision) => (isPartial(d) || pendingChoices(d).length ? 4 * BUSY_MS : BUSY_MS);
+const busyMs = (d: PendingDecision) => (isPartial(d) || pendingChoices(d).length || isApplyingPartial(d) ? 4 * BUSY_MS : BUSY_MS);
 
 const callTimers = new WeakMap<PendingDecision, NodeJS.Timeout>();
 
@@ -961,7 +973,7 @@ export function applyAgentReply(
   weighed: ContinueDecision['weighedOptions'] = [],
   blockItems: ContinueDecision['blockItems'] = [],
   editBlocks: ContinueDecision['editBlocks'] = [],
-  { editElements = [], viewSections = [], focusViews = [], tabDecisions = [], nextSections }: Partial<Pick<ContinueDecision, 'editElements' | 'viewSections' | 'focusViews' | 'tabDecisions' | 'nextSections'>> = {}
+  { editElements = [], viewSections = [], focusViews = [], tabDecisions = [], partialDecisions = [], nextSections }: Partial<Pick<ContinueDecision, 'editElements' | 'viewSections' | 'focusViews' | 'tabDecisions' | 'partialDecisions' | 'nextSections'>> = {}
 ): { ok: true; warnings: string[]; opened: string[] } | { ok: false; error: string } {
   const warnings: string[] = [];
   const suggestionsIn: { r: SuggestionRequest; questions: string[] }[] = [];
@@ -1111,6 +1123,24 @@ export function applyAgentReply(
     if (r.warning) warnings.push(r.warning);
     tabsIn.push({ focusId: f.id, ...r });
   }
+  // Parts of an option built before the decision. One that is in the project counts whatever happened meanwhile: the project changed.
+  const partialsDone: ((now: number) => void)[] = [];
+  for (const e of partialDecisions) {
+    const name = `partialDecisions "${e.id ?? e.part ?? ''}"`;
+    if (partialDecisions.some((x) => x !== e && x.id && x.id === e.id)) return { ok: false, error: `${name} is there twice` };
+    const r = preparePartial(d, e, optionIds);
+    if ('error' in r) return { ok: false, error: r.error };
+    const changed = !!e.applied || !!e.undone;
+    if (!answers.some((a) => a.threadId === e.threadId) && !d.outcome) return { ok: false, error: `${name}: send the answer to ${e.threadId} in the same call, saying what you did or would do` };
+    if (!changed && (d.outcome || !accepted.some(({ t }) => t.id === e.threadId))) continue; // closed or cancelled: nobody to ask
+    if (changed && !d.outcome && !accepted.some(({ t }) => t.id === e.threadId)) warnings.push(`They cancelled the question about ${name.replace(/^\w+ /, '')}, but the project had changed already, so the page lists it. Do not undo it unless they ask.`);
+    partialsDone.push(r.commit);
+  }
+  if (!d.outcome)
+    for (const { t } of accepted)
+      for (const p of partialsDue(d, t.id))
+        if (!partialDecisions.some((e) => e.id === p.id))
+          return { ok: false, error: `In ${t.id} they pressed "Apply it in the project" for ${p.id} ("${p.part}"): do it, and send with the answer partialDecisions [{"threadId":"${t.id}","id":"${p.id}","applied":{"files":["..."]}}], or "blocked":"why"` };
   // What the developer added or removed stays with its block, also when this reply replaces the page it is on.
   const sectionsAfter = (page: BlockPage): Sections =>
     (page.kind === 'decision' ? after.overview : page.kind === 'tab' ? tabNext(page.id)?.sections : newSections.get(page.optionId)) ?? pageSections(d, page);
@@ -1298,6 +1328,7 @@ export function applyAgentReply(
   // commit
   const now = Date.now();
   for (const { r, questions } of suggestionsIn) r.questions = questions;
+  for (const commit of partialsDone) commit(now);
   for (const { r, optionId, reason } of weighedIn) Object.assign(r, { delivered: true, optionId, reason });
   for (const { r, items, reason } of itemsIn) Object.assign(r, { delivered: true, items, reason });
   // What the developer added, removed or pointed at stays with its block.
@@ -1472,6 +1503,7 @@ export function snapshot(d: PendingDecision) {
       data: x.data ? { ...x.data, sections: visibleSections(d, x.data.sections as Sections).map((sec, section) => ({ ...sec, blocks: sec.blocks.map((b, block) => (b.kind === 'preview' && b.data !== undefined ? { ...b, data: shownMockups(d, addressOf({ page: { kind: 'dive', optionId: x.optionId }, section, block }), b)['']! } : b)) })) } : null,
     })),
     focuses: d.focuses.map((f) => focusView(d, f)),
+    partialDecisions: partialViews(d),
     tabChoices: tabChoices(d),
   };
 }

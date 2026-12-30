@@ -801,6 +801,7 @@ body.closed .btn-dive { opacity: 0.8; }
 .switch-ask p { margin: 0; }
 .switch-ways .btn { padding: 7px 14px; }
 .tab-list { margin: 0 0 10px; padding-left: 1.2em; display: grid; gap: 6px; }
+.partial-files { margin: 2px 0 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .tab-state { margin-left: 8px; padding: 1px 7px; border-radius: var(--radius-xs); font-size: 12px; font-weight: 600; color: var(--muted); background: var(--soft); }
 .tab-state.is-applied { color: var(--good); background: var(--good-soft); }
 .tab-state.is-blocked { color: var(--mid); background: var(--mid-soft); }

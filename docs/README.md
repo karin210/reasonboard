@@ -25,6 +25,7 @@ developer ──asks──▶ agent ──request_decision──▶ reasonBoard 
 | **UI on demand** | Ask in the discussion for a new chart, diagram or table and it's added to the page you're on: a deep dive (about that option) or the main page. Ask to assess another option, or type it next to the **Options** heading, and it's added to the main page. New parts are tagged **New** and fade in. |
 | **Your metrics and risks** | Add a metric or a risk you care about to its block and the agent fills it in; take off what doesn't matter to you. |
 | **Changes in place** | Point at a block in the discussion and ask for a change: the agent edits that block, or says why it can't. |
+| **Partial decisions** | One part of an option is clear, but the rest isn't? Ask for it in the discussion ("meanwhile, move the quick start after the hero") and the agent does only that in your project, with the main decision still open. See [Partial decisions](decision-view.md#partial-decisions). |
 | **Component and view previews** | Compare designs of a UI component, or of an entire page, as live mockups next to today's, before changing any code. Zoom in, point at any element and ask for a change to it alone, or compare one component in a tab of its own. |
 | **Your priorities** | Set how much each criterion matters to you and recalculate the totals. Remove criteria, or add yours for the agent to score. |
 | **Sections as images** | Copy any section or block (a table, a chart, a diagram…) to the clipboard as a PNG, or download it, to paste into a chat, a PR or a document. |

@@ -1249,6 +1249,68 @@ const check = (name, ok, extra = '') => {
   }
 }
 
+// 21. Partial decisions: one part of an option in the project, with the decision still open
+{
+  const quick = { sliceMs: 40, openMs: 60_000 };
+  const s = start({ ...quick, sliceMs: 0 });
+  const info = await s.ready;
+  await s.run;
+  const A = parsed.options[0].id;
+  const say = async (body) => {
+    const r = await ask(info, body);
+    const { outcome } = await waitDecision(info.id, quick);
+    return { ...r, threadId: r.json.threadId, outcome };
+  };
+  const reply = (threadId, partialDecisions, more = {}) => continueDecision({ decisionId: info.id, answers: [{ threadId, answer: 'ok' }], partialDecisions, ...more }, quick);
+  const part = async (id) => (await snap(info)).partialDecisions.find((x) => x.id === id);
+
+  const q = await say({ text: 'Move the cart first' });
+  const t = q.threadId;
+  check('without the answer to its question -> error', (await continueDecision({ decisionId: info.id, partialDecisions: [{ threadId: t, part: 'Cart first' }] }, quick)).error?.includes('send the answer'));
+  check('from an option that is not there -> error', (await reply(t, [{ threadId: t, part: 'Cart first', optionId: 'nope' }])).error?.includes('not an option id'));
+  check('a new one without saying what it is -> error', (await reply(t, [{ threadId: t }])).error?.includes('"part" is missing'));
+  await reply(t, [{ threadId: t, part: 'Cart first', optionId: A }]);
+  const asked = await part('p1');
+  check('not clear: the page asks, and nothing is applied', asked.status === 'asked' && asked.option === parsed.options[0].name && asked.threadId === t && !asked.files.length, JSON.stringify(asked));
+
+  const other = await say({ text: 'x' });
+  check('the agent cannot say yes for them', (await reply(other.threadId, [{ threadId: other.threadId, id: 'p1', applied: { files: [] } }])).error?.includes('have not said yes'));
+  await reply(other.threadId, []);
+  check('an answer to one that does not exist -> 409', (await ask(info, { threadId: t, text: 'x', partial: { id: 'p9', answer: 'apply' } })).status === 409);
+
+  const before = (await snap(info)).questionsAsked;
+  const yes = await say({ threadId: t, text: 'Apply it in the project: Cart first', partial: { id: 'p1', answer: 'apply' } });
+  check('their yes reaches the agent, and is not one of their questions', yes.outcome.questions?.[0]?.partials?.[0]?.answer === 'apply' && (await snap(info)).questionsAsked === before && (await part('p1')).status === 'working', JSON.stringify(yes.outcome));
+  check('and only once', (await ask(info, { threadId: t, text: 'x', partial: { id: 'p1', answer: 'show' } })).status === 409);
+  const forgot = await reply(t, []);
+  check('it cannot answer without saying how it went', !forgot.ok && forgot.error.includes('pressed "Apply it in the project" for p1'), forgot.error);
+  await reply(t, [{ threadId: t, id: 'p1', applied: { files: ['src/cart.ts'], note: 'n' } }], { revise: { updateOptions: [{ id: A, summary: 'Less left to do.' }], addOptions: [] } });
+  const done = await snap(info);
+  check('applied: the files, the option up to date, and the decision still open', done.partialDecisions[0].status === 'applied' && done.partialDecisions[0].files[0] === 'src/cart.ts' && done.request.options[0].summary === 'Less left to do.' && done.status === 'pending' && !done.decidedOptionId, JSON.stringify(done.partialDecisions));
+
+  const direct = await say({ threadId: t, text: 'Meanwhile, move the total too' });
+  await reply(direct.threadId, [{ threadId: t, part: 'Total on top', applied: { files: [] } }]);
+  check('clear from the start: done with the answer, without asking', (await part('p2')).status === 'applied' && (await part('p2')).option === null);
+
+  const undo = await say({ threadId: t, text: 'Take the total out again' });
+  await reply(undo.threadId, [{ threadId: t, id: 'p2', undone: true }]);
+  check('taken out again', (await part('p2')).status === 'undone');
+
+  const third = await say({ threadId: t, text: 'Move the menu' });
+  await reply(third.threadId, [{ threadId: t, part: 'Menu left' }]);
+  const only = await say({ threadId: t, text: 'Only show it here: Menu left', partial: { id: 'p3', answer: 'show' } });
+  check('only show it: the agent hears it, and may not apply it', only.outcome.questions[0].partials[0].answer === 'show' && (await reply(t, [{ threadId: t, id: 'p3', applied: { files: [] } }])).error?.includes('have not said yes') && (await reply(t, [])).ok && (await part('p3')).status === 'shown');
+
+  const fourth = await say({ threadId: t, text: 'Move the footer' });
+  await reply(fourth.threadId, [{ threadId: t, part: 'Footer up' }]);
+  const late = await say({ threadId: t, text: 'Apply it in the project: Footer up', partial: { id: 'p4', answer: 'apply' } });
+  await http('POST', `/api/decisions/${info.id}/withdraw`, { token: info.token, body: { threadId: t, messageId: late.json.messageId } });
+  check('cancelled: the page asks again', (await part('p4')).status === 'asked');
+  const tooLate = await reply(t, [{ threadId: t, id: 'p4', applied: { files: ['src/footer.ts'] } }]);
+  check('cancelled too late: the project changed, so the page says so', tooLate.ok && tooLate.warnings.some((w) => w.includes('had changed already')) && (await part('p4')).status === 'applied', JSON.stringify(tooLate));
+  await submit(info, A);
+}
+
 await stopServer();
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

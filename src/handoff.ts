@@ -203,10 +203,10 @@ export async function continueDecision(
   const weighed = input.weighedOptions ?? [];
   const blockItems = input.blockItems ?? [];
   const editBlocks = input.editBlocks ?? [];
-  const { editElements = [], viewSections = [], focusViews = [], tabDecisions = [], nextSections } = input;
+  const { editElements = [], viewSections = [], focusViews = [], tabDecisions = [], partialDecisions = [], nextSections } = input;
   const files = await mediaErrors([deepDives, editBlocks, input.revise, editElements, viewSections, tabDecisions, nextSections], d.projectRoot);
   if (files.length) return { ok: false, error: `${mediaProblem(files)} Nothing was applied; fix it and call continue_decision again.` };
-  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems, editBlocks, { editElements, viewSections, focusViews, tabDecisions, nextSections });
+  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems, editBlocks, { editElements, viewSections, focusViews, tabDecisions, partialDecisions, nextSections });
   if (!applied.ok) return { ok: false, error: `${applied.error}. Nothing was applied; fix it and call continue_decision again.` };
   for (const id of applied.opened) if (d.url) tryOpenBrowser(d.url.replace('?', `/focus/${id}?`)); // the developer asked to see it on its own
   // Checked alongside the wait (it lists the project's files), so the wait starts at once; its
