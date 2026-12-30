@@ -10,7 +10,7 @@ export { DeepDiveInput } from './blocks.js';
 // The .describe() strings become the JSON Schema the agent sees on EVERY turn while reasonBoard is
 // connected, so they stay short. Detailed guidance travels in the tool results, when it is needed.
 
-// ---------- Topology (the diagram on the decision page) ----------
+// ---------- Topology (the diagram on the main page) ----------
 
 export const TopologyNode = z.object({
   id: Id,
@@ -250,7 +250,7 @@ const ThreadId = z.string().regex(/^t\d{1,3}$/, 'a threadId from the question re
 
 // What the browser sends when the developer asks something: a reply (threadId) or a new topic
 // (no threadId; the topic title is optional and auto-generated when missing).
-// The page the developer was on when they wrote: the decision page, or the deep dive of one option.
+// The page the developer was on when they wrote: the main page, or the deep dive of one option.
 export const MessagePage = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('decision') }),
   z.object({ kind: z.literal('dive'), optionId: Id }),
@@ -424,7 +424,7 @@ export const ContinueDecision = z.object({
       updateOptions: z.array(OptionLike.pipe(OptionPatch)).max(6).default([]).describe('Existing options by id, with ONLY the fields that change, as in request_decision.options'),
       addOptions: z.array(OptionLike.pipe(Option)).max(4).default([]).describe('New ones, whole, as in request_decision.options'),
       recommendation: z.object({ optionId: Id, rationale: z.string().min(1).max(400) }).optional(),
-      overview: SectionsLike.pipe(Overview).optional().describe('Replaces the decision page overview, same format'),
+      overview: SectionsLike.pipe(Overview).optional().describe('Replaces the main page overview, same format'),
       addOverview: SectionsLike.pipe(Overview).optional().describe('Sections added at its end (what is there stays)'),
     })
     .optional()

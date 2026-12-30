@@ -1,4 +1,4 @@
-// reasonBoard shared UI module: used by the decision page (app.js) and the deep-dive pages (dive.js).
+// reasonBoard shared UI module: used by the main page (app.js) and the deep-dive pages (dive.js).
 // SECURITY: every string from the server was written by an LLM that read arbitrary code.
 // It is rendered with text nodes / textContent ONLY. Never innerHTML, never style attributes
 // (the CSP forbids inline styles; use classes or the CSSOM).
@@ -63,6 +63,9 @@ export function watchPresence(report) {
 export const pageUrl = (optionId) => `/d/${decisionId}${optionId ? `/options/${encodeURIComponent(optionId)}` : ''}?t=${encodeURIComponent(token)}`;
 /** The page of one component of the mockups (ui/focus.js). */
 export const focusUrl = (id) => pageUrl().replace('?', `/focus/${encodeURIComponent(id)}?`);
+/** The link under a page's title to the one it was opened from: the main page, or the deep dive of an option. In its own tab if it is still open. */
+export const backLink = (optionId) =>
+  h('a', { href: pageUrl(optionId), target: optionId ? `reasonboard-dive-${decisionId}-${optionId}` : `reasonboard-decision-${decisionId}` }, tr(optionId ? 'back.dive' : 'back.main'));
 
 // ---------- markdown (safe subset: headings, lists, paragraphs, **bold**, `code`) ----------
 export function markdown(src) {

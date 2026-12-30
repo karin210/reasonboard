@@ -16,7 +16,7 @@
 - **Remove an option:** press **×** on its card and everything about it goes too: its mockup, its column, its tabs, its part of the charts and its deep dive. Put it back
   whenever you like, as it was. If it was the recommended one, the agent recommends another.
 - **Two designs of an entire view, not more:** next to today's, unless you ask for a number. Then you get that many, up to 12.
-- **Add and remove metrics and risks:** type what else you want considered under any **Metrics** or **Risks** block, on the decision page or a deep
+- **Add and remove metrics and risks:** type what else you want considered under any **Metrics** or **Risks** block, on the main page or a deep
   dive, and the agent fills in its numbers or its place in the matrix. Take off what doesn't matter to you with **×**, and put it back whenever you like.
 - **Make the comparison yours:** click the dots in the **Weight** column, marked **editable**, to set how much each criterion matters and press
   **Recalculate** to update the totals. Remove criteria, or add your own and the agent scores every option by them.

@@ -20,7 +20,7 @@ clients that decide by that whether to ask first. Many ask anyway: see
 ## `get_block_catalog`
 
 No input. Returns the formats of every block kind, hints on which blocks suit which kind of decision, and how
-to compose the decision page's `overview` and the deep dives (about 12,000 characters, some 3,000 tokens). The agent calls it only to send
+to compose the main page's `overview` and the deep dives (about 12,000 characters, some 3,000 tokens). The agent calls it only to send
 `overview` in `request_decision` itself: when it [opens the page first](#the-page-in-parts), the result brings the formats. Keeping the formats out of the other tools' schemas keeps them out of the agent's context on every
 turn. If the agent fetched the catalog in the last 30 minutes, the first deep-dive request of the decision
 points back to it instead of repeating it.
@@ -44,7 +44,7 @@ same. See [When the agent opens a view by itself](configuration.md#when-the-agen
 | `criteria` | no | ≤ 8 asked for, 12 accepted | Decision drivers to score the options against |
 | `topologyTitle` | no | ≤ 40 chars | What the diagram shows, e.g. "Service topology", "CI pipeline", "Module dependencies". Default: "Architecture" |
 | `currentTopology` | no | | The diagram as it is today |
-| `overview` | no | ≤ 6 sections, ≤ 8 blocks | The decision page's visual sections, shown below the option cards, composed for this decision: see below |
+| `overview` | no | ≤ 6 sections, ≤ 8 blocks | The main page's visual sections, shown below the option cards, composed for this decision: see below |
 | `more` | no | ≤ 6 titles, ≤ 40 chars each | The sections that come next: the page opens at once and says they are being prepared. See [The page in parts](#the-page-in-parts) |
 | `recommendation` | no | | `{ optionId, rationale (≤ 400) }`: shown, never preselected |
 | `projectRoot` | yes | absolute path, ≤ 500 chars | The project the agent researched: its working directory, or the folder the developer named if that's another repo. Deep dives read its file tree and current files, editor links open its files, and `files` paths are relative to it. It must be an existing folder, and not a drive root or the home folder itself. Required, so reasonBoard and the agent always look at the same project |
@@ -167,8 +167,8 @@ The agent calls it only after a result with status `question`.
 | `revise.updateOptions` | ≤ 6 | **Patches** for existing options: `{ id, …only the fields that change }` |
 | `revise.addOptions` | ≤ 4 | **New** options (at most 6 on the page, or `askedOptions` if it's more; the ones the developer removed don't count). Their tabs in the blocks that have one per option go in `editBlocks`, in the same call |
 | `revise.recommendation` | | Only if the recommendation changed, or when the result asks for another because the developer removed that option |
-| `revise.overview` | | Replaces the decision page's overview |
-| `revise.addOverview` | | Sections added at the end of the overview; what's there stays. For new UI asked for on the decision page |
+| `revise.overview` | | Replaces the main page's overview |
+| `revise.addOverview` | | Sections added at the end of the overview; what's there stays. For new UI asked for on the main page |
 | `deepDives` | ≤ 6 | One page per requested option: see [Deep dives](#deep-dives) |
 | `weighedOptions` | ≤ 6 | `{ requestId, optionId }` for an option the developer asked to weigh, added in the same call with `revise.addOptions`; or `{ requestId, reason (≤ 200) }` if it can't be an option, shown to the developer |
 | `blockItems` | ≤ 20 | One entry the developer asked to add to a `metrics` or `risks` block: `{ requestId, item }`; `{ requestId, perOption }` if the block has tabs (a metric needs every option, a risk only those that carry it); or `{ requestId, reason (≤ 200) }` if it can't be added. The page adds it to the block, so the block isn't sent again. A criterion for the comparison (`requestId` starting with `c`) goes in `item`: `{ name, description?, weight, scores: { "<optionId>": { score, note? } } }`, with every option scored |

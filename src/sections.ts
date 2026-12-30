@@ -4,7 +4,7 @@ import { formatIssues } from './common.js';
 import { sameText } from './items.js';
 import { StoredRequest, type ContinueDecision, type DecisionRequest } from './schema.js';
 
-// The decision page in parts: it opens with the options and the recommendation, `more` names the sections to come, and
+// The main page in parts: it opens with the options and the recommendation, `more` names the sections to come, and
 // the agent sends them with nextSections. The comparison and the diagram, which are otherwise part of the request, can
 // come this way too, with their data in the block.
 

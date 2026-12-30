@@ -5,9 +5,9 @@ the full context of the codebase, in the same browser tab.
 
 ## On every page
 
-The **Discussion** panel is on the decision page and on every deep-dive page, and it's **one conversation**:
+The **Discussion** panel is on the main page and on every deep-dive page, and it's **one conversation**:
 the same topics and messages everywhere, because they live on the server, per decision. Ask on a deep dive,
-read the answer on the decision page, or the other way round.
+read the answer on the main page, or the other way round.
 
 What belongs to your browser also follows you from page to page and tab to tab (kept per decision in
 `localStorage`):
@@ -110,7 +110,7 @@ Point at a block (or anything in it) and say what to change: "add the p99", "thi
 The agent sends that one block again and it changes where it is: no new block, and nothing else on the page moves. A note in the
 thread says which block changed, and **Show it** takes you there.
 
-- It works on every block of the decision page and the deep dives, the comparison and the diagram. Pointing at a section's title
+- It works on every block of the main page and the deep dives, the comparison and the diagram. Pointing at a section's title
   means its block, if it has only one. Option cards and the recommendation change through a revision, as before.
 - **If the change doesn't fit** (that kind of block can't show it, it's over its limits, or nothing in the project backs it), the block stays as it is and
   the agent's answer says what the problem is and what would work instead.
@@ -231,15 +231,15 @@ a note saying what changed. The original request is kept for the decision record
 
 ## Asking for new UI
 
-Every message carries the page it was written on: the decision page, or the deep dive of one option. Your
+Every message carries the page it was written on: the main page, or the deep dive of one option. Your
 message in the thread says so ("on the deep dive of *Migrate to jotai*"), and the agent sees it next to the
 question. That decides where what you ask for goes:
 
 | You ask for… | On | It goes |
 |---|---|---|
 | A new chart, diagram, table or other block | a deep dive | That deep dive, about that option unless you say otherwise (`deepDives[].add`) |
-| A new chart, diagram, table or other block | the decision page | The decision page overview (`revise.addOverview`) |
-| Another option to assess | any page, or the box in the [last option card](decision-view.md#weigh-another-option) | The decision page (`revise.addOptions`): options live there. On a deep dive, the thread's note says so, with a link to the decision page |
+| A new chart, diagram, table or other block | the main page | The main page overview (`revise.addOverview`) |
+| Another option to assess | any page, or the box in the [last option card](decision-view.md#weigh-another-option) | The main page (`revise.addOptions`): options live there. On a deep dive, the thread's note says so, with a link to the main page |
 
 The agent says in its answer what it added and where. What's added appears with a **New** tag and fades in;
 what was already on the page stays as it was.

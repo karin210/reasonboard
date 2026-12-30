@@ -742,7 +742,7 @@ function startPolling() {
 }
 
 // ---------- discussion panel ----------
-// The panel itself is ui/panel.js. On the decision page, example questions are about the options.
+// The panel itself is ui/panel.js. On the main page, example questions are about the options.
 function homeExamples(req) {
   const opts = req.options;
   return [

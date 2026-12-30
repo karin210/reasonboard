@@ -149,7 +149,7 @@ h2 { font-size: 18px; letter-spacing: -0.01em; }
 .rec-body { margin: 0; padding: 16px 20px 18px; font-size: 17px; line-height: 1.55; color: var(--ink); overflow-wrap: break-word; }
 .rec-again { display: flex; align-items: baseline; gap: 10px; color: var(--muted); font-size: 15px; }
 .rec-body code { background: color-mix(in srgb, var(--ink) 10%, transparent); }
-/* Decision page: the recommendation in a column beside the intro. Flex wrap stacks it below the intro when
+/* Main page: the recommendation in a column beside the intro. Flex wrap stacks it below the intro when
    the page is narrow (also when the discussion panel takes space), and a hidden one leaves the intro full width. */
 .intro-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 22px 32px; margin-bottom: 20px; }
 .intro-row > .intro { flex: 1 1 480px; min-width: 0; margin-bottom: 0; }

@@ -93,7 +93,7 @@ function createServer(): McpServer {
     'get_block_catalog',
     {
       description:
-        'The block formats for composing reasonBoard pages: the decision page overview (request_decision.overview) and the deep dives. ' +
+        'The block formats for composing reasonBoard pages: the main page overview (request_decision.overview) and the deep dives. ' +
         'Only to send overview in request_decision itself: when you open the page first, with "more", its result brings them.',
       inputSchema: z.object({}),
       annotations: VIEW_ONLY,
@@ -222,7 +222,7 @@ function askedOn(d: PendingDecision, { page, focus }: Question): string {
   const own = d.focuses.find((f) => f.id === focus);
   if (own) return ` · asked on: the tab of "${own.title}" on its own (${own.id})${aboutNow(own) ? `, which is about "${aboutNow(own)!.title}"` : ''}`;
   if (!page) return '';
-  if (page.kind === 'decision') return ' · asked on: the decision page';
+  if (page.kind === 'decision') return ' · asked on: the main page of the view';
   const name = d.request.options.find((o) => o.id === page.optionId)?.name ?? page.optionId;
   return ` · asked on: the deep dive of "${name}" (optionId: ${page.optionId})`;
 }
@@ -278,7 +278,7 @@ function elementText(d: PendingDecision, block: string, { key, element }: Questi
   return `<element ref="#${key}">${clipSource((now && sourceOf(x.m, now)) ?? 'no longer there: ask them to point at it again')}</element>`;
 }
 
-// The sections of the decision page that the agent said would follow. The formats go with the first request for them:
+// The sections of the main page that the agent said would follow. The formats go with the first request for them:
 // asked for before the page opened, they would hold it up by one more call.
 function describeSections(d: PendingDecision, titles: string[], call: string, first = false): string {
   const catalog = d.catalogSent ? '' : `\n\n${fullCatalogText()}`;
@@ -348,11 +348,11 @@ const tabFormat = (id: string) =>
   '2-6 options with ids of their own, 1-4 pros and cons each; criteria (up to 4) only if scoring helps. Each option says how the component changes: "css" (' +
   `${ELEMENT_CSS}) or "html", the whole element. The page draws it on the component of each main option. If one of them needs it another way: "perOption":{"<main optionId>":{"css" or "html"}}. ` +
   'Different texts are html, for each main option whose markup differs. A font only shows if the project has it, with "styles":"@font-face{...}" and the path of its file, or the computer does: the page says so where it does not. ' +
-  'The page then shows blocks that assess this new subject, like those of the decision page. They go in a call of their own, so that the options show first: in this one, name their sections, "more":["What loads","Accessibility"]. ';
+  'The page then shows blocks that assess this new subject, like those of the main page. They go in a call of their own, so that the options show first: in this one, name their sections, "more":["What loads","Accessibility"]. ';
 
 // The blocks of a tab: what the developer has to weigh is another thing now, so they are chosen again for it.
 const TAB_BLOCKS =
-  'Compose them for THIS choice, as you would for the decision page if it were about this from the start: ask what the developer must understand to choose between these options, for this component in this project, and show that. ' +
+  'Compose them for THIS choice, as you would for the main page if it were about this from the start: ask what the developer must understand to choose between these options, for this component in this project, and show that. ' +
   'Do not repeat or adapt the blocks of the main decision. For fonts: what each one downloads (metrics), how it reads at that size and in that theme (impact), what it takes to add it (code, steps), licence and coverage (table), what can go wrong (risks). For a text: tone, length, what it promises. For an animation: cost, timing, reduced motion. Any subject has its own. ' +
   `Usually 1-3 sections with 2-5 blocks in all (max ${MAX_OVERVIEW_BLOCKS}), most important first, from what the project has: read what you need, never make a number up. ` +
   '{"kind","title"?,"data"} is one block for all its options; {"kind","title"?,"perOption":{"<option id of the tab>"|"today":data}} has a tab for each ("today": the component as it is). ' +
@@ -514,7 +514,7 @@ function describeNewItems(d: PendingDecision, { newItems, reminder }: QuestionRe
     .map((x) => {
       const on = x.at.page;
       const own = on.kind === 'tab' ? d.focuses.find((f) => f.decisions.some((t) => t.id === on.id)) : undefined;
-      const page = on.kind === 'dive' ? `the deep dive of "${nameOf(on.optionId)}"` : on.kind === 'tab' ? `the tab of "${own?.title}" on its own, about "${own?.decisions.find((t) => t.id === on.id)?.title}"` : 'the decision page';
+      const page = on.kind === 'dive' ? `the deep dive of "${nameOf(on.optionId)}"` : on.kind === 'tab' ? `the tab of "${own?.title}" on its own, about "${own?.decisions.find((t) => t.id === on.id)?.title}"` : 'the main page of the view';
       const reply = x.tabs ? `perOption, tabs: ${x.tabs.join(', ')}` : 'item';
       return `[requestId: ${x.requestId}] ${x.at.kind} block${x.at.title ? ` "${x.at.title}"` : ''} in "${x.at.sectionTitle}" on ${page}; send ${reply}; it lists: ${x.has.join(' | ')}\n<developer-item>\n${x.text}\n</developer-item>`;
     })
@@ -647,10 +647,10 @@ function describeQuestion(d: PendingDecision, outcome: QuestionResult): string {
       parts.push(
         'WHERE NEW UI GOES (only for something new, not a change to a block that is there): each question says the page it was asked on. A new chart, diagram, table or other block asked for ' +
           'on a deep dive is about that option unless the developer says otherwise, and goes on that page: a deepDives entry ' +
-          'for its optionId with "add":true and just the new section(s). Asked on the decision page, it goes in the overview: ' +
-          'revise.addOverview with the new section(s). A new option to assess always goes on the decision page ' +
+          'for its optionId with "add":true and just the new section(s). Asked on the main page, it goes in the overview: ' +
+          'revise.addOverview with the new section(s). A new option to assess always goes on the main page ' +
           '(revise.addOptions), wherever it was asked, unless it is one for the decision of a tab. In your answer, say what you added and where ("I added … to this deep ' +
-          'dive" / "… to the decision page").'
+          'dive" / "… to the main page").'
       );
     if (!reminder && questions.some((q) => q.references?.length))
       parts.push(

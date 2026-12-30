@@ -1,4 +1,4 @@
-// reasonBoard discussion panel, shared by the decision page and the deep-dive pages.
+// reasonBoard discussion panel, shared by the main page and the deep-dive pages.
 // The conversation lives on the server (one set of threads per decision), so every page shows the
 // same topics and messages. What is local to the browser (panel open, active topic, what you have
 // read, unsent drafts) is kept per decision in localStorage, so it follows you from page to page and
@@ -687,7 +687,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     });
   }
 
-  // The page a message was written on, when it is not the decision page.
+  // The page a message was written on, when it is not the main page.
   const whereFrom = (m) => {
     const own = m.focus && data.focuses.find((x) => x.id === m.focus);
     if (own) return ` · ${tr('msg.on.focus', { name: own.title })}`;
@@ -733,7 +733,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
       ...r.updated.map((id) => tr('rev.updated', { option: optionName(id) })),
       r.recommendationChanged ? tr('rev.recommendation') : null,
     ].filter(Boolean);
-    // On a deep dive, a new option lands on the decision page: say so, with the way there.
+    // On a deep dive, a new option lands on the main page: say so, with the way there.
     const there = (focus || here.kind === 'dive') && r.added.length ? [' ', ...rich('rev.there', { link: h('a', { href: pageUrl(), target: `reasonboard-decision-${decisionId}` }, tr('rev.there.link')) })] : [];
     return h('li', { class: 'sysnote' }, parts.length ? tr('rev.did', { changes: parts.join(', ') }) : tr('rev.page'), ...there);
   }

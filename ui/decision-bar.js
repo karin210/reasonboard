@@ -1,4 +1,4 @@
-// reasonBoard decision bar: the same at the bottom of every page of a decision (the decision page and each
+// reasonBoard decision bar: the same at the bottom of every page of a decision (the main page and each
 // deep dive), and the only place where the developer finishes: they choose an option and send it to the
 // agent, or stop the task, from whichever page they are on.
 // The choice and the optional reason for it are shared by the decision's tabs (localStorage, per decision), so what is picked or written on one page shows on the others.

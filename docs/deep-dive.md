@@ -4,6 +4,8 @@ Every option card has a **Dive into →** link. It opens that option in its own 
 `/d/<decisionId>/options/<optionId>`, where the agent breaks down what going with that option would mean for
 *this* project, mostly as charts and diagrams.
 
+**Back to the main page**, under its title, goes back to the decision, in its own tab if it's still open.
+
 ## How it works
 
 1. **Dive into** opens (or brings back) the option's tab. Each option has one named tab, so clicking again
@@ -11,11 +13,11 @@ Every option card has a **Dive into →** link. It opens that option in its own 
 2. The page asks the agent for the deep dive. The request reaches the agent like a question in the
    discussion: immediately if it's waiting, or queued if it's busy.
 3. While the agent works, the page already shows [what the decision says about the option](#what-the-page-shows),
-   with a note below it on what the agent is doing. The card on the decision page shows *Preparing deep dive…*, then *Deep dive ready*.
+   with a note below it on what the agent is doing. The card on the main page shows *Preparing deep dive…*, then *Deep dive ready*.
 4. The agent sends a structured `deepDives` entry through `continue_decision`, **in parts**: first
    one short section from what it already knows, without new research, then the rest, after reading the code. The page draws each part as it arrives, with a note
    that the agent is writing the rest, and each new section and block fades in. Sections already shown
-   stay as they are (open tabs and file views aren't reset). The card on the decision page shows *Deep
+   stay as they are (open tabs and file views aren't reset). The card on the main page shows *Deep
    dive: first parts ready* in between.
 
 Deep dives are generated **on demand**: the agent only does the work for options you open. Expect a minute
@@ -36,7 +38,7 @@ decision can get different pages: staying put might be a short page about risks,
 with files, a timeline and a runbook.
 
 - **The header** is always the same: the option, the decision, effort/risk/reversibility, and weighted fit.
-- **From previous reasoning** comes next: the option's pros and cons and its criteria scores, as on the decision
+- **From previous reasoning** comes next: the option's pros and cons and its criteria scores, as on the main
   page. The page draws it itself, so it's there at once and takes none of the agent's blocks; the agent is told
   not to repeat it.
 - **Main benefits**, as chips, come with the agent's first section.
@@ -91,11 +93,11 @@ instead of drawing them in the wrong place.
 
 Hover a file in the tree for an **↗** link that opens it in your editor. On a code pane, **↗ Open** opens
 today's file at the change being shown. References elsewhere on the page work as on the
-[decision page](decision-view.md#project-references).
+[main page](decision-view.md#project-references).
 
 ## Asking about it
 
-The **Discussion** panel is on deep-dive pages too, with the same topics as the decision page. See
+The **Discussion** panel is on deep-dive pages too, with the same topics as the main page. See
 [Discussion](discussion.md#on-every-page). Its picker works here as well: point at a block, a table row or a
 diagram node, and the line it adds starts with the deep dive's option, then the section and block. See
 [Pointing at the page](discussion.md#pointing-at-the-page).
@@ -104,7 +106,7 @@ diagram node, and the line it adds starts with the deep dive's option, then the 
 about this option unless you say otherwise. Ask for another chart, diagram or table, and the agent adds a
 section to the end of this deep dive (`deepDives[].add`) without redoing the page: it gets a **New** tag and
 fades in, and open tabs and file views stay as they are. Ask to assess another option, and it goes on the
-decision page, since options live there. The thread's note says so, with a link back to the decision page.
+main page, since options live there. The thread's note says so, with a link back to the main page.
 See [Asking for new UI](discussion.md#asking-for-new-ui).
 
 **Change what's here.** Point at a block and ask for a change: it's edited in place instead of adding another. See
@@ -112,10 +114,10 @@ See [Asking for new UI](discussion.md#asking-for-new-ui).
 
 ## Deciding from a deep dive
 
-The decision bar at the bottom is the same as on the decision page: write why if you like, pick an option, then
-**Submit decision**, without going back to the decision page. **Stop task** is there too.
+The decision bar at the bottom is the same as on the main page: write why if you like, pick an option, then
+**Submit decision**, without going back to the main page. **Stop task** is there too.
 
-The choice and the reason follow you between tabs: pick on a deep dive and the decision page marks that
+The choice and the reason follow you between tabs: pick on a deep dive and the main page marks that
 card as *Your choice* (briefly highlighted), and the other way round. Once you confirm, the bar shows the answer where you
 clicked, and the other tabs of the decision show **Decided: *option***.
 

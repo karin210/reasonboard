@@ -128,7 +128,7 @@ While a decision is open, the agent is in one of three states:
 | `src/items.ts` | Metrics, risks and criteria the developer adds or removes: finding their block again when a page is resent, and checking the agent's entries |
 | `src/options.ts` | Options the developer removes: the page without them and everything about them, kept so they can be put back |
 | `src/edits.ts` | Blocks changed in place from the discussion: a block's address, what it shows now, and checking the agent's edit |
-| `src/sections.ts` | The decision page in parts: adding the sections that arrive after it opens, with the comparison's and the diagram's data |
+| `src/sections.ts` | The main page in parts: adding the sections that arrive after it opens, with the comparison's and the diagram's data |
 | `src/source.ts` | A mockup's code copied from the project's files, and turned into plain HTML and CSS |
 | `src/preview.ts` | Component and view previews: what a mockup may contain, a view's sections in parts, an option's change on top of today's, the project's images in it, its document and its security policy |
 | `src/markup.ts` | Reads a mockup's HTML: finding the element the developer points at, changing it alone, and finding its counterpart in another option |
@@ -141,12 +141,12 @@ While a decision is open, the agent is in one of three states:
 | `src/open.ts` | Opens the default browser without a shell, on Windows, macOS, Linux and WSL; finds the session variables a client left out |
 | `src/editor.ts` | Which editor project references open (picker, `REASONBOARD_EDITOR`, detection) |
 | `src/files.ts` | Read-only project access: the file tree, the current content of files a deep dive lists, symbol definitions for editor links, and the images and fonts of component previews, with the safety checks |
-| `ui/index.html` | Decision page skeleton |
+| `ui/index.html` | Main page skeleton |
 | `ui/dive.html` | Deep-dive page skeleton |
 | `ui/focus.html`, `ui/focus.js` | The page of one component: the same mockups, each cut to it |
 | `ui/shared.js` | Shared by every page: DOM helpers, API client, Markdown, the graph renderer and layout |
 | `ui/i18n.js`, `ui/locales/*.json` | The page's own text, one catalog per language; `en.json` is the source, with notes for translators. See [Languages](languages.md) |
-| `ui/app.js` | The decision page: cards, overview, matrix, diagram |
+| `ui/app.js` | The main page: cards, overview, matrix, diagram |
 | `ui/decision-bar.js` | The decision bar, the same on every page: optional reason, choice, **Submit decision** and **Stop task**; the choice and the reason follow you between tabs |
 | `ui/panel.js` | The discussion panel, the same on every page; keeps your place across pages and tabs |
 | `ui/picker.js` | The panel's context picker: point at the page like the browser inspector, and a line saying where and what lands in the message. It goes inside the mockups too |
@@ -156,7 +156,7 @@ While a decision is open, the agent is in one of three states:
 | `ui/matrix.js` | The comparison: the table, the weights and the totals |
 | `ui/export.js` | Copy or download any section (or block) as a PNG image |
 | `ui/zoom.js` | The size of every diagram: a minimum text size, zoom and pan. Its zoom buttons are the mockups' too |
-| `ui/blocks.js` | One renderer per block kind, shared by the decision page's overview and the deep dives |
+| `ui/blocks.js` | One renderer per block kind, shared by the main page's overview and the deep dives |
 | `ui/dive.js` | The deep-dive page: draws the sections the agent built for the option |
 | `ui/styles.css` | Styles, light and dark. The colours, corners and fonts are the website's |
 | `ui/logo.svg`, `ui/fonts/` | The logo, and the website's fonts (Inter and JetBrains Mono, under the SIL Open Font License in the same folder), served from here so the page works offline |

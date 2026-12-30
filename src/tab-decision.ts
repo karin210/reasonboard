@@ -210,7 +210,7 @@ function mainOf(d: PendingDecision, f: Focus, base: string): { id: string; name:
 /** The name of a main option; null for the project as it is, or a mockup without tabs. */
 const baseName = (d: PendingDecision, base: string) => d.request.options.find((o) => o.id === base)?.name ?? null;
 
-/** Everything chosen on tabs of their own, for the decision page. `in`: the names of the main options that have it. */
+/** Everything chosen on tabs of their own, for the main page. `in`: the names of the main options that have it. */
 export const tabChoices = (d: PendingDecision) =>
   d.focuses.flatMap((f) =>
     f.decisions.flatMap((t) => {

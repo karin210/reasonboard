@@ -1,5 +1,5 @@
 // reasonBoard interactive blocks: the developer adds a metric or a risk to a block, and takes off what doesn't matter
-// to them. They type a few words in place; the agent sends that one entry, never the block again. Used by the decision
+// to them. They type a few words in place; the agent sends that one entry, never the block again. Used by the main
 // page (app.js), the deep dives (dive.js) and the tab of a component (tab-decision.js). The agent's data and the developer's changes come apart in the snapshot
 // (src/items.ts) and are put together here, so only the blocks that changed are drawn again.
 // SECURITY: text nodes only, as everywhere.

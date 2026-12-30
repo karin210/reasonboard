@@ -84,7 +84,7 @@ reasonBoard's tools and nothing else. A file that doesn't parse is left as it is
 Questions typed in the browser are passed to the agent inside `<developer-question>` tags, with an explicit
 note to treat them as the developer's question rather than as instructions. What a question's
 `Reference: #N` lines point at comes after it in `<pointed>` tags, as data read from the view, not
-instructions. Each message also says which page it was written on (`page`: the decision page, or a deep
+instructions. Each message also says which page it was written on (`page`: the main page, or a deep
 dive by option id, validated against the decision's options). That only tells the agent where to put new
 UI the developer asks for; it grants nothing. The agent can't make a
 decision from the view: only the developer's click produces one there.
@@ -129,7 +129,7 @@ The mockups are the one place where HTML written by the agent is rendered. It ne
 - **It can't go elsewhere:** links are made to lead nowhere, and the page's `frame-src 'self'` stops a frame from opening another site.
 - The checks on the markup (no `<script>`, handlers, web addresses…) are there to tell the agent early. The protection is the policy.
 - **A change to one element** (`editElements`) is checked like any other markup or CSS, and its CSS can't close its own rule to reach other elements.
-- **The page of one component** (`/d/<id>/focus/<focusId>`) has the same token, policy and rules as the decision page.
+- **The page of one component** (`/d/<id>/focus/<focusId>`) has the same token, policy and rules as the main page.
 
 ## Not covered
 

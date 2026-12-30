@@ -392,7 +392,7 @@ export function addDeveloperMessage(
   }
   const msg: Message = { id: `m${++d.messageSeq}`, from: 'developer', text: m.text, at: now, delivered: false };
   if (m.references?.length) msg.references = m.references.map((r) => locate(d, r));
-  // A deep dive of an option that is not (or no longer) in the decision counts as the decision page.
+  // A deep dive of an option that is not (or no longer) in the decision counts as the main page.
   const page = m.page;
   if (page) msg.page = page.kind === 'dive' && !activeOptions(d).some((o) => o.id === page.optionId) ? { kind: 'decision' } : page;
   if (m.focus && d.focuses.some((x) => x.id === m.focus)) msg.focus = m.focus;
@@ -459,7 +459,7 @@ export const pendingFocuses = (d: PendingDecision): FocusAsk[] => focusAsks(d, d
 export const pendingViews = (d: PendingDecision): ViewAsk[] =>
   d.outcome ? [] : previewsIn(d).flatMap(({ address, b }) => (sectionsOwed(b).length ? [{ block: address, more: sectionsOwed(b) }] : []));
 
-/** Sections of the decision page that the agent said would follow. */
+/** Sections of the main page that the agent said would follow. */
 export const pendingSections = (d: PendingDecision): string[] => (d.outcome ? [] : (d.request.more ?? []));
 /** The page, or a view in it, is still being written: the agent sends the rest before it waits. */
 const isPartial = (d: PendingDecision) => !!pendingSections(d).length || !!pendingViews(d).length || !!pendingTabBlocks(d).length;

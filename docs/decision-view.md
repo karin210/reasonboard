@@ -1,6 +1,6 @@
 # The decision view
 
-The page reasonBoard opens in the browser. It follows your system's light or dark theme.
+The page reasonBoard opens in the browser, with all the options. When there are others (the [deep dive](deep-dive.md) of an option, the tab of one component), this one is **the main page**. It follows your system's light or dark theme.
 
 **Closed the tab by accident?** The agent writes the page's link in its chat when it opens ("Decision view: http://127.0.0.1…").
 Open it again: everything is still there. It works while the decision is open and the agent's session is running.
@@ -194,7 +194,7 @@ animations are shown finished. For flows, and for what goes where rather than ho
 Pick an element inside a mockup and press **Focus on this component** in the discussion, or point at it and ask the agent ("let's focus on this component").
 A new tab shows only that component, as it is today and in each option, enlarged, with a line on how it differs. The same buttons work there.
 
-- You see the component and what is really behind it (the section's background, a photo). What is next to it is hidden, and so is anything built outside it, like an arrow between two cards. **See it in the whole mockup** shows it all together.
+- You see the component and what is really behind it (the section's background, a photo). What is next to it is hidden, and so is anything built outside it, like an arrow between two cards. **Back to the main page** (or **Back to the deep dive**, if you opened it from one) takes you to the whole mockups.
 - It's the same decision: the discussion and the decision bar are there too, and a change you ask for shows in the whole mockup as well.
 - What you write there is about that component, without pointing at it. Ask for a change, ideas or "how would it look bigger?" and the mockups show it, in every option. *Today* doesn't change. Ask "why?" and you only get an answer.
 - If the component has several states (default, disabled…), a change is for the one shown, unless you say otherwise.
@@ -208,13 +208,13 @@ You may open a component's tab to compare art styles and end up looking for a fo
 
 - **Yes, change it:** the tab gets its own title, options, pros and cons and, if it helps, a comparison, all about that. **No, keep it:** nothing changes, and it doesn't ask about that again. If you already said it ("let's compare fonts here"), it changes without asking.
 - **The blocks are chosen again for the new subject.** For fonts, that may be what each one downloads, how it reads at that size, the code to add it and what can go wrong: nothing from the main decision is reused. The options show first and the blocks follow, with a note of what is on its way.
-  They work as on the decision page: tabs that follow your choice, metrics and risks you can add or remove, and changes from the discussion. Ask there for another chart or table and it goes on that tab.
+  They work as on the main page: tabs that follow your choice, metrics and risks you can add or remove, and changes from the discussion. Ask there for another chart or table and it goes on that tab.
 - The main decision stays as it was, on its own page. **Original options** takes the tab back to it, and you can switch whenever you like.
 - **Seen as in** picks which main option the component is drawn as in, or *Today*. What you choose is applied as you see it there.
 - **Apply now** asks the agent to do it in your project, **for that component only**, as you see it there, with what the component itself needs from that main option. The tab shows the files it changed, the main decision stays open, and it doesn't choose the main option.
-- **Save change** leaves your project as it is. The change becomes part of the main options: their mockups show it, on the decision page too, and it's built with the one you choose in the end.
+- **Save change** leaves your project as it is. The change becomes part of the main options: their mockups show it, on the main page too, and it's built with the one you choose in the end.
 - **Show it in** says which main options have it: all of them (also the ones added later) or the ones you check. It counts for both buttons. You can save one choice for some options and another for the rest. To move one, pick it again, check others and save.
-- **Remove** takes a change out of the main options, on the tab or on the decision page. If it was applied, your project doesn't change back: ask the agent in its chat.
+- **Remove** takes a change out of the main options, on the tab or on the main page. If it was applied, your project doesn't change back: ask the agent in its chat.
 - **If your choice needs the main decision** (the panel you are coloring only exists in one of its options, say), a warning above the bar says what is missing and gives two ways:
   - **Apply only what it needs:** the agent adds the least of that option that your choice needs. The warning says what that is, and the main decision stays open. It isn't there when that would be nearly the whole option.
   - **Apply all of** that option: the whole option, with your choice. This makes the main decision and closes the page, as **Submit decision** does, and the agent asks you before building.
@@ -222,10 +222,10 @@ You may open a component's tab to compare art styles and end up looking for a fo
 - **When you choose the main option,** the changes it has are part of it. What you applied but left out of that option gives way where the two don't fit, and the agent tells you what changes.
 - A saved change stays as it was when you saved it. If you ask for a change to that option later, the tab says so, and you can save or apply it again.
 - A tab can have several of these, such as the font and then the color. Each is compared with the others already in place.
-- The decision page lists them under **Chosen for one component**. *Today* is always your project as it was when the page opened. A saved change shows in the mockup the component comes from, not in other mockups of the same page (a deep dive's, for example).
+- The main page lists them under **Chosen for one component**. *Today* is always your project as it was when the page opened. A saved change shows in the mockup the component comes from, not in other mockups of the same page (a deep dive's, for example).
 - If a font isn't in your project or on your computer, the page says that another one is showing.
 
-From 2 to 6 options, and up to 6 of these decisions per tab. **Stop task** isn't in the bar while the tab has its own decision; it's on the decision page.
+From 2 to 6 options, and up to 6 of these decisions per tab. **Stop task** isn't in the bar while the tab has its own decision; it's on the main page.
 
 ## Comparison
 
@@ -320,7 +320,7 @@ options next to the conversation.
   and works as usual, so the button turns the picker off again. On narrow screens the panel steps aside until you're done.
 - **Ask for new UI.** Each message says which page you wrote it on (shown in the thread, e.g. "on the deep
   dive of *Migrate to jotai*"). A chart, diagram or table you ask for goes on that page; another option to
-  assess goes on the decision page. See [Asking for new UI](discussion.md#asking-for-new-ui).
+  assess goes on the main page. See [Asking for new UI](discussion.md#asking-for-new-ui).
 - <kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends, and <kbd>Esc</kbd> closes the panel.
 - The footer shows how many questions you have left (12 per decision).
 

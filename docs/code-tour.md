@@ -14,7 +14,7 @@ a line doesn't match. For the big picture first, read [How it works](how-it-work
 Agent (Claude Code, OpenCode)                 Browser tabs
    │ JSON-RPC over stdin/stdout                  │ HTTP on 127.0.0.1:<random port>
    ▼                                             ▼
-src/index.ts  ── tools ──►  src/handoff.ts ──► src/http.ts ──► ui/index.html + ui/app.js   (decision page)
+src/index.ts  ── tools ──►  src/handoff.ts ──► src/http.ts ──► ui/index.html + ui/app.js   (main page)
                                  │                 │           ui/dive.html  + ui/dive.js  (deep dives)
                                  ▼                 ▼           ui/panel.js  (discussion, every page)
                             src/store.ts ◄─────────┘           ui/blocks.js (block renderers)
@@ -136,7 +136,7 @@ same `runDecision`, then a simulated agent.
 
 ---
 
-## Stage 4: the developer reads the decision page
+## Stage 4: the developer reads the main page
 
 | Read | What happens |
 |---|---|
@@ -153,7 +153,7 @@ same `runDecision`, then a simulated agent.
 | [`ui/app.js:212`](../ui/app.js#L212) | `renderDecision`: recommendation (L240), cards (L265), overview (L522), matrix (drawn by [`ui/matrix.js`](../ui/matrix.js)), diagram tabs (L657) |
 | [`ui/app.js:522`](../ui/app.js#L522), [`:639`](../ui/app.js#L631) | The composed overview: the agent's sections, per-option tabs, and the matrix and diagram moved into place |
 | [`ui/blocks.js:11`](../ui/blocks.js#L11), [`:35`](../ui/blocks.js#L35) | `RENDER` and `renderBlock`: one renderer per block kind, shared with the deep dives |
-| [`ui/shared.js:268`](../ui/shared.js#L268), [`:398`](../ui/shared.js#L398) | `diagram` and `layout`: the in-house layered graph layout and the edge diff against today |
+| [`ui/shared.js:271`](../ui/shared.js#L271), [`:401`](../ui/shared.js#L401) | `diagram` and `layout`: the in-house layered graph layout and the edge diff against today |
 | [`ui/zoom.js:60`](../ui/zoom.js#L60) | `zoomable`: every diagram's minimum text size and zoom (buttons, Ctrl+wheel, drag to pan) |
 | [`ui/export.js:15`](../ui/export.js#L15) | `enableExport`: Copy as image / Download PNG on every section; `layout` (L152) measures a clone off screen, `render` (L98) draws it from an SVG `<foreignObject>` onto a canvas |
 | [`ui/app.js:729`](../ui/app.js#L729) | `startPolling`: every 2 s. Three failures in a row = the server is gone ("reasonBoard has stopped") |
@@ -162,11 +162,11 @@ same `runDecision`, then a simulated agent.
 
 | Read | What happens |
 |---|---|
-| [`ui/shared.js:663`](../ui/shared.js#L663) | `enhanceRefs`: turns real file paths and defined symbols into editor links. Only **real** ones: checked against the file list |
+| [`ui/shared.js:666`](../ui/shared.js#L666) | `enhanceRefs`: turns real file paths and defined symbols into editor links. Only **real** ones: checked against the file list |
 | [`src/http.ts:236`](../src/http.ts#L236) → [`src/files.ts:64`](../src/files.ts#L64) | `/tree`: the project's file names (skips `node_modules`, `.git`…) |
 | [`src/http.ts:290`](../src/http.ts#L290) → [`src/files.ts:157`](../src/files.ts#L157) | `/resolve`: where a symbol is **defined**, across languages |
 | [`src/editor.ts:21`](../src/editor.ts#L21) | Which editor: the picker, then `REASONBOARD_EDITOR`, then detection (L29), then VS Code |
-| [`ui/shared.js:723`](../ui/shared.js#L723) | The "Linked editor" picker, shown only while the page has a link to open |
+| [`ui/shared.js:726`](../ui/shared.js#L726) | The "Linked editor" picker, shown only while the page has a link to open |
 
 **Things to notice**
 - Every string on the page was written by an LLM that read arbitrary code. Rendering uses text nodes only
@@ -274,7 +274,7 @@ waiting". See [Discussion](discussion.md).
 
 **Check:** `npm run preview -- examples/product-card-design.json`, and `examples/landing-view.json` for an entire view in parts.
 
-**The decision page itself comes in parts too:** `addPageSections` ([`src/sections.ts`](../src/sections.ts)) adds the sections that arrive after it opens, `pendingSections` ([`src/store.ts`](../src/store.ts)) are the ones still to come, and
+**The main page itself comes in parts too:** `addPageSections` ([`src/sections.ts`](../src/sections.ts)) adds the sections that arrive after it opens, `pendingSections` ([`src/store.ts`](../src/store.ts)) are the ones still to come, and
 `addSections` in [`ui/app.js`](../ui/app.js) puts them where their placeholders were. **Check:** `npm run preview -- examples/monorepo-vs-split.json --parts`.
 
 ### Queueing and cancelling
@@ -295,12 +295,12 @@ waiting". See [Discussion](discussion.md).
 |---|---|
 | [`ui/app.js:265`](../ui/app.js#L265), [`:461`](../ui/app.js#L461) | The card's link (one named tab per option) and its status (*Preparing…*, *Ready*) |
 | [`src/http.ts:182`](../src/http.ts#L182) | `/d/<id>/options/<optionId>` serves [`ui/dive.html`](../ui/dive.html) |
-| [`ui/dive.js:25`](../ui/dive.js#L25), [`:48`](../ui/dive.js#L48) | `boot` → `requestDive`: `POST /dives` (idempotent) |
+| [`ui/dive.js:25`](../ui/dive.js#L25), [`:49`](../ui/dive.js#L49) | `boot` → `requestDive`: `POST /dives` (idempotent) |
 | [`src/http.ts:316`](../src/http.ts#L316) → [`src/store.ts:507`](../src/store.ts#L507) | `addDiveRequest`: reaches the agent like a question (`deliverQueued`) |
 | [`src/index.ts:557`](../src/index.ts#L557) | `describeQuestion`: the first request of a decision carries the catalog (unless fetched recently); later ones point back to it |
-| [`src/index.ts:221`](../src/index.ts#L221), [`:607`](../src/index.ts#L648) | UI on demand: each question says the page it was asked on (`askedOn`, from the message's `page`, which the panel sends: [`ui/panel.js:864`](../ui/panel.js#L864)), and WHERE NEW UI GOES tells the agent: a block asked for on a deep dive is added there (`deepDives[].add`), on the decision page to the overview (`revise.addOverview`), and a new option always on the decision page. What's added is tagged New ([`ui/app.js:598`](../ui/app.js#L598), and in `renderDive`) |
+| [`src/index.ts:221`](../src/index.ts#L221), [`:607`](../src/index.ts#L648) | UI on demand: each question says the page it was asked on (`askedOn`, from the message's `page`, which the panel sends: [`ui/panel.js:864`](../ui/panel.js#L864)), and WHERE NEW UI GOES tells the agent: a block asked for on a deep dive is added there (`deepDives[].add`), on the main page to the overview (`revise.addOverview`), and a new option always on the main page. What's added is tagged New ([`ui/app.js:598`](../ui/app.js#L598), and in `renderDive`) |
 | [`src/blocks.ts:318`](../src/blocks.ts#L318), [`:352`](../src/blocks.ts#L352) | `DeepDiveInput` (the page the agent built for **this** option) and `validateDive` (errors name the section, block, kind and repeat its format) |
-| [`ui/dive.js:73`](../ui/dive.js#L73), [`:224`](../ui/dive.js#L224) | `apply` → `renderPrior` (L131): the option's pros, cons and scores from the decision, there before the agent answers and outside its block limit (`DIVE_SHOWS` in `src/blocks.ts` tells it not to repeat them) → `renderDive`: sections in the agent's order, the first one leading. A deep dive comes in parts: a later part only adds the sections after those shown, and what's new fades in (`appear`, L237) |
+| [`ui/dive.js:74`](../ui/dive.js#L74), [`:225`](../ui/dive.js#L225) | `apply` → `renderPrior` (L132): the option's pros, cons and scores from the decision, there before the agent answers and outside its block limit (`DIVE_SHOWS` in `src/blocks.ts` tells it not to repeat them) → `renderDive`: sections in the agent's order, the first one leading. A deep dive comes in parts: a later part only adds the sections after those shown, and what's new fades in (`appear`, L238) |
 
 ### The files block: real code from disk
 
@@ -316,7 +316,7 @@ waiting". See [Discussion](discussion.md).
 
 | Read | What happens |
 |---|---|
-| [`ui/decision-bar.js:83`](../ui/decision-bar.js#L83) | The choice lives in `localStorage`, per decision: the `storage` event makes the other tabs follow (the decision page marks the card and flashes it) |
+| [`ui/decision-bar.js:83`](../ui/decision-bar.js#L83) | The choice lives in `localStorage`, per decision: the `storage` event makes the other tabs follow (the main page marks the card and flashes it) |
 
 ---
 
@@ -326,7 +326,7 @@ waiting". See [Discussion](discussion.md).
 |---|---|
 | [`ui/panel.js:63`](../ui/panel.js#L63)–[`:85`](../ui/panel.js#L85) | Open state, active topic, read answers and drafts (with their references), per decision in `localStorage` |
 | [`ui/panel.js:298`](../ui/panel.js#L298) (`mount`) | The `storage` event keeps tabs in step; `BroadcastChannel` makes them refresh when a message is sent |
-| [`ui/app.js:746`](../ui/app.js#L746), [`ui/dive.js:293`](../ui/dive.js#L293) | Each page's example questions |
+| [`ui/app.js:746`](../ui/app.js#L746), [`ui/dive.js:294`](../ui/dive.js#L294) | Each page's example questions |
 
 ---
 

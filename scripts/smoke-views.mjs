@@ -419,7 +419,7 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   check('not part of the main options until it is applied', !(await doc(info, 'warm')).includes('data-rb="f1.1"'));
   const applied = await say(null, { applied: { files: ['app/card.tsx'] } });
   const list = (await snap(info)).tabChoices;
-  check('applied: the files, on the tab and on the decision page', applied.ok && applied.outcome.status === 'waiting' && (await f()).about.choice.status === 'applied' && list.length === 1 && list[0].files.join() === 'app/card.tsx' && list[0].baseName === example.options[0].name && list[0].name === 'Georgia' && list[0].in === 'all', JSON.stringify(list));
+  check('applied: the files, on the tab and on the main page', applied.ok && applied.outcome.status === 'waiting' && (await f()).about.choice.status === 'applied' && list.length === 1 && list[0].files.join() === 'app/card.tsx' && list[0].baseName === example.options[0].name && list[0].name === 'Georgia' && list[0].in === 'all', JSON.stringify(list));
   check('applied for all: every main option has it, in place of what was saved, and today does not', (await doc(info, 'warm')).includes('data-rb="f1.1"') && !(await doc(info, 'night')).includes('Mono at night') && (await doc(info, 'today')) === JSON.parse(was)[0]);
   check('as it was applied: nothing to choose again', (await f()).about.choice.changed === false);
   await say(await askThere('Smaller'), { options: [{ id: 'georgia', css: 'font-family:Georgia,serif;font-size:1em' }] });
@@ -658,7 +658,7 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   check('its css can be for the dark theme and the phone alone', styled.includes('{font-size:2em;.dark &{color:gold}@media(max-width:600px){font-size:3em}}'), bigger);
   await post('/messages', { text: 'Make this shorter', page: { kind: 'decision' }, screen: [{ at: 'options' }, { at: VIEW, phone: true }, { at: 'decision/9.0' }] });
   const seen = await tool('wait_decision', { decisionId });
-  check('asked on the page without pointing: what was on screen, without what is not there', seen.includes('asked on: the decision page · on screen: the option cards; decision/0.0 preview "The home page" (phone width)\n'), seen);
+  check('asked on the page without pointing: what was on screen, without what is not there', seen.includes('asked on: the main page of the view · on screen: the option cards; decision/0.0 preview "The home page" (phone width)\n'), seen);
   // the decision of its tab
   await tool('continue_decision', { decisionId, answers: [{ threadId: 't3', answer: 'x' }] });
   await post('/messages', { text: 'What fonts could work here?', focus: 'f1', page: { kind: 'decision' } });

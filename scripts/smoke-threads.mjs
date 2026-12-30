@@ -444,7 +444,7 @@ const check = (name, ok, extra = '') => {
   check('resolve without token -> 404', (await http('POST', `/api/decisions/${info.id}/resolve`, { body: { symbols: ['runDecision'] } })).status === 404);
 }
 
-// 12. The decision page overview: composed sections, per-option tabs, built-ins placed by the agent
+// 12. The main page overview: composed sections, per-option tabs, built-ins placed by the agent
 {
   const mono = DecisionRequest.parse({ ...JSON.parse(readFileSync(new URL('../examples/monorepo-vs-split.json', import.meta.url), 'utf8')), projectRoot: process.cwd() });
   let ready;
@@ -663,21 +663,21 @@ const check = (name, ok, extra = '') => {
     decisionId: info.id,
     answers: [{ threadId: q.questions[0].threadId, answer: 'I added a render-cost graph to this deep dive.' }],
     deepDives: [{ optionId: 'jotai', add: true, sections: [{ title: 'Render cost', blocks: [T('graph here')] }] }],
-    revise: { addOverview: [{ title: 'Asked on the decision page', blocks: [T('o')] }] },
+    revise: { addOverview: [{ title: 'Asked on the main page', blocks: [T('o')] }] },
   });
   await tick();
   let st = await snap(info);
   const d1 = st.dives.find((x) => x.optionId === 'jotai');
   check('add appends to the deep dive already shown, which stays whole', d1.status === 'ready' && d1.data.sections.map((x) => x.title).join() === 'First,Render cost' && d1.data.benefits[0] === 'Atoms');
-  check('addOverview appends to the decision page overview', st.request.overview.at(-1)?.title === 'Asked on the decision page' && st.request.overview.length === (parsed.overview?.length ?? 0) + 1);
+  check('addOverview appends to the main page overview', st.request.overview.at(-1)?.title === 'Asked on the main page' && st.request.overview.length === (parsed.overview?.length ?? 0) + 1);
 
-  check('a page of an unknown option counts as the decision page', (await ask(info, { text: 'x', page: { kind: 'dive', optionId: 'redux' } })).status === 200 && (await snap(info)).threads.at(-1).messages.at(-1).page?.kind === 'decision');
+  check('a page of an unknown option counts as the main page', (await ask(info, { text: 'x', page: { kind: 'dive', optionId: 'redux' } })).status === 200 && (await snap(info)).threads.at(-1).messages.at(-1).page?.kind === 'decision');
   check('a bad page -> 400', (await ask(info, { text: 'x', page: { kind: 'elsewhere' } })).status === 400);
   await http('POST', `/api/decisions/${info.id}/stop`, { token: info.token, body: {} });
   await w1;
 }
 
-// 17. Another option: the developer types it on the decision page, the agent weighs it or says why not
+// 17. Another option: the developer types it on the main page, the agent weighs it or says why not
 {
   const { MAX_OPTION_REQUESTS } = await import('../dist/store.js');
   const { ContinueDecision } = await import('../dist/schema.js');

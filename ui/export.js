@@ -1,4 +1,4 @@
-// reasonBoard image export: every section of the decision page and of the deep dives (tables, charts,
+// reasonBoard image export: every section of the main page and of the deep dives (tables, charts,
 // diagrams...) gets "Copy as image" and "Download PNG" buttons. No library: the section is cloned,
 // laid out off screen with the page's own stylesheet to measure it, then drawn from an SVG
 // <foreignObject> (the clone + the stylesheet) onto a canvas.

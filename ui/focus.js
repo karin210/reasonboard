@@ -3,7 +3,7 @@
 // the page it came from, each cut to that element (ui/preview.js), so a change asked for here shows there too. The
 // server finds the element in the options that share its markup; the agent finds it in the rest (src/focus.ts).
 // SECURITY: all data was written by an LLM: text nodes only, never HTML, never style attributes.
-import { $, h, api, decisionId, pageUrl, showBanner, showConnection, showAway, WAITING_TIP, setWorkspace, enhanceRefs, watchPresence } from './shared.js';
+import { $, h, api, backLink, showBanner, showConnection, showAway, WAITING_TIP, setWorkspace, enhanceRefs, watchPresence } from './shared.js';
 import { tr } from './i18n.js';
 import { enableExport } from './export.js';
 import { blockEl, flashEdited, focusedForm, setupItems, updateItems } from './items.js';
@@ -94,8 +94,7 @@ function apply(data) {
 }
 
 function draw(block, focus, options) {
-  const { optionId } = pageOf(focus);
-  $('back').replaceChildren(h('a', { href: pageUrl(optionId), target: optionId ? `reasonboard-dive-${decisionId}-${optionId}` : `reasonboard-decision-${decisionId}` }, tr('focus.back')));
+  $('back').replaceChildren(backLink(pageOf(focus).optionId));
   $('back').hidden = false;
   if (focus.about) {
     if ($('content').firstChild !== own.body) $('content').replaceChildren(own.body); // before it is drawn: the mockups measure their place

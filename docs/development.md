@@ -22,9 +22,9 @@ npm run preview -- examples/product-card-design.json
 npm run preview -- examples/landing-view.json
 ```
 
-The monorepo example also has a composed `overview`, so its decision page shows the agent's own sections
+The monorepo example also has a composed `overview`, so its main page shows the agent's own sections
 (per-option tabs, the diagram and the comparison placed among them). The zustand example shows the default, and the product card
-shows [component previews](decision-view.md#component-previews), on the decision page and at the top of each deep dive.
+shows [component previews](decision-view.md#component-previews), on the main page and at the top of each deep dive.
 The landing example is an entire view, which arrives section by section. Point at an element inside a mockup and ask to "change it to teal", or to "focus on it".
 On the tab that opens, ask it to "suggest other texts", or "how would it look bigger?": every option changes. "Why is it so big?" only gets an answer. The terminal shows what each message says was on screen.
 Ask there "what fonts could work here?" and answer **Yes** (or write "compare fonts"): the tab gets [its own decision](decision-view.md#a-decision-of-its-own), and the blocks that compare the fonts a few seconds later. Ask there for "a chart" to add one. **Apply now** only pretends to change the project; *Courier New* shows one that can't be done on its own. **Save change** shows it in the main options you check.
@@ -42,7 +42,7 @@ This opens the decision view for a payload, with a **simulated agent**:
 - A criterion added under the comparison gets made-up scores, or is turned down with "none" in it.
 - Asking about an "alternative" adds an option, so you can see revisions.
 - Asking for a "graph", "chart", "diagram" or "table" adds a section on the page you asked from (a deep dive
-  that's already shown, else the decision page overview), so you can see [UI on demand](discussion.md#asking-for-new-ui).
+  that's already shown, else the main page overview), so you can see [UI on demand](discussion.md#asking-for-new-ui).
 - Deep dives arrive in parts (the first section, then the rest), as a real agent sends them.
 - **Dive into** gets a complete, made-up deep dive. Options alternate between two page layouts, `a` and `b`,
   which between them use every block kind, so you can see that options get different pages. Force one for
@@ -73,9 +73,9 @@ runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, a
 | `scripts/smoke-setup.mjs` | `reasonboard setup`, `reasonboard allow` and `reasonboard uninstall` on a throwaway home folder: picking the agents (checkboxes and numbers), each agent's registration, rule and time limit, added and removed, existing settings and comments kept, broken files left alone |
 | `scripts/smoke-open.mjs` | Which command opens the browser on each OS, run for real against stand-ins on macOS and Linux; the display and editor found when the client passes few variables; the home folder check |
 | `scripts/smoke-handoff.mjs` | Choose, stop, timeout, a cancelled call leaving the view open, the progress message, CSRF checks, first-outcome-wins, how long a call waits in each client and how it is recognised, "still waiting", a newer call taking over, presence (leaving the view, never looking at it), `close_decision` |
-| `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the decision page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
+| `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the main page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
 | `scripts/smoke-options.mjs` | How many options there may be, removing one with everything about it, putting it back exactly, what the agent hears and is still asked for, and giving a new option its tabs and mockup |
-| `scripts/smoke-parts.mjs` | The decision page in parts, mockups copied from the project's files (JSX, Svelte, Vue, HTML and CSS), and the size of the tools |
+| `scripts/smoke-parts.mjs` | The main page in parts, mockups copied from the project's files (JSX, Svelte, Vue, HTML and CSS), and the size of the tools |
 | `scripts/smoke-views.mjs` | Entire views in parts and the reminders of what is left, one element of a mockup changed alone, one component on its own page, the decision of its tab from the question to the change (applied, or saved in the main options), and what the agent reads about them |
 
 They play both sides: the developer with raw HTTP requests, like the page, and the agent through the same

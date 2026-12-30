@@ -1,10 +1,10 @@
 // reasonBoard deep-dive page: /d/<decisionId>/options/<optionId>
 // One tab per option. The page asks the agent for the deep dive on load, waits while it is
-// prepared, then renders it graphically. The decision bar at the bottom is the decision page's own
+// prepared, then renders it graphically. The decision bar at the bottom is the main page's own
 // (ui/decision-bar.js): the developer can choose and confirm (or stop the task) from here, and
 // the choice follows them between tabs.
 // SECURITY: all data was written by an LLM: text nodes only, never HTML, never style attributes.
-import { $, h, api, LEVEL, badge, fit, prosCons, weightDots, scoreChip, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
+import { $, h, api, backLink, LEVEL, badge, fit, prosCons, weightDots, scoreChip, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
 import { tr, serverText } from './i18n.js';
 import { blockEl, drawBlock, flashEdited, focusedForm, redrawEdited, setupItems, updateItems } from './items.js';
 import { previewBlock } from './preview.js';
@@ -17,8 +17,8 @@ const POLL_MS = 2000;
 // `shown`: the section titles drawn so far: a later part of the deep dive only adds the sections after them.
 // `complete`: the page was whole before (not a part): sections that come later were asked for, and are marked New.
 const state = { snap: null, version: -1, closed: false, requested: false, rendered: null, prior: '', shown: [], complete: false, timers: [] };
-let panel; // the discussion panel (ui/panel.js): the same topics as the decision page
-let bar; // the decision bar (ui/decision-bar.js): the same as on the decision page
+let panel; // the discussion panel (ui/panel.js): the same topics as the main page
+let bar; // the decision bar (ui/decision-bar.js): the same as on the main page
 
 boot();
 
@@ -33,6 +33,7 @@ async function boot() {
     return showBanner('err', tr('error.load.dive'), String(e.message ?? e));
   }
   setWorkspace(data.workspace);
+  $('back').replaceChildren(backLink());
   wireEditorPicker($('editor-select'));
   bar = createDecisionBar({ onSent: () => stop('decided'), onStopped: () => stop('stopped'), onClosed: closed });
   panel = createPanel({ bar: bar.el, refresh: poll, onClosed: closed, examples: diveExamples });
@@ -204,7 +205,7 @@ function renderPreparing(dive, data) {
   box.hidden = false;
 }
 
-// The same pill as on the decision page (shared.js `showConnection`), about this page's deep dive.
+// The same pill as on the main page (shared.js `showConnection`), about this page's deep dive.
 function renderStatus(dive, data) {
   if (data.status !== 'pending') return; // closed() shows the final state
   const slow = data.agentSilent ? 'slow' : null;
@@ -289,7 +290,7 @@ function section(id, title, body, lead) {
 
 
 // ---------- discussion ----------
-// The same topics as on the decision page; here the example questions are about this option.
+// The same topics as on the main page; here the example questions are about this option.
 function diveExamples(req) {
   const opt = req.options.find((o) => o.id === optionId);
   if (!opt) return [];

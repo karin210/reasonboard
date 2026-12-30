@@ -98,7 +98,7 @@ for (;;) {
   for (const q of outcome.questions) {
     console.log(`[question ${q.threadId}] ${q.topic}: ${q.text}`);
     const screen = (q.screen ?? []).map(({ part, block, ...look }) => `${part ?? block.title ?? block.sectionTitle} ${JSON.stringify(look)}`);
-    console.log(`  sent from ${q.focus ?? (q.page?.optionId ? `the deep dive of ${q.page.optionId}` : 'the decision page')}, showing ${screen.join(', ') || 'nothing known'}`);
+    console.log(`  sent from ${q.focus ?? (q.page?.optionId ? `the deep dive of ${q.page.optionId}` : 'the main page')}, showing ${screen.join(', ') || 'nothing known'}`);
   }
   for (const x of outcome.dives) console.log(`[deep dive] ${x.name}`);
   for (const x of outcome.suggestions ?? []) console.log(`[suggest ${x.requestId}] ${x.context}`);
@@ -236,11 +236,11 @@ for (;;) {
     if (onDive) deepDives.push({ optionId: q.page.optionId, add: true, sections: [section] });
     else revise = { updateOptions: [], addOptions: [], ...revise, addOverview: [...(revise?.addOverview ?? []), section] };
     const a = answers.find((x) => x.threadId === q.threadId);
-    if (a) a.answer += `\n\n**I added "${section.title}" ${onDive ? 'to this deep dive' : 'to the decision page'}** (simulated).`;
+    if (a) a.answer += `\n\n**I added "${section.title}" ${onDive ? 'to this deep dive' : 'to the main page'}** (simulated).`;
   }
   if (wantsAlternative) {
     const a = answers.find((x) => outcome.questions.some((q) => q.threadId === x.threadId && /alternativ[ea]/i.test(q.text)));
-    if (a) a.answer += '\n\n**I added the alternative to the decision page** (simulated).';
+    if (a) a.answer += '\n\n**I added the alternative to the main page** (simulated).';
   }
   // The option recommended was removed: another one, of those left.
   if (outcome.pick.length) {

@@ -298,7 +298,7 @@ export const STREAM_DIVES =
 
 /** The page draws these itself (renderPrior in ui/dive.js): they don't count towards the agent's blocks. */
 export const DIVE_SHOWS =
-  "The page already shows this option's pros, cons and criteria scores above your sections: do not repeat them, use your blocks for what the decision page does not say.";
+  "The page already shows this option's pros, cons and criteria scores above your sections: do not repeat them, use your blocks for what the main page does not say.";
 
 /** The developer wants no timeframes: the agent is told so wherever it writes content. */
 export const NO_TIME_ESTIMATES =
@@ -368,7 +368,7 @@ export function validateDive(dive: DeepDiveInput, prefix: string): { ok: true; d
     : { ok: true, dive: { optionId: dive.optionId, benefits: dive.benefits ?? [], sections, ...(dive.more ? { more: true } : {}), ...(dive.add ? { add: true } : {}) } };
 }
 
-// ---------- the decision page's overview ----------
+// ---------- the main page's overview ----------
 // Below the option cards, the agent composes sections that compare THESE options. A block shows one
 // thing for all options (`data`) or one per option as tabs (`perOption`, keys: option ids or "today").
 // Two built-ins can be placed too, each alone in its section: the criteria matrix ("comparison") and
@@ -492,11 +492,11 @@ export function archetypesText(): string {
   return [PICK_VISUALS, ...ARCHETYPES.map((a) => `- ${a}`)].join('\n');
 }
 
-/** What get_block_catalog returns: everything needed to compose the decision page and the deep dives. */
+/** What get_block_catalog returns: everything needed to compose the main page and the deep dives. */
 export function fullCatalogText(): string {
   return [
     'reasonBoard block catalog. Blocks are named after the SHAPE of their data, so any engineering area fits.',
-    'DECISION PAGE (request_decision.overview, or nextSections once it is open): sections shown below the option cards that best compare THESE options, ' +
+    'MAIN PAGE (request_decision.overview, or nextSections once it is open): sections shown below the option cards that best compare THESE options, ' +
       `most important first, max ${MAX_OVERVIEW_BLOCKS} blocks, 1-3 per section (2-3 shown side by side). ` +
       'A block is {"kind","title"?,"data"} (one for all options) or {"kind","title"?,"perOption":{"<optionId>"|"today":data}} (tabs). ' +
       'Place the built-ins where they belong, each alone in its section: {"kind":"comparison"} (criteria matrix), {"kind":"diagram"} (currentTopology and the option topologies). ' +
