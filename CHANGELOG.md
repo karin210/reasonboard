@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-31)
 
 - **The page opens sooner:** it shows the options and the recommendation as soon as the agent has them. The comparison, the diagram and the rest come in one by one,
   with a note of what is on its way, and you can already ask or decide.
