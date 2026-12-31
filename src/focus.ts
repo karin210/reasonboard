@@ -169,7 +169,7 @@ export function focusView(d: PendingDecision, f: Focus) {
       Object.keys(m ?? {}).map((tab) => {
         const loc = f.tabs[tab]?.missing ? undefined : locatorIn(f, m!, tab);
         const there = loc && onPage(drawn(d, addressOf(f.at!), tab, m![tab]!), loc);
-        return [tab, { ...(there ?? {}), status: there ? 'there' : f.tabs[tab]?.missing || f.answered ? 'missing' : 'finding', note: f.tabs[tab]?.note ?? null }];
+        return [tab, { ...(there ? { ...there, part: loc!.part } : {}), status: there ? 'there' : f.tabs[tab]?.missing || f.answered ? 'missing' : 'finding', note: f.tabs[tab]?.note ?? null }];
       })
     ),
   };

@@ -61,8 +61,9 @@ export function previewBlock(b, at, options = [], cut = null) {
   const root = h('div', { class: 'previews' });
   const tools = h('div', { class: 'pv-tools', 'data-noexport': '', 'data-pick-through': '' });
   const news = h('p', { class: 'pv-news', role: 'status', hidden: true });
+  const fakes = h('div', { class: 'callout tone-warning pv-simulated', role: 'status', hidden: true });
   const grid = h('div', { class: 'pv-grid' });
-  root.append(tools, news, grid, h('p', { class: 'hint pv-note' }, tr('preview.note')));
+  root.append(tools, news, fakes, grid, h('p', { class: 'hint pv-note' }, tr('preview.note')));
 
   let mockups = [];
   let width = 0;
@@ -99,7 +100,7 @@ export function previewBlock(b, at, options = [], cut = null) {
 
   // The sections of an entire view that are on their way, and the ones that will not come.
   function drawNews(shown) {
-    const of = (key) => [...new Set(shown.flatMap((x) => x.data.view?.[key] ?? []))].join(', ');
+    const of = (key) => [...new Set(shown.flatMap((x) => (x.data.view ?? x.data)[key] ?? []))].join(', ');
     const [more, leftOut] = [of('more'), of('leftOut')];
     news.hidden = !more && !leftOut;
     const key = `${more}|${leftOut}`;
@@ -108,6 +109,20 @@ export function previewBlock(b, at, options = [], cut = null) {
     news.replaceChildren(
       ...(more ? [h('span', { class: 'pv-more' }, h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), tr('preview.more', { sections: more }))] : []),
       ...(leftOut ? [h('span', {}, tr('preview.leftout', { sections: leftOut }))] : [])
+    );
+  }
+
+  // What the agent recreated because the real one can't be drawn, and why. Of a component on its own, what is in its part.
+  function drawSimulated(shown) {
+    const all = shown.flatMap((x) => (x.data.simulated ?? []).filter((s) => !x.cut || s.in === x.cut.part));
+    const list = [...new Map(all.map((s) => [s.name, s])).values()];
+    fakes.hidden = !list.length;
+    const key = JSON.stringify(list.map((s) => [s.name, s.why]));
+    if (fakes.dataset.key === key) return;
+    fakes.dataset.key = key;
+    fakes.replaceChildren(
+      h('p', {}, tr('preview.simulated')),
+      h('ul', {}, list.map((s) => h('li', {}, h('strong', {}, s.name), `: ${s.why}`)))
     );
   }
 
@@ -134,6 +149,7 @@ export function previewBlock(b, at, options = [], cut = null) {
     }
     drawTools(shown);
     drawNews(shown);
+    drawSimulated(shown);
     draw();
     return true;
   }

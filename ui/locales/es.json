@@ -335,6 +335,7 @@
   "preview.row": "Lado a lado",
   "preview.stack": "Apiladas",
   "preview.more": "Aún faltan por dibujar: {sections}",
+  "preview.simulated": "Algunas partes son simuladas. Las reales no pueden ejecutarse ni cargarse en una maqueta, así que el agente las recreó a partir de tu código y pueden verse distintas:",
   "preview.leftout": "Sin dibujar: {sections}",
   "focus.open": "Ver solo este componente",
   "focus.open.tip": "Compara solo este componente entre las opciones, en una pestaña nueva",

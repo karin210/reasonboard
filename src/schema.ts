@@ -532,7 +532,7 @@ export const ContinueDecision = z.object({
         perOption: z.record(z.string(), z.unknown()).optional().describe('{"today"|"<optionId>": {"sections":[...],"change":"css"}}'),
         data: z.unknown().optional().describe('Or the same without tabs'),
         more: z.array(z.string().min(1).max(40)).max(14).optional().describe('Names of the sections still to come after these'),
-        leftOut: z.array(z.string().min(1).max(40)).max(14).optional().describe('Sections that cannot be drawn: the page says so'),
+        leftOut: z.array(z.string().min(1).max(40)).max(14).optional().describe('Sections impossible even to simulate: the page says so'),
         threadId: ThreadId.optional().describe('If a question asked for this change'),
       })
     )

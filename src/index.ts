@@ -299,7 +299,7 @@ function describeViews(views: ViewAsk[], call: string, first = false): string {
   return (
     `REST OF THE VIEW ${first ? 'to send' : 'still to send'}: ${views.map((v) => `${v.block}: ${v.more.map((x) => `"${x}"`).join(', ')}`).join('; ')}. The page shows the sections it has and says that these are coming. ` +
     `Send them in order, one or two per call, with ${call}: viewSections [{"block":"${views[0]!.block}","perOption":{"today":{"sections":[{"name":"${views[0]!.more[0]}","html":"...","css":"its styles"}]},"<optionId>":{"sections":[only if its markup changes],"change":"css"}},"more":[${views[0]!.more.slice(1).map((x) => `"${x}"`).join(', ')}]}] ` +
-    '("more": what is left after this call). The real markup, texts and images, as in the first ones. One that cannot be drawn goes in "leftOut", with its name.'
+    '("more": what is left after this call). The real markup, texts and images, as in the first ones. What cannot run or load here you recreate from the code that says how it is drawn, listed in that section: "simulated":[{"name","why"}]. Only one that no code says how it looks goes in "leftOut", with its name.'
   );
 }
 

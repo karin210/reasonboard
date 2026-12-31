@@ -118,6 +118,31 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   check('a section redone in one option', redo.ok && (await doc(info, 'warm')).includes('Short.') && !(await doc(info, 'today')).includes('Short.') && (await snap(info)).edits.length === 1, redo.error);
 }
 
+// 2b. What cannot run or load in a mockup: recreated and listed, or named as not drawn
+{
+  const map = { name: 'Store map', why: 'Google Maps draws it with a script' };
+  const [hero, products, ...others] = tabs.today.sections;
+  const today = { ...tabs.today, sections: [hero, { ...products, simulated: [map] }], more: others.map((x) => x.name) };
+  check('an iframe -> told to put a stand-in and list it', problem({ ...tabs, today: { ...tabs.today, sections: [{ name: 'Hero', html: '<iframe></iframe>' }] } }).includes('"simulated"'));
+  check('a simulated one without its reason -> rejected', problem({ ...tabs, today: { ...today, sections: [{ ...hero, simulated: [{ name: 'Map' }] }] } }) !== '');
+  const info = await open(withTabs({ ...tabs, today, warm: { change: '.x{}' }, night: { sections: [{ ...products, html: '<p>None.</p>' }] } }));
+  let b = await block(info);
+  check('the page knows what is simulated, why and where', JSON.stringify(b.today.simulated) === JSON.stringify([{ ...map, in: products.name }]), JSON.stringify(b.today.simulated));
+  check('an option that keeps that section has it; one with its own section does not', b.warm.simulated.length === 1 && b.night.simulated.length === 0);
+  const r = await agent(info, { viewSections: [{ block: VIEW, perOption: { today: { sections: [{ ...others[0], simulated: [{ name: 'Rating widget', why: 'It comes from a service' }] }] } }, leftOut: others.slice(1).map((x) => x.name) }] });
+  b = await block(info);
+  check('one simulated in a later section joins the list, next to what is not drawn', r.ok && b.today.simulated.map((x) => x.name).join() === 'Store map,Rating widget' && b.today.view.leftOut.length === others.length - 1, r.error);
+  const el = await element(info, 'warm', 'add');
+  const q = await ask(info, 'Teal', el);
+  const e = await agent(info, { answers: [{ threadId: q.threadId, answer: 'Done.' }], editElements: [{ threadId: q.threadId, ref: q.refs[0], css: 'color:teal' }] });
+  check('an element changed in that section: still listed', e.ok && (await block(info)).warm.simulated.some((x) => x.name === 'Store map'), e.error);
+
+  const states = [{ name: 'Default', html: '<p>Pay</p>', simulated: [{ name: 'Card field', why: 'The payment service draws it' }] }, { name: 'Error', html: '<p>No</p>' }];
+  const pay = await open(withTabs({ today: { width: 300, states, leftOut: ['Fraud badge'] }, warm: { change: 'p{color:red}' } }));
+  b = await block(pay);
+  check('a component too: simulated, and not drawn', [b.today, b.warm].every((x) => x.simulated[0]?.in === 'Default' && x.leftOut.join() === 'Fraud badge'), JSON.stringify(b));
+}
+
 // 3. One element, changed alone
 {
   const info = await open(withTabs(tabs));
@@ -633,7 +658,7 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
   const opened = await tool('request_decision', firstOnly());
   const [, base, decisionId, token] = /Decision view: (http:\/\/[^/]+)\/d\/(\w+)\?t=(\S+)/.exec(opened) ?? [];
-  check('opened: the link, and the rest of the view before any waiting', !!token && opened.includes('REST OF THE VIEW') && opened.includes('"Products", "Benefits", "Reviews", "Footer"') && opened.includes('viewSections'), opened);
+  check('opened: the link, and the rest of the view before any waiting', !!token && opened.includes('REST OF THE VIEW') && opened.includes('"Products", "Benefits", "Reviews", "Footer"') && opened.includes('viewSections') && opened.includes('"simulated"'), opened);
   const rest = await tool('continue_decision', { decisionId, viewSections: [{ block: VIEW, perOption: { today: { sections: tabs.today.sections.slice(1) } } }] });
   check('all there: nothing more is asked for', !rest.includes('REST OF THE VIEW'), rest);
   const post = (path, body) => fetch(`${base}/api/decisions/${decisionId}${path}`, { method: 'POST', headers: { 'x-reasonboard-token': token, 'content-type': 'application/json' }, body: JSON.stringify(body) });

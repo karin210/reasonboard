@@ -14,8 +14,13 @@ import { annotate, editElement, viewHtml, type Locator, type Renumbered } from '
 // A component comes in `states`. An entire view comes in `sections`, from top to bottom, and in parts: the first ones
 // open the page, `more` names the ones to come, and the agent adds them (addSections). Whatever was sent, what is drawn
 // is a Mockup: whole documents, one per state (a view has one).
+//
+// What cannot be had or cannot run here (a map, a chart that a script draws) is recreated by the agent from the code
+// around it, and listed in `simulated` of its state or section, so the page warns about it. `leftOut` is the last resort.
 
 const NOT_IN_A_MOCKUP = /<\s*\/?\s*(script|iframe|frame|frameset|object|embed|applet|link|meta|base|html|head|body)\b/i;
+
+const LOADED = /^(script|iframe|frame|object|embed|applet)$/i; // what they show is worth recreating
 
 const FROM_PROJECT = "come from the project's files, by their path in it (public/hero.jpg): nothing is loaded from the web or from outside the project";
 const FROM_THE_WEB = /url\(\s*["']?\s*(?:(?!data:)[a-z][a-z0-9+.-]*:|\/\/)/i;
@@ -27,7 +32,7 @@ export const Html = z
   .superRefine((html, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: 'custom', message });
     const tag = NOT_IN_A_MOCKUP.exec(html)?.[1];
-    if (tag) issue(`no <${tag.toLowerCase()}>: only the markup of what you show; nothing runs or loads in a mockup`);
+    if (tag) issue(`no <${tag.toLowerCase()}>: only the markup of what you show; nothing runs or loads in a mockup${LOADED.test(tag) ? '. Put a stand-in that looks like what it draws, and list it in "simulated"' : ''}`);
     if (/<[^>]*\sclassName\s*=/.test(html)) issue('HTML, not JSX: class, not className');
     else if (/<[^>]*\son[a-z]+\s*=/i.test(html)) issue('no event handlers: nothing runs in a mockup; show another state in "states"');
     if (/<[^>]*\ssrcset\s*=/i.test(html)) issue('no srcset: give the <img> one src');
@@ -44,6 +49,12 @@ export const Css = z
     if (FROM_THE_WEB.test(css)) ctx.addIssue({ code: 'custom', message: `url() ${FROM_PROJECT}` });
   });
 
+const Simulated = z
+  .array(z.object({ name: z.string().min(1).max(40), why: z.string().min(1).max(120) }))
+  .max(8)
+  .optional();
+type Simulated = z.infer<typeof Simulated>;
+
 // The page has its own Desktop / Phone switch, and the CSS answers to it.
 const A_SCREEN = /^(desktop|mobile|phone|tablet|escritorio|m[oó]vil|tel[eé]fono|celular|tableta)(\s*(view|width|\(.*\)|\d.*))?$/i;
 const States = z
@@ -55,6 +66,7 @@ const States = z
         .max(24)
         .refine((name) => !A_SCREEN.test(name.trim()), 'a state is not a screen size: the page has a Desktop / Phone switch, and the @media rules in css follow it. Send the component once'),
       html: Html,
+      simulated: Simulated,
     })
   )
   .min(1)
@@ -62,7 +74,7 @@ const States = z
 const MAX_SECTIONS = 14;
 const SectionName = z.string().min(1).max(40);
 const SectionNames = z.array(SectionName).max(MAX_SECTIONS);
-const Sections = z.array(z.object({ name: SectionName, html: Html, css: Css.optional() })).min(1).max(MAX_SECTIONS);
+const Sections = z.array(z.object({ name: SectionName, html: Html, css: Css.optional(), simulated: Simulated })).min(1).max(MAX_SECTIONS);
 const ownNames = (p: { states?: { name: string }[]; sections?: { name: string }[] }, ctx: z.RefinementCtx) => {
   for (const [key, one] of [['states', 'state'], ['sections', 'section']] as const)
     if (p[key] && new Set(p[key].map((s) => s.name)).size !== p[key].length) ctx.addIssue({ code: 'custom', path: [key], message: `each ${one} needs its own name` });
@@ -82,7 +94,7 @@ export const PreviewData = z
   })
   .superRefine((p, ctx) => {
     if (!p.states === !p.sections) ctx.addIssue({ code: 'custom', path: ['states'], message: 'give "states" (a component) or "sections" (an entire view), one of them' });
-    if (!p.sections && (p.more || p.leftOut)) ctx.addIssue({ code: 'custom', path: ['more'], message: 'only an entire view, in "sections", comes in parts' });
+    if (!p.sections && p.more) ctx.addIssue({ code: 'custom', path: ['more'], message: 'only an entire view, in "sections", comes in parts' });
     ownNames(p, ctx);
   });
 export type PreviewData = z.infer<typeof PreviewData>;
@@ -143,12 +155,18 @@ function viewChangeIssue(today: PreviewData, x: PreviewChange): string | undefin
   return unplaced && `"${unplaced}" is not in "order"`;
 }
 
+type Part = { name: string; html: string; simulated?: Simulated };
+const partOf = ({ name, html, simulated }: Part): Part => ({ name, html, ...(simulated?.length ? { simulated } : {}) });
+const simulatedIn = (parts: Part[]): Mockup['simulated'] => parts.flatMap((p) => (p.simulated ?? []).map((x) => ({ ...x, in: p.name })));
+
 /** What the page draws: whole documents, one per state. `parts`: the agent's own pieces of markup, by name. */
 export interface Mockup {
   width: PreviewData['width'];
   css: string;
   states: { name: string; html: string }[];
-  parts: { name: string; html: string }[];
+  parts: Part[];
+  simulated: { name: string; why: string; in: string }[]; // what the agent recreated, and the state or section it is in
+  leftOut?: string[]; // what of a component is not there; of an entire view, in `view`
   note?: string;
   same?: boolean; // nothing differs from today's
   view?: { sections: string[]; more: string[]; leftOut: string[] }; // an entire view, and what of it is not there
@@ -160,13 +178,17 @@ const join = (...css: (string | undefined)[]) => css.filter(Boolean).join('\n');
 export function wholePreview(p: PreviewData): Mockup {
   const { width, note, sections } = p;
   const base = { width, ...(note ? { note } : {}) };
-  if (!sections) return { ...base, css: p.css ?? '', states: p.states ?? [], parts: p.states ?? [] };
-  const parts = sections.map(({ name, html }) => ({ name, html }));
+  if (!sections) {
+    const states = (p.states ?? []).map(partOf);
+    return { ...base, css: p.css ?? '', states, parts: states, simulated: simulatedIn(states), ...(p.leftOut?.length ? { leftOut: p.leftOut } : {}) };
+  }
+  const parts = sections.map(partOf);
   return {
     ...base,
     css: join(p.css, ...sections.map((s) => s.css)),
     states: [{ name: 'View', html: viewHtml(parts) }],
     parts,
+    simulated: simulatedIn(parts),
     view: { sections: names(parts), more: p.more ?? [], leftOut: p.leftOut ?? [] },
   };
 }
@@ -174,13 +196,13 @@ export function wholePreview(p: PreviewData): Mockup {
 /** An option that only says what it changes, as it is drawn. */
 function changed(today: PreviewData, x: PreviewChange): Mockup {
   const was = wholePreview(today);
-  const swap = (list: Mockup['parts'], own?: { name: string; html: string }[]) => list.map((p) => own?.find((o) => o.name === p.name) ?? p);
+  const swap = (list: Mockup['parts'], own?: Part[]) => list.map((p) => own?.find((o) => o.name === p.name) ?? p);
   const base = { width: was.width, ...(x.note ? { note: x.note } : {}) };
   if (!was.view) {
-    const states = swap(was.states, x.states);
-    return { ...base, css: join(was.css, x.change), states, parts: states };
+    const states = swap(was.parts, x.states?.map(partOf));
+    return { ...base, css: join(was.css, x.change), states, parts: states, simulated: simulatedIn(states), ...(was.leftOut ? { leftOut: was.leftOut } : {}) };
   }
-  const own = (x.sections ?? []).map(({ name, html }) => ({ name, html }));
+  const own = (x.sections ?? []).map(partOf);
   const all = [...swap(was.parts, own), ...own.filter((o) => !was.parts.some((p) => p.name === o.name))];
   // in "order", a section that is still to come is left out until it does
   const parts = x.order ? x.order.flatMap((n) => all.find((p) => p.name === n) ?? []) : all;
@@ -189,6 +211,7 @@ function changed(today: PreviewData, x: PreviewChange): Mockup {
     css: join(was.css, x.change, ...(x.sections ?? []).map((s) => s.css)),
     states: [{ name: 'View', html: viewHtml(parts) }],
     parts,
+    simulated: simulatedIn(parts),
     view: { ...was.view, sections: names(parts) },
   };
 }
@@ -241,7 +264,7 @@ export function changeElement(tabs: Record<string, unknown>, loc: Locator, chang
   const key = m!.view ? 'sections' : 'states';
   const list = [...(was[key] ?? [])] as { name: string; html: string }[];
   const i = list.findIndex((x) => x.name === loc.part);
-  const own = { ...list[i], name: loc.part, html: r.html.trim() || '<!-- -->' };
+  const own = { ...partOf(part), ...list[i], name: loc.part, html: r.html.trim() || '<!-- -->' };
   if (i < 0) list.push(own);
   else list[i] = own;
   const styles = isChange(was) ? 'change' : 'css';
@@ -381,7 +404,7 @@ export const PREVIEW_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-same-origin";
 
 export const mediaProblem = (errors: string[]) =>
-  `Files used in a preview: ${errors.slice(0, 6).join('; ')}${errors.length > 6 ? '…' : ''}. Only images and fonts of the project can be shown. If one lives elsewhere (a CMS, a CDN), use the closest one of the project, or a plain box if there is none, and say so in the preview's note.`;
+  `Files used in a preview: ${errors.slice(0, 6).join('; ')}${errors.length > 6 ? '…' : ''}. Only images and fonts of the project can be shown. If one lives elsewhere (a CMS, a CDN), use the closest one of the project, or a stand-in in CSS or inline SVG if there is none, and list it in "simulated" of its state or section.`;
 
 // The frame is as high as the mockup, so vh cannot go by it: it goes by the window the reader would have (ui/preview.js).
 const VH = /(?<![\w.#[-])(-?(?:\d+\.\d+|\.\d+|\d+))[sld]?vh\b/gi;

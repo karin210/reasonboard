@@ -192,7 +192,10 @@ leaves it. Nothing in your project changes.
 - **Sync views** is on by default. Turn it off to zoom and move each mockup on its own: the zoom buttons then act on the outlined one, the last you used. Turn it on again and the others go to where that one is.
 - They can also appear on a [deep dive](deep-dive.md), and [saved as an image](#saving-sections-as-images) as you see them.
 - **To change one,** [point at it](discussion.md#changing-a-block) in the discussion and say what: "make the button smaller". The picker goes inside the mockup: pick one button and only that button changes, only in that option. **Today** doesn't change: it's your project as it is.
-- **An entire view comes in parts:** its first section shows at once and the others join it as the agent draws them. **Still drawing** names the ones to come, and **Not drawn** the ones the agent had to leave out. An option can also drop, add or reorder sections.
+- **An entire view comes in parts:** its first section shows at once and the others join it as the agent draws them. **Still drawing** names the ones to come. An option can also drop, add or reorder sections.
+- **What can't be shown for real is simulated:** a mockup runs no scripts and loads nothing from the web, so a map, a chart drawn by a script, a payment field or content from a CMS can't be there. The agent
+  recreates how it would look from the code that draws it (markup, types, variables, styles), and a warning above the mockups names each one and says why. It may look different from the real one.
+- **Not drawn** names what couldn't even be simulated, because nothing in the code says how it looks.
 
 reasonBoard copies the code from your files, and the agent fills in what only your app would work out (texts, lists, conditions), so the final result may differ a little. Fonts and images from the web (Google Fonts, a CDN) aren't
 loaded: a font shows if it's a file of your project or installed on your computer, and a similar one takes its place if not. Entrance

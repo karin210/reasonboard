@@ -27,6 +27,8 @@
   hover, states, phone width and dark theme included. Your project isn't touched.
 - **See an entire view before building it:** ask for designs of a whole page or screen and compare them as mockups. The first section shows at once and the rest
   come in one by one, with a note of what is still on its way or couldn't be drawn.
+- **Simulated components in mockups:** what can't run or load in a mockup (a map, a chart drawn by a script, a payment field) is no longer left out. The agent recreates it
+  from your code, and a warning says which ones and why. **Not drawn** is only for what couldn't be recreated either.
 - **Look at the mockups your way:** put them **Side by side** or **Stacked**, zoom in and out, or drag to move around (the pointer turns into a hand). They take the full width of the window, and all of them move
   together, section by section, so you always compare the same part. Turn off **Sync views** to move each one on its own.
 - **Mockups easier to tell apart:** each one has its option's name on a band joined to it, with more space between them. The band of the option you choose turns orange.

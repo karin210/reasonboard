@@ -335,6 +335,7 @@
   "preview.row": {"text": "Side by side", "note": "The mockups of the options, one next to the other"},
   "preview.stack": {"text": "Stacked", "note": "The mockups of the options, one under the other"},
   "preview.more": {"text": "Still drawing: {sections}", "note": "{sections} are names of parts of a web page, with commas"},
+  "preview.simulated": {"text": "Some parts are simulated. The real ones can’t run or load in a mockup, so the agent recreated them from your code, and they may look different:", "note": "A warning above the mockups, followed by a list: the name of each component, and why it was recreated"},
   "preview.leftout": {"text": "Not drawn: {sections}", "note": "{sections} are names of parts of a web page, with commas"},
   "focus.open": {"text": "Focus on this component", "note": "Button: compares only that component, in a new tab"},
   "focus.open.tip": {"text": "Compare only this component across the options, in a new tab"},
