@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 process.env.REASONBOARD_NO_OPEN = '1';
 delete process.env.REASONBOARD_TIMEOUT_MS;
-const { runDecision, continueDecision, waitDecision } = await import('../dist/handoff.js');
+const { prepareRequest, runDecision, continueDecision, waitDecision } = await import('../dist/handoff.js');
 const { getOrigin, stopServer } = await import('../dist/http.js');
 const { ContinueDecision, DecisionRequest } = await import('../dist/schema.js');
 const { getById } = await import('../dist/store.js');
@@ -136,6 +136,20 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   const q = await ask(info, 'Teal', el);
   const e = await agent(info, { answers: [{ threadId: q.threadId, answer: 'Done.' }], editElements: [{ threadId: q.threadId, ref: q.refs[0], css: 'color:teal' }] });
   check('an element changed in that section: still listed', e.ok && (await block(info)).warm.simulated.some((x) => x.name === 'Store map'), e.error);
+
+  // the page has no text in French: the agent writes the warning
+  const inFrench = (simulated, language = 'fr') => prepareRequest(DecisionRequest.parse({ ...withTabs({ today: { ...tabs.today, sections: [{ ...hero, simulated }], more: ['Footer'] } }), language }));
+  const warning = 'Certaines parties sont simulées.';
+  const asked = await inFrench([map]);
+  check('a language without a catalog and no warning -> asked for it, with the sentence', !asked.ok && asked.error.includes('"fr"') && asked.error.includes('Some parts are simulated'), asked.error);
+  const all = await Promise.all([inFrench([{ ...map, warning }]), inFrench([map], 'es-MX'), inFrench([map], 'en-GB')]);
+  check('with it, or in a language the page has -> accepted', all.every((x) => x.ok), all.map((x) => x.error).join(' | '));
+  const fr = await open(all[0].request);
+  const later = (simulated) => agent(fr, { viewSections: [{ block: VIEW, perOption: { today: { sections: [{ name: 'Footer', html: '<p>x</p>', simulated }] } } }] });
+  const refused = await later([map]);
+  check('in a later section too: asked for it, nothing applied', !refused.ok && refused.error.includes('"warning"') && (await block(fr)).today.view.sections.length === 1, refused.error);
+  const sent = await later([{ ...map, warning }]);
+  check('the page gets the warning', sent.ok && (await block(fr)).today.simulated.every((x) => x.warning === warning), sent.error);
 
   const states = [{ name: 'Default', html: '<p>Pay</p>', simulated: [{ name: 'Card field', why: 'The payment service draws it' }] }, { name: 'Error', html: '<p>No</p>' }];
   const pay = await open(withTabs({ today: { width: 300, states, leftOut: ['Fraud badge'] }, warm: { change: 'p{color:red}' } }));

@@ -144,6 +144,10 @@ export function uiLocale(language: string): string {
   for (let code = language; code; code = code.slice(0, Math.max(0, code.lastIndexOf('-')))) if (LOCALES.includes(code)) return code;
   return 'en';
 }
+/** Does the page have its own text in this language? If not, that text is in English. */
+export const hasLocale = (language = 'en') => uiLocale(language) !== 'en' || /^en(-|$)/.test(language);
+/** The warning about simulated components, in English: what the agent translates for the other languages. */
+export const SIMULATED_WARNING = (JSON.parse(readFileSync(new URL('locales/en.json', UI_DIR), 'utf8')) as Record<string, { text: string }>)['preview.simulated']!.text;
 // A page says its language in <html>: what the agent wrote in, and the catalog for the page's own text (ui/i18n.js).
 // `language` goes into the HTML: the schema only lets a language code through (letters, digits and hyphens).
 async function pageHtml(name: string, language = 'en') {

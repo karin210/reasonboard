@@ -26,10 +26,10 @@ import {
   type WaitResult,
 } from './store.js';
 import { pendingChoices, pendingSwitches, pendingTabBlocks } from './tab-decision.js';
-import { getOrigin, maybeIdleShutdown } from './http.js';
+import { getOrigin, hasLocale, maybeIdleShutdown, SIMULATED_WARNING } from './http.js';
 import { listProjectFiles, resolveProjectRoot } from './files.js';
 import { formatIssues } from './common.js';
-import { mediaErrors, mediaProblem } from './preview.js';
+import { lacksWarning, mediaErrors, mediaProblem } from './preview.js';
 import { sourceProblem, withSources } from './source.js';
 import { tryOpenBrowser } from './open.js';
 import { findEditors } from './editor.js';
@@ -136,8 +136,16 @@ export async function prepareRequest(input: DecisionInput): Promise<{ ok: true; 
   if (!parsed.success) return { ok: false, error: `${formatIssues(parsed.error.issues).slice(0, 12).join('\n')}\n${again}` };
   const files = await mediaErrors(parsed.data.overview, project.root);
   if (files.length) return { ok: false, error: `${mediaProblem(files)} ${again}` };
+  const warning = warningProblem(parsed.data.overview, parsed.data.language);
+  if (warning) return { ok: false, error: `${warning} ${again}` };
   return { ok: true, request: parsed.data, root: project.root, notes };
 }
+
+/** The page warns about simulated components: in a language it has no text for, the agent writes that warning. */
+const warningProblem = (sent: unknown, language?: string) =>
+  hasLocale(language) || !lacksWarning(sent)
+    ? undefined
+    : `"simulated": the page has no text of its own in "${language}", so write its warning too: in every "simulated" list, the first one also takes "warning", this sentence in that language: "${SIMULATED_WARNING}"`;
 
 /** request_decision: register the decision, open the browser, wait for the developer. */
 export async function runDecision(
@@ -207,8 +215,10 @@ export async function continueDecision(
   const blockItems = input.blockItems ?? [];
   const editBlocks = input.editBlocks ?? [];
   const { editElements = [], viewSections = [], focusViews = [], tabDecisions = [], partialDecisions = [], nextSections } = input;
-  const files = await mediaErrors([deepDives, editBlocks, input.revise, editElements, viewSections, tabDecisions, nextSections], d.projectRoot);
-  if (files.length) return { ok: false, error: `${mediaProblem(files)} Nothing was applied; fix it and call continue_decision again.` };
+  const mockups = [deepDives, editBlocks, input.revise, editElements, viewSections, tabDecisions, nextSections];
+  const files = await mediaErrors(mockups, d.projectRoot);
+  const wrong = files.length ? mediaProblem(files) : warningProblem(mockups, d.request.language);
+  if (wrong) return { ok: false, error: `${wrong} Nothing was applied; fix it and call continue_decision again.` };
   const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems, editBlocks, { editElements, viewSections, focusViews, tabDecisions, partialDecisions, nextSections });
   if (!applied.ok) return { ok: false, error: `${applied.error}. Nothing was applied; fix it and call continue_decision again.` };
   for (const id of applied.opened) if (d.url) tryOpenBrowser(d.url.replace('?', `/focus/${id}?`)); // the developer asked to see it on its own

@@ -6,7 +6,7 @@
 // and loads nothing (src/preview.ts), in a sandboxed frame. This page only reads it, sets its theme, marks what doesn't
 // show when it is cut to one element (ui/isolate.js) and listens to it.
 import { h, pageUrl } from './shared.js';
-import { tr } from './i18n.js';
+import { hasOwnText, tr } from './i18n.js';
 import { isolate, paintedBox } from './isolate.js';
 import { wheelFactor, zoomButtons, ZOOM_STEP } from './zoom.js';
 
@@ -61,7 +61,7 @@ export function previewBlock(b, at, options = [], cut = null) {
   const root = h('div', { class: 'previews' });
   const tools = h('div', { class: 'pv-tools', 'data-noexport': '', 'data-pick-through': '' });
   const news = h('p', { class: 'pv-news', role: 'status', hidden: true });
-  const fakes = h('div', { class: 'callout tone-warning pv-simulated', role: 'status', hidden: true });
+  const fakes = h('div', { class: 'callout tone-warning pv-simulated', role: 'status', dir: 'auto', hidden: true });
   const grid = h('div', { class: 'pv-grid' });
   root.append(tools, news, fakes, grid, h('p', { class: 'hint pv-note' }, tr('preview.note')));
 
@@ -117,11 +117,13 @@ export function previewBlock(b, at, options = [], cut = null) {
     const all = shown.flatMap((x) => (x.data.simulated ?? []).filter((s) => !x.cut || s.in === x.cut.part));
     const list = [...new Map(all.map((s) => [s.name, s])).values()];
     fakes.hidden = !list.length;
-    const key = JSON.stringify(list.map((s) => [s.name, s.why]));
+    // in a language the page has no text for, the agent wrote the warning
+    const warning = (!hasOwnText && all.find((s) => s.warning)?.warning) || tr('preview.simulated');
+    const key = JSON.stringify([warning, list.map((s) => [s.name, s.why])]);
     if (fakes.dataset.key === key) return;
     fakes.dataset.key = key;
     fakes.replaceChildren(
-      h('p', {}, tr('preview.simulated')),
+      h('p', {}, warning),
       h('ul', {}, list.map((s) => h('li', {}, h('strong', {}, s.name), `: ${s.why}`)))
     );
   }

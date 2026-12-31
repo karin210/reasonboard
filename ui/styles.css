@@ -714,7 +714,7 @@ body.closed .btn-dive { opacity: 0.8; }
 .pv-news { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--muted); }
 .pv-simulated[hidden] { display: none; }
 .pv-simulated :is(p, ul) { margin: 0; }
-.pv-simulated ul { margin-top: 6px; padding-left: 20px; }
+.pv-simulated ul { margin-top: 6px; padding-inline: 20px 0; }
 .pv-more { display: inline-flex; align-items: center; gap: 8px; }
 /* Far enough apart, and each with its name on a band joined to it: which mockup a name belongs to is never in doubt. */
 .pv-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 52px 24px; align-items: start; }

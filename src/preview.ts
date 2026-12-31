@@ -49,8 +49,9 @@ export const Css = z
     if (FROM_THE_WEB.test(css)) ctx.addIssue({ code: 'custom', message: `url() ${FROM_PROJECT}` });
   });
 
+// `warning`: the page's own warning, written by the agent when the page has no text in the language of the view.
 const Simulated = z
-  .array(z.object({ name: z.string().min(1).max(40), why: z.string().min(1).max(120) }))
+  .array(z.object({ name: z.string().min(1).max(40), why: z.string().min(1).max(120), warning: z.string().trim().min(1).max(400).optional() }))
   .max(8)
   .optional();
 type Simulated = z.infer<typeof Simulated>;
@@ -165,7 +166,7 @@ export interface Mockup {
   css: string;
   states: { name: string; html: string }[];
   parts: Part[];
-  simulated: { name: string; why: string; in: string }[]; // what the agent recreated, and the state or section it is in
+  simulated: { name: string; why: string; warning?: string; in: string }[]; // what the agent recreated, and the state or section it is in
   leftOut?: string[]; // what of a component is not there; of an entire view, in `view`
   note?: string;
   same?: boolean; // nothing differs from today's
@@ -394,6 +395,14 @@ export async function mediaErrors(input: unknown, root: string): Promise<string[
   visit(input);
   const errors = await Promise.all(parts.map(async (p) => (await readMedia(root, p)).errors));
   return [...new Set(errors.flat())];
+}
+
+/** Does something in `input` (what the agent sent) list simulated components without the warning in the language of the view? */
+export function lacksWarning(input: unknown): boolean {
+  if (!input || typeof input !== 'object') return false;
+  const { simulated } = input as { simulated?: unknown };
+  if (Array.isArray(simulated) && simulated.length && !simulated.some((x) => typeof x?.warning === 'string' && x.warning.trim())) return true;
+  return Object.values(input).some(lacksWarning);
 }
 
 /**

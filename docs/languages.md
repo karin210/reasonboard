@@ -29,6 +29,11 @@ same language:
 
 Numbers follow the agent's language too ("2,5 MB" or "2.5 MB"). Times follow the browser.
 
+### A warning in any language
+
+The warning that part of a mockup is [simulated](decision-view.md#component-previews) has to be understood, so it's never left in English. If the page has no catalog for
+the language, the server asks the agent for that sentence along with the mockup, and the page shows it.
+
 ### What stays the same in every language
 
 - **`Reference: #3` lines** in the discussion: the server reads them as they are.

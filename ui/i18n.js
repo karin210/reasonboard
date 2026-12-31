@@ -10,6 +10,9 @@ export const pageLang = root.lang || 'en';
 /** The language of the page's own text: a catalog in ui/locales. */
 export const uiLang = root.dataset.uiLang || 'en';
 
+/** Is the page's own text in the language the agent wrote in? If not, it is in English. */
+export const hasOwnText = uiLang !== 'en' || /^en(-|$)/i.test(pageLang);
+
 const load = async (code) => {
   try {
     const r = await fetch(`/assets/locales/${code}.json`);
