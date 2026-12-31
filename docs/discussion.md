@@ -64,7 +64,7 @@ usually a few seconds later, they replace the note as chips, under the heading *
 - **−** collapses the suggestions to their heading, and **+** shows them again. They go away once you send the
   message. Or just write your own question under the reference.
 - **×** dismisses the note while the agent is still writing them.
-- **Focus on this component** also shows when you pick an element of a mockup: it [compares only that component](decision-view.md#component-focus) in a new tab, at once.
+- **Focus on this component** also shows when you pick an element of a mockup: it [compares only that component](decision-view.md#component-focus) in a new tab, at once. The button goes away once you click it.
 
 The questions come from the agent through the same loop as everything else, so they work in any client:
 the pick reaches it like a question (`POST /api/decisions/<id>/question-suggestions`), and it answers with

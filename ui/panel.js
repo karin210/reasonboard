@@ -444,16 +444,21 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
   }
 
   // An element of a mockup can be compared on its own, in a tab that opens at once (ui/focus.js).
-  async function openFocus(target) {
+  // Its button goes once clicked, and comes back if the tab couldn't be opened.
+  async function openFocus(sg) {
     const tab = window.open('', '_blank'); // now: after the answer, the browser would block it
+    sg.focusOpened = true;
+    renderSuggest();
     try {
-      const r = await api('/focus', { method: 'POST', body: JSON.stringify({ target }) });
+      const r = await api('/focus', { method: 'POST', body: JSON.stringify({ target: sg.target }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
       if (tab) tab.location.replace(focusUrl(j.focusId));
       else location.assign(focusUrl(j.focusId));
     } catch (e) {
       tab?.close();
+      sg.focusOpened = false;
+      renderSuggest();
       showComposerError(tr('focus.error', { error: serverText(e.message ?? e) }));
     }
   }
@@ -508,7 +513,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     const chips = ready?.length && !sg.collapsed
       ? h('div', { class: 'suggest-chips' }, ...ready.map((q) => h('button', { type: 'button', class: 'suggest-chip', onclick: () => useSuggestion(q) }, q)))
       : null;
-    const alone = sg.target?.element ? h('button', { type: 'button', class: 'suggest-focus', title: tr('focus.open.tip'), onclick: () => openFocus(sg.target) }, tr('focus.open')) : null;
+    const alone = sg.target?.element && !sg.focusOpened ? h('button', { type: 'button', class: 'suggest-focus', title: tr('focus.open.tip'), onclick: () => openFocus(sg) }, tr('focus.open')) : null;
     box.replaceChildren(h('div', { class: 'suggest-body' }, title, status, chips, alone), button);
   }
 
