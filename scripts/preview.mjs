@@ -32,6 +32,7 @@ const { createInterface } = await import('node:readline');
 const language = args.find((a) => a.startsWith('--lang='))?.slice(7);
 const translate = translator(language);
 const payload = translate(JSON.parse(readFileSync(file, 'utf8')));
+const whole = structuredClone(payload); // before it is split in parts: what an update of the mockups draws
 const rest = holdBack(payload); // the sections of an entire view that come later: block address -> what is left to send
 const later = args.includes('--parts') ? openFirst(payload) : []; // the sections of the page that come later
 const parsed = DecisionInput.safeParse({ projectRoot: process.cwd(), ...payload, ...(language && { language }) });
@@ -293,7 +294,7 @@ for (;;) {
   const updating = outcome.choices.length ? undefined : outcome.refreshes[0];
   if (updating) {
     await new Promise((r) => setTimeout(r, 3000));
-    editBlocks.push(...simulatedUpdate(decision, payload));
+    editBlocks.push(...simulatedUpdate(decision, whole));
   }
   const updatedMockups = updating && { requestId: updating.requestId, note: updating.done.length ? 'With what you applied (simulated).' : undefined };
   const suggestedQuestions = (outcome.suggestions ?? []).map((x) => simulatedSuggestions(x));

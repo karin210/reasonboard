@@ -38,7 +38,7 @@
   What you write there is about that component, in every option: "bigger", "how would it look in green?" or "suggest other texts" change the mockups, and "why?" only gets an answer.
   Those changes stay on that page until you press **Save change** in one main option or in all, or **Discard**.
 - **A decision of its own for one component:** if you move on to something else on the Component focus page (from the art style to the font of a title), the agent asks whether the page should be about it.
-  Say yes and the page compares options for that alone, with new blocks (metrics, risks, code, charts…) chosen to assess it. Then **Apply now**, and the agent changes that component in your project while the main decision stays open; or **Save change**, and it becomes part of the main decision.
+  Say yes and the page compares options for that alone, with new blocks (metrics, risks, code, charts…) chosen to assess it. Then **Apply now**, and the agent changes that component in your project while the main decision stays open, with how it's going right above the bar; or **Save change**, and it becomes part of the main decision.
   You pick which main options have it, all or some, and their mockups show it. If your choice needs something of a main option that your project doesn't have yet, a warning above the bar says so: apply only what it needs, or that whole option.
   If you choose another main option later, the agent adapts what it had added.
 - **Mockups that follow your code:** when you apply something from the page, the agent draws the mockups again from the code right after, so **Today** and every option have it, and no two end up showing the same. If you change your code yourself while you decide,

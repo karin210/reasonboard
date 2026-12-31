@@ -64,6 +64,8 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
   const submit = h('button', { type: 'button', class: 'btn btn-primary tab-submit', onclick: () => act({ action: 'choose', id: about.id, optionId: picked[about.id], in: savedNow(picked[about.id])?.in ?? 'all', base }) });
   const help = h('span');
   const needs = h('div', { class: 'tab-needs', role: 'alert', hidden: true }); // what they chose needs a main option: right above the button they pressed
+  const state = h('div', { class: 'tab-state-bar', role: 'status', hidden: true }); // being applied, applied, saved
+  let read = null; // the applied choice whose message was closed
   const controls = h(
     'div',
     { class: 'bar-inner tab-bar' },
@@ -72,7 +74,7 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
     h('div', { class: 'bar-groups' }, h('div', { class: 'bar-group bar-choice' }, h('label', { class: 'bar-label', for: 'tab-choice' }, tr('tab.bar.choice')), h('div', { class: 'bar-pair' }, h('div', { class: 'choice-dock' }, choice), submit)), scopeGroup(scope, save)),
     error
   );
-  const bar = h('div', { class: 'tab-dock' }, needs, controls);
+  const bar = h('div', { class: 'tab-dock' }, needs, state, controls);
 
   // ---------- what was changed here in the main options ----------
   let draftTo = 'all'; // the main option it is saved in, or all that changed
@@ -173,7 +175,15 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
       news.hidden = !content;
       news.className = `tab-news ${kind}`;
       news.replaceChildren(...[content].flat().filter(Boolean));
-      if (content) void enhanceRefs(news); // its files, as links to the editor
+    });
+  }
+  /** Right above the bar, by the buttons it is about. */
+  function showState(content, key, kind = '') {
+    redraw('state', [key, kind], () => {
+      state.hidden = !content;
+      state.className = `tab-state-bar ${kind}`;
+      state.replaceChildren(...(content ? [h('div', { class: 'tab-state-inner' }, content)] : []));
+      if (content) void enhanceRefs(state); // its files, as links to the editor
     });
   }
   /** What is part of the main options from here, with a way to take it out. What is applied is in the code: that changes by asking the agent. */
@@ -187,29 +197,45 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
         h('button', { type: 'button', class: 'linkbtn tab-drop', 'aria-label': tr('tab.drop.name', { choice: s.name }), onclick: () => act({ action: 'drop', id: about.id, optionId: s.optionId }) }, tr('tab.drop'))
       )
     );
-  /** How the choice is going, what is saved, or that the options are on their way. */
+  /** The options of another decision are on their way. */
   function drawNews() {
+    if (closed || !focus.preparing) return showNews(null, null);
     const away = data.agentAway ? queuedHint(data.agentSilent) : null;
-    if (closed) return showNews(null, null);
-    if (focus.preparing) return showNews(h('p', {}, dots(), away ?? tr('tab.preparing', { subject: focus.preparing })), [focus.preparing, away]);
-    const c = about?.choice?.status === 'blocked' ? null : about?.choice; // that one is asked about in the bar
-    if (!c && !about?.saved.length) return showNews(null, null);
+    showNews(h('p', {}, dots(), away ?? tr('tab.preparing', { subject: focus.preparing })), [focus.preparing, away]);
+  }
+  /** How the choice is going, and what is saved. That it is applied can be closed: the bar is always there, and it takes room from the mockups. */
+  function drawState(asking) {
+    const c = about.choice;
+    if (closed || asking) return showState(null, null); // asked about in the same place
+    const now = JSON.stringify([about.id, c]);
+    if (c?.status !== 'applied') read = null; // applied again: said again
+    const going = c && c.status !== 'blocked' && read !== now ? c : null;
+    if (!going && !about.saved.length) return showState(null, null);
+    const away = data.agentAway ? queuedHint(data.agentSilent) : null;
     const everywhere = about.saved.some((s) => s.in === 'all');
     const open = h('p', { class: 'hint' }, tr('tab.open'), ...(everywhere || !about.saved.length ? [] : [' ', tr('tab.wins')])); // what is applied is in every option
     const saved = about.saved.length ? [...savedLines(), open] : [];
-    const names = data.request.options.map((o) => o.name);
-    if (!c) return showNews(saved, [about.saved, names], 'ok');
+    const key = [going, away, about.saved, data.request.options.map((o) => o.name)];
+    const text = (...lines) => h('div', { class: 'tab-state-text' }, ...lines);
+    if (!going) return showState(text(...saved), key, 'ok');
     const what = nameAs(c.name, c.base === 'today' ? null : c.baseName);
-    const key = [c, away, about.saved, names];
-    if (c.status === 'queued') return showNews([h('p', {}, dots(), away ?? tr('tab.queued', { choice: what })), ...saved], key);
-    if (c.status === 'working') return showNews([h('p', {}, dots(), tr('tab.working', { choice: what })), ...saved], key);
-    showNews(
+    if (c.status === 'queued') return showState(text(h('p', {}, dots(), away ?? tr('tab.queued', { choice: what })), ...saved), key);
+    if (c.status === 'working') return showState(text(h('p', {}, dots(), tr('tab.working', { choice: what })), ...saved), key);
+    const dismiss = () => {
+      read = now;
+      drawBar();
+      choice.focus(); // the button is gone
+    };
+    showState(
       [
-        h('p', {}, h('strong', {}, `✓ ${tr('tab.applied', { choice: what })}`)),
-        c.files.length ? h('p', { class: 'tab-files' }, tr('tab.files'), ' ', ...c.files.flatMap((f, i) => [i ? ', ' : '', h('code', {}, f)])) : null,
-        c.note ? h('p', {}, c.note) : null,
-        c.changed ? h('p', { class: 'tab-changed' }, tr('tab.changed')) : null,
-        ...(saved.length ? saved : [open]),
+        text(
+          h('p', {}, h('strong', {}, `✓ ${tr('tab.applied', { choice: what })}`)),
+          c.files.length ? h('p', { class: 'tab-files' }, tr('tab.files'), ' ', ...c.files.flatMap((f, i) => [i ? ', ' : '', h('code', {}, f)])) : null,
+          c.note ? h('p', {}, c.note) : null,
+          c.changed ? h('p', { class: 'tab-changed' }, tr('tab.changed')) : null,
+          ...(saved.length ? saved : [open])
+        ),
+        h('button', { type: 'button', class: 'item-x', title: tr('items.dismiss'), 'aria-label': tr('items.dismiss'), onclick: dismiss }, '×'),
       ],
       key,
       'ok'
@@ -399,6 +425,7 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
     const isSaved = !!now && !now.changed && (scopes[about.id] === 'all' ? now.in === 'all' : now.in !== 'all' && now.in.includes(scopes[about.id]));
     const as = name && nameAs(name, base === 'today' ? null : baseName(base));
     const asked = drawNeeds();
+    drawState(asked);
     const inProject = !!id && about.inProject === id; // every option has it already: there is nowhere to save it
     const says = [];
     if (!name) says.push(tr('tab.bar.help'));

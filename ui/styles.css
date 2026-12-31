@@ -765,11 +765,17 @@ body.closed :is(.pv-update, .pv-refresh) { display: none; }
 .tab-about { margin-bottom: 16px; flex-wrap: wrap; }
 .tab-about .pv-btn { white-space: normal; text-align: left; }
 .tab-news { margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--soft); }
-.tab-news.ok { border-color: color-mix(in srgb, var(--good) 40%, transparent); background: var(--good-soft); }
 .tab-news p { margin: 0; overflow-wrap: anywhere; }
 .tab-news p + p { margin-top: 6px; }
 .tab-news .dots { margin-right: 8px; }
 .switch-ways { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+/* being applied, applied or saved: right above the bar */
+.tab-state-bar { max-height: 30vh; overflow-y: auto; scrollbar-width: thin; border-bottom: 1px solid var(--line-strong); background: var(--soft); font-size: 14px; }
+.tab-state-bar.ok { border-bottom-color: color-mix(in srgb, var(--good) 40%, transparent); background: var(--good-soft); }
+.tab-state-inner { max-width: 1180px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: flex-start; gap: 12px; }
+.tab-state-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.tab-state-text p { margin: 0; overflow-wrap: anywhere; }
+.tab-state-bar .dots { margin-right: 8px; }
 /* what was chosen needs a main option: asked right above the button that was pressed */
 .tab-needs { max-height: 45vh; overflow-y: auto; scrollbar-width: thin; border-bottom: 1px solid color-mix(in srgb, var(--mid) 45%, transparent); background: var(--mid-soft); font-size: 14px; }
 .tab-needs-inner { max-width: 1180px; margin: 0 auto; padding: 12px 24px; display: grid; gap: 10px; }
@@ -806,6 +812,7 @@ body.closed :is(.pv-update, .pv-refresh) { display: none; }
 .draft-groups > .bar-group.is-alone { flex: none; }
 @media (max-width: 760px) {
   .tab-needs-inner { padding: 12px 16px; }
+  .tab-state-inner { padding: 10px 16px; }
   .tab-needs:not([hidden]) + .tab-bar .bar-help { display: none; } /* room for the question */
 }
 .tab-saved { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
