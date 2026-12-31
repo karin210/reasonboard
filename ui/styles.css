@@ -182,8 +182,9 @@ h2 { font-size: 18px; letter-spacing: -0.01em; }
 .option-input { flex: 1; min-width: 0; padding: 6px 12px; border-radius: var(--radius-s); border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; }
 .option-input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
 .option-input:disabled { opacity: 0.6; cursor: not-allowed; }
-.option-form .option-add { padding: 6px 14px; border-color: var(--line-strong); background: var(--panel); color: var(--accent-text); font-size: 14px; min-width: 98px; }
-.option-form .option-add:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.option-form .option-add { flex: none; border-color: var(--line-strong); background: var(--panel); color: var(--accent-text); font-size: 14px; min-width: 118px; } /* with its help link (.dock) */
+.option-form .option-add > button { padding: 6px 7px 6px 14px; }
+.option-form .option-add:hover:not(:has(:disabled)) { border-color: var(--accent); background: var(--accent-soft); }
 .option-note { margin: 0 0 12px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .option-note:empty { display: none; }
 .option-note:is(.is-error, .is-declined) { padding: 10px 14px; border: 1px solid; border-left-width: 4px; border-radius: var(--radius-s); font-size: 14px; color: var(--ink); }
@@ -771,7 +772,8 @@ body.closed :is(.pv-update, .pv-refresh) { display: none; }
 .pv-note { margin: 0; }
 
 /* a Component focus page with a decision of its own (ui/tab-decision.js) */
-.tab-about { margin-bottom: 16px; flex-wrap: wrap; }
+.tab-about { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.tab-about > .pv-group { flex-wrap: wrap; }
 .tab-about .pv-btn { white-space: normal; text-align: left; }
 .tab-news { margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--soft); }
 .tab-news p { margin: 0; overflow-wrap: anywhere; }
@@ -785,6 +787,7 @@ body.closed :is(.pv-update, .pv-refresh) { display: none; }
 .tab-state-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .tab-state-text p { margin: 0; overflow-wrap: anywhere; }
 .tab-state-bar .dots { margin-right: 8px; }
+.tab-ok { flex: none; padding: 5px 14px; }
 /* what was chosen needs a main option: asked right above the button that was pressed */
 .tab-needs { max-height: 45vh; overflow-y: auto; scrollbar-width: thin; border-bottom: 1px solid color-mix(in srgb, var(--mid) 45%, transparent); background: var(--mid-soft); font-size: 14px; }
 .tab-needs-inner { max-width: 1180px; margin: 0 auto; padding: 12px 24px; display: grid; gap: 10px; }

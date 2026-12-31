@@ -1,5 +1,5 @@
 // reasonBoard decision view.
-import { $, h, s, api, pageUrl, focusUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
+import { $, h, s, api, pageUrl, focusUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence, helpLink } from './shared.js';
 import { tr, serverText } from './i18n.js';
 import { previewBlock } from './preview.js';
 import { updateRefresh } from './refresh.js';
@@ -408,6 +408,7 @@ function renderFits() {
 const openOptionRequests = () => state.optionRequests.filter((x) => x.status === 'queued' || x.status === 'weighing');
 
 function wireOptionForm() {
+  $('option-add').after(helpLink('add'));
   const input = $('option-input');
   input.addEventListener('input', () => {
     state.optionError = null;

@@ -38,7 +38,7 @@ The view is in the language you write to the agent in. The page's own text (butt
 The **?** inside a control opens the part of the [guide](https://reasonboard.site/guide) that
 explains it, in a new tab, in English or Spanish like the page. There is one for the status pill, the linked editor, your
 reason, your choice, **Stop task**, **Submit decision**, the **Discussion** button, the discussion's topics,
-**Start topic**, the context picker, **Sync views**, **Update mockups**, **Focus on this component** and, on a Component focus page, **Show it in** and **Save change**.
+**Start topic**, the context picker, the **Add** button of the options, **Sync views**, **Update mockups**, **Focus on this component** and, on a Component focus page, **Original options**, **Seen as in**, **Show it in** and **Save change**.
 
 ## Header
 
@@ -239,8 +239,8 @@ You may open Component focus to compare art styles and end up looking for a font
   They work as on the main page: tabs that follow your choice, metrics and risks you can add or remove, and changes from the discussion. Ask there for another chart or table and it goes on that page.
 - The main decision stays as it was, on its own page. **Original options** takes the page back to it, and you can switch whenever you like.
 - **Seen as in** picks which main option the component is drawn as in, or *Today*. What you choose is applied as you see it there.
-- **Apply now** asks the agent to do it in your project, **for that component only**, as you see it there, with what the component itself needs from that main option. A line right above the bar says how it's going and, once done, which files changed (close it with **×**). The main decision stays open, and it doesn't choose the main option. The mockups are then [brought up to date](#keeping-them-up-to-date): it's part of your code now, so *Today* and every option have it. On this page, **Without change** still shows how the component was.
-- **Save change** leaves your project as it is. The change becomes part of the main options: their mockups show it, on the main page too, and it's built with the one you choose in the end.
+- **Apply now** asks the agent to do it in your project, **for that component only**, as you see it there, with what the component itself needs from that main option. A line right above the bar says how it's going and, once done, which files changed. **OK** closes it. The main decision stays open, and it doesn't choose the main option. The mockups are then [brought up to date](#keeping-them-up-to-date): it's part of your code now, so *Today* and every option have it. On this page, **Without change** still shows how the component was.
+- **Save change** leaves your project as it is. The change becomes part of the main options: their mockups show it, on the main page too, and it's built with the one you choose in the end. A line above the bar says what is saved, until you press **OK**.
 - **Show it in** says which main options have it: all of them (also the ones added later) or one. It goes with **Save change**, beside it. To have it in several but not all, save it in one and then in the next. You can save one choice for some options and another for the rest. What you had saved here gives way to what you apply after it.
 - **Remove** takes a saved change out of the main options, on Component focus or on the main page. What is applied has no **Remove**: it's in your code. Apply another choice, or ask the agent to take it out.
 - **If your choice needs the main decision** (the panel you are coloring only exists in one of its options, say), a warning above the bar says what is missing and gives two ways:
