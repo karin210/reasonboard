@@ -4,7 +4,7 @@
 // open, on its own page.
 // While it is about the main options, the bar is for what was changed in them here: save it in one of them or in all, or discard it.
 // SECURITY: all of it was written by an LLM: text nodes only, never HTML.
-import { h, api, pageUrl, decisionId, prosCons, scoreChip, queuedHint, enhanceRefs } from './shared.js';
+import { h, api, pageUrl, decisionId, prosCons, scoreChip, queuedHint, enhanceRefs, withHelp } from './shared.js';
 import { tr, serverText } from './i18n.js';
 import { blockEl, comingSections, drawBlock, redrawEdited, setBlocksPage, tabbedBlock } from './items.js';
 import { previewBlock, updatePreview } from './preview.js';
@@ -15,9 +15,9 @@ export const nameAs = (name, base) => (base ? tr('tab.as', { name, option: base 
 /** Which main options have it: "in all main options". `names`: "all", or a list of them. */
 export const inOptions = (names) => (names === 'all' ? tr('tab.in.all') : names.length ? tr('tab.in.some', { options: names.join(', ') }) : tr('tab.in.none'));
 
-/** The list of main options to save something in, and its button beside it. */
+/** The list of main options to save something in, and its button beside it, each with its help link. */
 const scopeSelect = (onPick) => h('select', { class: 'scope-select', 'aria-label': tr('tab.scope'), onchange: (e) => onPick(e.target.value) });
-const scopeGroup = (select, button) => h('div', { class: 'bar-group' }, h('span', { class: 'bar-label', 'aria-hidden': 'true' }, tr('tab.scope')), h('div', { class: 'bar-pair' }, select, button));
+const scopeGroup = (select, button, { list, act, look }) => h('div', { class: 'bar-group' }, h('span', { class: 'bar-label', 'aria-hidden': 'true' }, tr('tab.scope')), h('div', { class: 'bar-pair' }, withHelp(select, list, 'scope-dock'), withHelp(button, act, `btn ${look} tab-save`)));
 
 /**
  * @param {object} o
@@ -60,7 +60,7 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
     scopes[about.id] = to;
     drawBar();
   });
-  const save = h('button', { type: 'button', class: 'btn btn-plain tab-save', onclick: () => act({ action: 'save', id: about.id, optionId: picked[about.id], in: saveIn() }) });
+  const save = h('button', { type: 'button', onclick: () => act({ action: 'save', id: about.id, optionId: picked[about.id], in: saveIn() }) });
   const submit = h('button', { type: 'button', class: 'btn btn-primary tab-submit', onclick: () => act({ action: 'choose', id: about.id, optionId: picked[about.id], in: savedNow(picked[about.id])?.in ?? 'all', base }) });
   const help = h('span');
   const needs = h('div', { class: 'tab-needs', role: 'alert', hidden: true }); // what they chose needs a main option: right above the button they pressed
@@ -71,7 +71,7 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
     { class: 'bar-inner tab-bar' },
     h('p', { class: 'bar-help' }, h('strong', { class: 'bar-help-step' }, tr('tab.bar.step')), ' ', help),
     // each button beside the list it goes by
-    h('div', { class: 'bar-groups' }, h('div', { class: 'bar-group bar-choice' }, h('label', { class: 'bar-label', for: 'tab-choice' }, tr('tab.bar.choice')), h('div', { class: 'bar-pair' }, h('div', { class: 'choice-dock' }, choice), submit)), scopeGroup(scope, save)),
+    h('div', { class: 'bar-groups' }, h('div', { class: 'bar-group bar-choice' }, h('label', { class: 'bar-label', for: 'tab-choice' }, tr('tab.bar.choice')), h('div', { class: 'bar-pair' }, h('div', { class: 'choice-dock' }, choice), submit)), scopeGroup(scope, save, { list: 'scope', act: 'save', look: 'btn-plain' })),
     error
   );
   const bar = h('div', { class: 'tab-dock' }, needs, state, controls);
@@ -82,11 +82,11 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
   const draftHelp = h('span');
   const draftError = h('p', { class: 'bar-error', role: 'alert', hidden: true });
   const discard = h('button', { type: 'button', class: 'btn btn-plain draft-discard', onclick: () => act({ action: 'discard-draft' }) }, tr('draft.discard'));
-  const keep = h('button', { type: 'button', class: 'btn btn-primary draft-save', onclick: () => act({ action: 'save-draft', in: draftTo === 'all' ? 'all' : [draftTo] }) }, tr('tab.save'));
+  const keep = h('button', { type: 'button', onclick: () => act({ action: 'save-draft', in: draftTo === 'all' ? 'all' : [draftTo] }) }, tr('tab.save'));
   const draftBar = h(
     'div',
     { class: 'tab-dock' },
-    h('div', { class: 'bar-inner tab-bar' }, h('p', { class: 'bar-help' }, h('strong', { class: 'bar-help-step' }, tr('tab.bar.step')), ' ', draftHelp), h('div', { class: 'bar-groups draft-groups' }, scopeGroup(draftScope, keep), discard), draftError)
+    h('div', { class: 'bar-inner tab-bar' }, h('p', { class: 'bar-help' }, h('strong', { class: 'bar-help-step' }, tr('tab.bar.step')), ' ', draftHelp), h('div', { class: 'bar-groups draft-groups' }, scopeGroup(draftScope, keep, { list: 'draft', act: 'draft', look: 'btn-primary' }), discard), draftError)
   );
   function drawDraft() {
     const ids = Object.keys(focus.drafts);

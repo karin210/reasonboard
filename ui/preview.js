@@ -5,7 +5,7 @@
 // SECURITY: the agent's HTML never enters this page. Each mockup is a document of its own, served with a policy that runs
 // and loads nothing (src/preview.ts), in a sandboxed frame. This page only reads it, sets its theme, marks what doesn't
 // show when it is cut to one element (ui/isolate.js) and listens to it.
-import { h, pageUrl } from './shared.js';
+import { h, pageUrl, withHelp } from './shared.js';
 import { hasOwnText, tr } from './i18n.js';
 import { isolate, paintedBox } from './isolate.js';
 import { refreshControl } from './refresh.js';
@@ -79,6 +79,7 @@ export function previewBlock(b, at, options = [], cut = null) {
   };
   const zoom = zoomButtons(tr('preview.zoom'), tr('preview.zoom.hint'), { by: (f) => zoomBy(f), reset: () => zoomTo(1) });
   const syncButton = h('button', { type: 'button', class: 'pv-btn', title: tr('preview.sync.tip'), onclick: () => setSync(!view.sync) }, tr('preview.sync'));
+  const syncDock = withHelp(syncButton, 'sync', 'pv-group pv-sync');
   // wide ones that are many are too small side by side to tell a font: the options of a component's own decision
   const manyWide = () => !!cut?.now && !view.phone && width > NARROW && mockups.length > 3;
   const layoutNow = () => view.layout ?? (manyWide() ? 'stack' : cut || view.phone || width <= NARROW ? 'row' : 'stack');
@@ -95,7 +96,7 @@ export function previewBlock(b, at, options = [], cut = null) {
         shown.some((x) => x.data.dark) ? group(tr('preview.theme'), [[false, tr('preview.light')], [true, tr('preview.dark')]], 'dark') : null,
         shown.length > 1 ? group(tr('preview.layout'), [['row', tr('preview.row')], ['stack', tr('preview.stack')]], 'layout', layoutNow) : null,
         zoom.el,
-        shown.length > 1 ? h('div', { class: 'pv-group' }, syncButton) : null,
+        shown.length > 1 ? syncDock : null,
         refresh.button,
       ].filter(Boolean)
     );

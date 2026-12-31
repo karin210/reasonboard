@@ -184,7 +184,7 @@ export const scoreChip = (score) => h('span', { class: `score s${score}`, title:
 // ---------- help: the "?" next to a control opens its part of the guide on the website ----------
 // Fixed addresses, never agent text. Opening one is the developer's click: the page itself loads nothing from there,
 // and the pages' no-referrer policy keeps their address (with its token) from the site.
-const SITE = 'https://karin210.github.io/reasonBoard-website';
+const SITE = 'https://reasonboard.site';
 const SITE_LANGS = ['es']; // besides English, which has no prefix
 const GUIDE = `${SITE}${SITE_LANGS.includes(uiLang) ? `/${uiLang}` : ''}/guide`;
 // Anchors of the guide (src/lib/components/guide in the website's repository): renaming one there breaks its link here.
@@ -195,6 +195,12 @@ const HELP = {
   topics: 'discussion-topics',
   start: 'discussion-topics',
   picker: 'context-picker',
+  focus: 'focus-component',
+  draft: 'focus-draft',
+  scope: 'focus-scope',
+  save: 'focus-scope',
+  sync: 'mockup-controls',
+  update: 'mockup-sync',
   why: 'decision-why',
   choice: 'your-choice',
   confirm: 'confirm-decision',

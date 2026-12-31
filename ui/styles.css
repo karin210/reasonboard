@@ -613,7 +613,10 @@ del.msg-body { display: block; }
 #msg.on-ref { cursor: pointer; }
 .ref-line { position: absolute; border-bottom: 1px dotted var(--ink); pointer-events: none; } /* the same underline, drawn over the message box */
 .ref-line[hidden] { display: none; }
-.suggest-focus { justify-self: start; padding: 7px 14px; border: 1px solid var(--accent); border-radius: var(--radius-s); background: var(--accent-soft); color: var(--accent-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+/* with its help link in the same frame (.dock) */
+.suggest-focus { justify-self: start; border: 1px solid var(--accent); border-radius: var(--radius-s); background: var(--accent-soft); color: var(--accent-text); font: inherit; font-size: 13px; font-weight: 600; }
+.suggest-focus > button { padding: 7px 8px 7px 14px; }
+.suggest-focus .help-link { color: inherit; }
 .suggest-focus:not(:first-child) { margin-top: 6px; }
 .suggest-focus:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .suggest-note { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
@@ -710,6 +713,12 @@ body.closed .btn-dive { opacity: 0.8; }
 .pv-btn + .pv-btn { border-left: 1px solid var(--line); }
 .pv-btn:hover { color: var(--ink); }
 .pv-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+/* Sync views and Update mockups, each with its help link in one frame (.dock) */
+:is(.pv-sync, .pv-update) { overflow: visible; color: var(--muted); }
+:is(.pv-sync, .pv-update) > button { padding: 6px 7px 6px 12px; font-size: 13px; font-weight: 400; }
+.pv-sync:has(> [aria-pressed="true"]) { background: var(--accent-soft); color: var(--accent-text); }
+.pv-sync > [aria-pressed="true"] { background: none; font-weight: 600; }
+:is(.pv-sync, .pv-update) .help-link { color: inherit; }
 .pv-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pv-news { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--muted); }
 .pv-refresh { align-items: center; }
@@ -799,14 +808,12 @@ body.closed :is(.pv-update, .pv-refresh) { display: none; }
 .bar-pair { display: flex; align-items: stretch; gap: 8px; }
 .bar-pair > .choice-dock { display: flex; flex: 1; min-width: 0; margin: 0; }
 .bar-pair > .btn { flex: none; }
-.scope-select {
-  flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-s);
-  background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer;
-}
+.scope-dock { flex: 1; min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--bg); color: var(--ink); }
+.scope-select { flex: 1; width: 100%; min-width: 0; padding: 9px 4px 9px 10px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; font-size: 14px; text-overflow: ellipsis; cursor: pointer; }
+.scope-select option { background: var(--panel); color: var(--ink); }
 .scope-select:disabled { cursor: default; opacity: .6; }
-.scope-select:focus { outline: 2px solid var(--accent); outline-offset: -2px; border-color: transparent; }
 .bar-group.is-alone { flex-grow: 0; flex-basis: auto; }
-.bar-group.is-alone :is(.bar-label, .scope-select) { display: none; }
+.bar-group.is-alone :is(.bar-label, .scope-dock) { display: none; }
 .draft-groups { justify-content: space-between; }
 .draft-groups > .bar-group { flex: 0 1 440px; }
 .draft-groups > .bar-group.is-alone { flex: none; }

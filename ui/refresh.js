@@ -3,7 +3,7 @@
 // a change it applied. Nothing is compared until the button is pressed. The mockups stay as they are until the new ones
 // are there.
 // SECURITY: the note and the names were written by an LLM: text nodes only, never HTML.
-import { h, api, queuedHint } from './shared.js';
+import { h, api, queuedHint, withHelp } from './shared.js';
 import { serverText, tr } from './i18n.js';
 
 const MAX_FILES = 4; // named in the line; the rest as a number
@@ -105,5 +105,5 @@ export function refreshControl({ button = true } = {}) {
   if (press) press.textContent = tr('refresh.button');
   controls.add(c);
   c.draw();
-  return { button: press && h('div', { class: 'pv-group pv-update' }, press), line, warning };
+  return { button: press && withHelp(press, 'update', 'pv-group pv-update'), line, warning };
 }

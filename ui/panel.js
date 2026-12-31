@@ -513,7 +513,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     const chips = ready?.length && !sg.collapsed
       ? h('div', { class: 'suggest-chips' }, ...ready.map((q) => h('button', { type: 'button', class: 'suggest-chip', onclick: () => useSuggestion(q) }, q)))
       : null;
-    const alone = sg.target?.element && !sg.focusOpened ? h('button', { type: 'button', class: 'suggest-focus', title: tr('focus.open.tip'), onclick: () => openFocus(sg) }, tr('focus.open')) : null;
+    const alone = sg.target?.element && !sg.focusOpened ? withHelp(h('button', { type: 'button', title: tr('focus.open.tip'), onclick: () => openFocus(sg) }, tr('focus.open')), 'focus', 'suggest-focus') : null;
     box.replaceChildren(h('div', { class: 'suggest-body' }, title, status, chips, alone), button);
   }
 

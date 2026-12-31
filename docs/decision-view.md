@@ -31,14 +31,14 @@ The view is in the language you write to the agent in. The page's own text (butt
     decision is closed.
   - A countdown after "waiting for you", only if a timeout is configured.
 - **Linked editor**: the editor that project references open (Zed, VS Code, Cursor, JetBrains IDEs…). It lists the ones found on your computer, and appears once that is known. The choice applies to every open reasonBoard tab. It only appears when the page has a reference that can be opened, and shows up as soon as one does (for example when a deep dive's files or an answer with a file path arrive).
-- **Docs**: opens the [guide](https://karin210.github.io/reasonBoard-website/guide) in a new tab.
+- **Docs**: opens the [guide](https://reasonboard.site/guide) in a new tab.
 
 ### Help
 
-The **?** inside a control opens the part of the [guide](https://karin210.github.io/reasonBoard-website/guide) that
+The **?** inside a control opens the part of the [guide](https://reasonboard.site/guide) that
 explains it, in a new tab, in English or Spanish like the page. There is one for the status pill, the linked editor, your
 reason, your choice, **Stop task**, **Submit decision**, the **Discussion** button, the discussion's topics,
-**Start topic** and the context picker.
+**Start topic**, the context picker, **Sync views**, **Update mockups**, **Focus on this component** and, on a Component focus page, **Show it in** and **Save change**.
 
 ## Header
 

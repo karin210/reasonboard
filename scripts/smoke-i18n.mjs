@@ -50,7 +50,9 @@ check('the English in the HTML is the one in en.json', [
 ]);
 const topics = [...code.match(/const HELP = \{([^}]*)\}/)[1].matchAll(/(\w+):/g)].map((m) => m[1]);
 check('every help link has its text', topics.filter((k) => !en[`help.${k}`]));
-check('every help link in use exists', [...code.matchAll(/helpLink\('(\w+)'\)/g)].map((m) => m[1]).filter((k) => !topics.includes(k)));
+const site = 'https://reasonboard.site';
+check('the help and the Docs links go to the website', [code.includes(`const SITE = '${site}'`) ? '' : 'shared.js', ...ls('ui').filter((f) => f.endsWith('.html') && !read(`ui/${f}`).includes(`id="docs-link" class="docs-link" href="${site}/guide"`)), ...(/github\.io/.test(code + html) ? ['github.io'] : [])].filter(Boolean));
+check('every help link in use exists', [...code.matchAll(/helpLink\('(\w+)'\)|withHelp\((?:[^\n]|\n)*?'(\w+)', '[^']*'\)|\b(?:list|act): '(\w+)'/g)].map((m) => [0, m[1] ?? m[2] ?? m[3]]).map((m) => m[1]).filter((k) => !topics.includes(k)));
 const server = ['store.ts', 'files.ts', 'http.ts', 'tab-decision.ts'].map((f) => read(`src/${f}`)).join('\n');
 check('server.* are errors the server sends', keys.filter((k) => k.startsWith('server.') && !server.includes(en[k].text)));
 
