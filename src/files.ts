@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -175,6 +176,13 @@ export async function resolveSymbols(root: string, names: string[]): Promise<Rec
     result[name] = symbolCache.get(name)!;
   }
   return result;
+}
+
+/** What tells one version of a file from another. Line endings are no change: git may rewrite them. */
+const fingerprint = (content: string) => createHash('sha1').update(content.replace(/\r\n/g, '\n')).digest('hex').slice(0, 16);
+/** The fingerprint of some files as they are now; "" for one that is gone, or that can't be read. */
+export async function fingerprints(files: Iterable<[path: string, read: Promise<ReadResult>]>): Promise<Record<string, string>> {
+  return Object.fromEntries(await Promise.all([...files].map(async ([rel, read]) => [rel, await read.then((f) => (f.ok ? fingerprint(f.content) : ''), () => '')] as const)));
 }
 
 export type ReadResult = { ok: true; content: string } | { ok: false; status: number; error: string };

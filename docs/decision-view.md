@@ -191,7 +191,7 @@ leaves it. Nothing in your project changes.
 - **The buttons, the zoom and the scroll position apply to every mockup at once,** so you always compare like with like. If one doesn't have the state you picked, it says so.
 - **Sync views** is on by default. Turn it off to zoom and move each mockup on its own: the zoom buttons then act on the outlined one, the last you used. Turn it on again and the others go to where that one is.
 - They can also appear on a [deep dive](deep-dive.md), and [saved as an image](#saving-sections-as-images) as you see them.
-- **To change one,** [point at it](discussion.md#changing-a-block) in the discussion and say what: "make the button smaller". The picker goes inside the mockup: pick one button and only that button changes, only in that option. **Today** doesn't change: it's your project as it is.
+- **To change one,** [point at it](discussion.md#changing-a-block) in the discussion and say what: "make the button smaller". The picker goes inside the mockup: pick one button and only that button changes, only in that option. **Today** doesn't change with that: it's your project as it is.
 - **An entire view comes in parts:** its first section shows at once and the others join it as the agent draws them. **Still drawing** names the ones to come. An option can also drop, add or reorder sections.
 - **What can't be shown for real is simulated:** a mockup runs no scripts and loads nothing from the web, so a map, a chart drawn by a script, a payment field or content from a CMS can't be there. The agent
   recreates how it would look from the code that draws it (markup, types, variables, styles), and a warning above the mockups names each one and says why. It may look different from the real one.
@@ -201,15 +201,31 @@ reasonBoard copies the code from your files, and the agent fills in what only yo
 loaded: a font shows if it's a file of your project or installed on your computer, and a similar one takes its place if not. Entrance
 animations are shown finished. For flows, and for what goes where rather than how it looks, the agent uses wireframes.
 
+### Keeping them up to date
+
+**Today** is your code as it is now, also if it changes while you decide.
+
+- **When something is applied in your project from the page** (with [**Apply now**](#a-decision-of-its-own), or as a [partial decision](#partial-decisions)), the agent is asked right after to draw the mockups again from the code. Every option gets it.
+- **When you change your code yourself,** press **Update mockups**, beside the other buttons of a mockup. reasonBoard compares the files that the mockups come from with how they were, and asks the agent only about the ones that changed. Nothing is watched or compared until you press it.
+- **If nothing changed in those files,** it says so and the agent isn't asked. **Check everything anyway** has the agent compare the mockups with the code: for a change in a file that the mockups don't name, such as a helper that writes a price.
+- **Meanwhile you keep the old ones.** A line under the buttons says that they are being updated and with which files, and the new ones take their place when they are ready.
+- **The options follow.** They are changes on top of today's, so most need nothing. The agent corrects the ones that draw that part themselves, and an option that ends up like today goes [next to its name](#component-previews) instead of being drawn twice.
+- **What you saved, and what you are trying on a Component focus page, goes back on top.** If the component isn't there any more, a warning names what no longer shows, and in which options.
+
 ### Component focus
 
 Pick an element inside a mockup and press **Focus on this component** in the discussion, or point at it and ask the agent ("let's focus on this component").
 The **Component focus** page opens in a new tab and shows only that component, as it is today and in each option, enlarged, with a line on how it differs. The same buttons work there.
 
 - You see the component and what is really behind it (the section's background, a photo). What is next to it is hidden, and so is anything built outside it, like an arrow between two cards. **Back to the main page** (or **Back to the deep dive**, if you opened it from one) takes you to the whole mockups.
-- It's the same decision: the discussion and the decision bar are there too, and a change you ask for shows in the whole mockup as well.
-- What you write there is about that component, without pointing at it. Ask for a change, ideas or "how would it look bigger?" and the mockups show it, in every option. *Today* doesn't change. Ask "why?" and you only get an answer.
-- If the component has several states (default, disabled…), a change is for the one shown, unless you say otherwise.
+- It's the same decision: the discussion and the decision bar are there too.
+- What you write there is about that component, without pointing at it. Ask for a change, ideas or "how would it look bigger?" and the mockups show it, in every option. *Today* doesn't change with that. Ask "why?" and you only get an answer.
+- **A change you ask for there shows only there** until you save it. The bar at the bottom then has, instead of your main choice:
+  - **Show it in** and **Save change:** pick one of the main options that changed, or all of them, and save. Each one gets its own version, and shows it on the main page too. In the ones you didn't pick, the change is dropped.
+  - **Discard:** goes back to how the main options are.
+
+  Both go away once you press either, and come back with the next change. What you don't save isn't part of the decision. What is around the component changes only from the main page.
+- If the component has several states (default, disabled…), a change is for the one shown. Ask for the others on the main page.
 - reasonBoard finds the component in the other options when its markup is alike. The agent finds it in the rest, and the page says so when an option doesn't have it.
 - Up to 12 per decision. If the browser blocks the tab the agent opens, the link is in the thread.
 
@@ -223,18 +239,18 @@ You may open Component focus to compare art styles and end up looking for a font
   They work as on the main page: tabs that follow your choice, metrics and risks you can add or remove, and changes from the discussion. Ask there for another chart or table and it goes on that page.
 - The main decision stays as it was, on its own page. **Original options** takes the page back to it, and you can switch whenever you like.
 - **Seen as in** picks which main option the component is drawn as in, or *Today*. What you choose is applied as you see it there.
-- **Apply now** asks the agent to do it in your project, **for that component only**, as you see it there, with what the component itself needs from that main option. The page shows the files it changed, the main decision stays open, and it doesn't choose the main option.
+- **Apply now** asks the agent to do it in your project, **for that component only**, as you see it there, with what the component itself needs from that main option. The page shows the files it changed, the main decision stays open, and it doesn't choose the main option. The mockups are then [brought up to date](#keeping-them-up-to-date): it's part of your code now, so *Today* and every option have it. On this page, **Without change** still shows how the component was.
 - **Save change** leaves your project as it is. The change becomes part of the main options: their mockups show it, on the main page too, and it's built with the one you choose in the end.
-- **Show it in** says which main options have it: all of them (also the ones added later) or the ones you check. It counts for both buttons. You can save one choice for some options and another for the rest. To move one, pick it again, check others and save.
-- **Remove** takes a change out of the main options, on Component focus or on the main page. If it was applied, your project doesn't change back: ask the agent in its chat.
+- **Show it in** says which main options have it: all of them (also the ones added later) or one. It goes with **Save change**, beside it. To have it in several but not all, save it in one and then in the next. You can save one choice for some options and another for the rest. What you had saved here gives way to what you apply after it.
+- **Remove** takes a saved change out of the main options, on Component focus or on the main page. What is applied has no **Remove**: it's in your code. Apply another choice, or ask the agent to take it out.
 - **If your choice needs the main decision** (the panel you are coloring only exists in one of its options, say), a warning above the bar says what is missing and gives two ways:
   - **Apply only what it needs:** the agent adds the least of that option that your choice needs. The warning says what that is, and the main decision stays open. It isn't there when that would be nearly the whole option.
   - **Apply all of** that option: the whole option, with your choice. This makes the main decision and closes the page, as **Submit decision** does, and the agent asks you before building.
 - **If you change your mind later** and choose another main option, the agent adapts what it had added to that option. It removes it only if the two can't work together, and tells you.
-- **When you choose the main option,** the changes it has are part of it. What you applied but left out of that option gives way where the two don't fit, and the agent tells you what changes.
+- **When you choose the main option,** the changes saved in it are part of it, and so is what you applied, unless you saved something else in that option later.
 - A saved change stays as it was when you saved it. If you ask for a change to that option later, the page says so, and you can save or apply it again.
 - A Component focus page can have several of these, such as the font and then the color. Each is compared with the others already in place.
-- The main page lists them under **Chosen for one component**. *Today* is always your project as it was when the page opened. A saved change shows in the mockup the component comes from, not in other mockups of the same page (a deep dive's, for example).
+- The main page lists them under **Chosen for one component**. A saved change shows in the mockup the component comes from, not in other mockups of the same page (a deep dive's, for example).
 - If a font isn't in your project or on your computer, the page says that another one is showing.
 
 From 2 to 6 options, and up to 6 of these decisions per page. **Stop task** isn't in the bar while the page has its own decision; it's on the main page.
@@ -356,6 +372,8 @@ Write in the discussion: "Meanwhile, move the quick start right after the hero".
 - **If you stop the task,** what was applied stays in your project.
 
 Up to 20 per decision. Answering with the buttons doesn't use up your questions.
+
+If the page has mockups, they are [brought up to date](#keeping-them-up-to-date) right after.
 
 On a Component focus page with [a decision of its own](#a-decision-of-its-own), **Apply now** does the same for that component.
 

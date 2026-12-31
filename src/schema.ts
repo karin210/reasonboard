@@ -355,6 +355,8 @@ export const FocusRequest = z.object({ target: z.object({ ...BlockSpot, kind: z.
 export type FocusTarget = z.infer<typeof FocusRequest>['target'];
 
 const TabScope = z.union([z.literal('all'), z.array(Id).max(MAX_ASKED_OPTIONS * 4)]); // the main options that have it
+/** "Update mockups". `force`: also if no file that they come from changed. */
+export const MockupsRequest = z.strictObject({ force: z.boolean().default(false) });
 /** What the developer does on that tab: answer whether to change what it is about, look at another of its decisions, or choose. */
 export const TabRequest = z.object({
   focusId: FocusId,
@@ -365,6 +367,8 @@ export const TabRequest = z.object({
     z.object({ action: z.literal('least'), id: TabDecisionId }),
     z.object({ action: z.literal('save'), id: TabDecisionId, optionId: Id, in: TabScope }),
     z.object({ action: z.literal('drop'), id: TabDecisionId, optionId: Id }),
+    z.object({ action: z.literal('save-draft'), in: TabScope }), // what they changed in the main options there
+    z.object({ action: z.literal('discard-draft') }),
   ]),
 });
 
@@ -545,6 +549,13 @@ export const ContinueDecision = z.object({
     .max(4)
     .default([])
     .describe('About a Component focus page, as the result says'),
+  updatedMockups: z
+    .object({
+      requestId: z.string().regex(/^u\d{1,3}$/, 'the requestId from the result, e.g. "u1"'),
+      note: z.string().trim().min(1).max(200).optional().describe('What changed in them, for the developer'),
+    })
+    .optional()
+    .describe('The mockups are up to date with the code, as the result asked'),
   partialDecisions: z.array(z.looseObject({ threadId: ThreadId }).pipe(PartialEntry)).max(4).default([]).describe('Parts of an option built early, as the result says'),
   suggestedQuestions: z
     .array(

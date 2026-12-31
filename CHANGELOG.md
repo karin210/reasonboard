@@ -36,10 +36,13 @@
 - **Component focus:** press **Focus on this component** after picking it, or ask for it in the discussion, and the Component focus page opens in a new tab, comparing only that component across the options,
   without its neighbors: just the component and what is behind it.
   What you write there is about that component, in every option: "bigger", "how would it look in green?" or "suggest other texts" change the mockups, and "why?" only gets an answer.
+  Those changes stay on that page until you press **Save change** in one main option or in all, or **Discard**.
 - **A decision of its own for one component:** if you move on to something else on the Component focus page (from the art style to the font of a title), the agent asks whether the page should be about it.
   Say yes and the page compares options for that alone, with new blocks (metrics, risks, code, charts…) chosen to assess it. Then **Apply now**, and the agent changes that component in your project while the main decision stays open; or **Save change**, and it becomes part of the main decision.
   You pick which main options have it, all or some, and their mockups show it. If your choice needs something of a main option that your project doesn't have yet, a warning above the bar says so: apply only what it needs, or that whole option.
   If you choose another main option later, the agent adapts what it had added.
+- **Mockups that follow your code:** when you apply something from the page, the agent draws the mockups again from the code right after, so **Today** and every option have it, and no two end up showing the same. If you change your code yourself while you decide,
+  press **Update mockups**: reasonBoard compares the files they come from and asks the agent only about the ones that changed. You keep the old mockups until the new ones are ready, and what you saved stays on top.
 - **Partial decisions:** apply one part of an option without choosing it. Write "meanwhile, move the quick start right after the hero" and the agent does only that in your project, with the main decision still open.
   If it isn't clear whether you mean the project, two buttons ask: **Apply it in the project** or **Only show it here**. The main page lists what is applied and the files that changed, and the option you choose later builds on it, or adapts it.
 - **Each tab has its own message:** what you type in the discussion, and what you attach with the context picker, no longer shows up in the decision's other tabs.

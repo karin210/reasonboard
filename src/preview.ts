@@ -217,17 +217,20 @@ function changed(today: PreviewData, x: PreviewChange): Mockup {
   };
 }
 
+const look = (p: Mockup) => JSON.stringify([p.width, p.css.trim(), p.states.map((s) => [s.name, s.html])]);
+/** Which mockups look like today's. Said again once the changes that the developer saved are drawn: they may make two alike, or tell them apart. */
+export function markSame(all: Record<string, Mockup>): Record<string, Mockup> {
+  const now = all.today && look(all.today);
+  return Object.fromEntries(Object.entries(all).map(([tab, { same: _, ...m }]) => [tab, now !== undefined && tab !== 'today' && look(m) === now ? { ...m, same: true } : m]));
+}
+
 /** Every tab as a whole mockup. The tabs were validated already. */
 export function wholePreviews(tabs: Record<string, unknown>): Record<string, Mockup> {
   const today = tabs.today as PreviewData | undefined;
-  const look = (p: Mockup) => JSON.stringify([p.width, p.css.trim(), p.states.map((s) => [s.name, s.html])]);
-  const now = today && look(wholePreview(today));
-  return Object.fromEntries(
-    Object.entries(tabs).flatMap(([tab, x]): [string, Mockup][] => {
-      if (isChange(x) && !today) return [];
-      const m = isChange(x) ? changed(today!, x) : wholePreview(x as PreviewData);
-      return [[tab, tab !== 'today' && look(m) === now ? { ...m, same: true } : m]];
-    })
+  return markSame(
+    Object.fromEntries(
+      Object.entries(tabs).flatMap(([tab, x]): [string, Mockup][] => (isChange(x) && !today ? [] : [[tab, isChange(x) ? changed(today!, x) : wholePreview(x as PreviewData)]]))
+    )
   );
 }
 
@@ -254,7 +257,7 @@ export const sectionsOwed = (b: { data?: unknown; perOption?: Record<string, unk
  * One element of an option's mockup changed, and nothing else on the page: not the other options, nor other elements that
  * share its classes. An option that only says what it changes gets its own copy of that state or section.
  */
-export function changeElement(tabs: Record<string, unknown>, loc: Locator, change: { html?: string; css?: string }): { tabs: Record<string, unknown>; renumbered: Renumbered } | { error: string } {
+export function changeElement(tabs: Record<string, unknown>, loc: Locator, change: { html?: string; css?: string }, rules = ''): { tabs: Record<string, unknown>; renumbered: Renumbered } | { error: string } {
   if (loc.tab === 'today') return { error: 'it is in "today", which shows the project as it is. Change it in an option instead (ask which, if it is not clear), or fix "today" with editBlocks if it is not like the project' };
   const m = ('' in tabs ? { '': wholePreview(tabs[''] as PreviewData) } : wholePreviews(tabs))[loc.tab];
   const part = m?.parts.find((p) => p.name === loc.part);
@@ -269,7 +272,7 @@ export function changeElement(tabs: Record<string, unknown>, loc: Locator, chang
   if (i < 0) list.push(own);
   else list[i] = own;
   const styles = isChange(was) ? 'change' : 'css';
-  return { tabs: { ...tabs, [loc.tab]: { ...was, [key]: list, ...(r.css ? { [styles]: join(was[styles], r.css) } : {}) } }, renumbered: r.renumbered };
+  return { tabs: { ...tabs, [loc.tab]: { ...was, [key]: list, ...(r.css || rules ? { [styles]: join(was[styles], rules, r.css) } : {}) } }, renumbered: r.renumbered };
 }
 
 const SectionsPart = z.strictObject({

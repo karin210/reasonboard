@@ -1,14 +1,16 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { BLOCKS, MAX_DIVE_BLOCKS, MAX_DIVE_SECTIONS, parseBlockData, validateDive, type BlockKind, type DeepDive, type DeepDiveInput } from './blocks.js';
 import { DEFAULT_ROOT } from './files.js';
-import { addSections, changeElement, mockupsOf, pageMockup, sectionsOwed } from './preview.js';
-import { completeFocus, componentAt, createFocus, focusAsk, focusOn, focusView, isIncomplete, MAX_FOCUSES, type Focus, type FocusAsk } from './focus.js';
+import { addSections, changeElement, markSame, mockupsOf, pageMockup, sectionsOwed, type Mockup } from './preview.js';
+import { completeFocus, componentAt, createFocus, findFocusesAgain, focusAsk, focusOn, focusView, isIncomplete, MAX_FOCUSES, type Focus, type FocusAsk } from './focus.js';
+import { changeDraft, draftTabs, placeInside, pointedInside, type Draft, type Drafts } from './draft.js';
 import { changedLater, drawn, fromPage } from './saved.js';
 import { renumber, type Locator, type Renumbered } from './markup.js';
 import { activeCriteria, addressOf, freeId, mapPlaces, mockupsAt, pageSections, parseAddress, pointedBlock, prepareEdit, previewsIn, sameBlock, samePage, tabsAt, type Edit, type PreparedEdit } from './edits.js';
 import { blockAt, follow, labelOf, labelsIn, parseCriterion, parseItems, placeOf, sameText, type Place, type Placed, type Sections, type Spot } from './items.js';
 import { activeOptions, isRemoved, needsPick, onRemovedPage, optionLimit, removedOptions, visibleRequest, visibleSections } from './options.js';
 import { addPageSections } from './sections.js';
+import { askRefresh, endRefresh, hasRefreshNews, refreshAsks, refreshView, type Refresh, type RefreshAsk, type Refreshed } from './refresh.js';
 import { isApplyingPartial, partialsDue, partialStatus, partialViews, preparePartial, type PartialAnswer, type PartialDecision } from './partial.js';
 import { deliverTabs, hasTabNews, pendingChoices, pendingTabBlocks, prepareTab, tabChoices, type BlocksAsk, type ChoiceAsk, type SwitchAsk, type TabDecision } from './tab-decision.js';
 import { expandTopology, MAX_CRITERIA, StoredRequest, type BlockItemAction, type BlockPage, type BlockTarget, type ContinueDecision, type CriteriaAction, type DecisionRequest, type DeveloperMessage, type FocusTarget, type MessagePage, type OnScreen, type ReferenceTarget, type WithdrawMessage } from './schema.js';
@@ -114,7 +116,7 @@ export interface CriterionAsk {
   requestId: string;
   text: string; // as the developer typed it
 }
-export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; focuses: FocusAsk[]; switches: SwitchAsk[]; choices: ChoiceAsk[]; views: ViewAsk[]; sections: string[]; tabBlocks: BlocksAsk[]; pick: string[]; removedItems?: string[]; removedOptions?: string[]; weights?: string[]; reminder: boolean };
+export type QuestionResult = { status: 'question'; questions: Question[]; dives: DiveAsk[]; suggestions: SuggestionAsk[]; newOptions: OptionAsk[]; newItems: ItemAsk[]; newCriteria: CriterionAsk[]; focuses: FocusAsk[]; switches: SwitchAsk[]; choices: ChoiceAsk[]; views: ViewAsk[]; sections: string[]; tabBlocks: BlocksAsk[]; refreshes: RefreshAsk[]; pick: string[]; removedItems?: string[]; removedOptions?: string[]; weights?: string[]; reminder: boolean };
 export type WaitResult = Outcome | QuestionResult | Released;
 
 export interface Message {
@@ -215,10 +217,15 @@ export interface PendingDecision {
   weightsTold: string; // what the agent was last told about the weights
   removedItems: { at: Place; label: string }[]; // taken off a block by the developer (they can put them back)
   removedTold: string; // what the agent was last told about those
+  draftsSaved: string[]; // saved from a Component focus page into the main mockups, and the agent not told yet
   savedTold?: string; // what the agent knows of what was saved on Component focus pages
   edits: BlockEdit[]; // blocks changed from the discussion
   focuses: Focus[]; // components of the mockups opened on their own (src/focus.ts)
   partials: PartialDecision[]; // parts of an option built before the decision (src/partial.ts)
+  sources: Map<string, string>; // the project files that the mockups come from, with a fingerprint of each (src/refresh.ts)
+  refresh?: Refresh; // the mockups are being brought up to date with the code
+  refreshed?: Refreshed; // the last time they were
+  refreshSeq: number;
   addedBeside: Set<string>; // messages about a block that the agent was asked about once: change it, or add something new?
   catalogSent?: boolean; // the block catalog went out with an earlier deep-dive request
   rounds: number; // question deliveries to the agent
@@ -275,7 +282,10 @@ export function createPending(request: DecisionRequest, ttlMs = IDLE_TTL_MS, pro
     removedTold: '[]',
     edits: [],
     focuses: [],
+    draftsSaved: [],
     partials: [],
+    sources: new Map(),
+    refreshSeq: 0,
     addedBeside: new Set(),
     rounds: 0,
     questionsAsked: 0,
@@ -398,7 +408,7 @@ export function addDeveloperMessage(
     d.threads.push(t);
   }
   const msg: Message = { id: `m${++d.messageSeq}`, from: 'developer', text: m.text, at: now, delivered: false };
-  if (m.references?.length) msg.references = m.references.map((r) => locate(d, r));
+  if (m.references?.length) msg.references = m.references.map((r) => locate(d, r, d.focuses.find((f) => f.id === m.focus)));
   // A deep dive of an option that is not (or no longer) in the decision counts as the main page.
   const page = m.page;
   if (page) msg.page = page.kind === 'dive' && !activeOptions(d).some((o) => o.id === page.optionId) ? { kind: 'decision' } : page;
@@ -426,14 +436,15 @@ function seenAt(d: PendingDecision, { at, tab, ...look }: OnScreen): Seen | unde
 }
 
 /** A reference with its block's place, or without a target if that is no longer on the page. */
-function locate(d: PendingDecision, { target, ...r }: NonNullable<DeveloperMessage['references']>[number]): Reference {
+function locate(d: PendingDecision, { target, ...r }: NonNullable<DeveloperMessage['references']>[number], on?: Focus): Reference {
   if (!target) return r;
   if (target.type === 'option') return d.request.options.some((o) => o.id === target.optionId) ? { ...r, target } : r;
   if (target.type !== 'block') return { ...r, target };
   const { element, ...block } = target;
   const at = placeOf(pageSections(d, block.page), block);
   if (!at) return r;
-  const loc = element && elementAt(d, at, element);
+  const there = on?.at && sameBlock(on.at, at) ? on : undefined; // it draws the mockups its own way
+  const loc = element && ((there && pointedInside(d, there, element)) ?? elementAt(d, at, element));
   return { ...r, target: at, ...(loc ? { element: loc } : {}) };
 }
 
@@ -786,7 +797,7 @@ export function deliverQueued(d: PendingDecision): QuestionResult | null {
   const freshFocuses = d.focuses.filter((x) => !x.delivered);
   const freshItems = d.itemRequests.filter((x) => !x.delivered && !onRemovedPage(d, x.at.page));
   const newPick = needsPick(d) && !d.pickAsked;
-  if (![questions, dives, suggestions, newOptions, freshFocuses, freshItems].some((list) => list.length) && !newPick && !hasTabNews(d) && !d.criterionRequests.some((x) => !x.delivered)) return null;
+  if (![questions, dives, suggestions, newOptions, freshFocuses, freshItems].some((list) => list.length) && !newPick && !hasTabNews(d) && !hasRefreshNews(d) && !d.criterionRequests.some((x) => !x.delivered)) return null;
   if (newPick) d.pickAsked = true;
   const pick = newPick ? pendingPick(d) : [];
   freshFocuses.forEach((x) => (x.delivered = true));
@@ -797,6 +808,8 @@ export function deliverQueued(d: PendingDecision): QuestionResult | null {
   const newCriteria = freshCriteria.map((x) => ({ requestId: x.id, text: x.text }));
   freshItems.forEach((x) => (x.delivered = true));
   const newItems = freshItems.map((x) => itemAsk(d, x));
+  const refreshes = refreshAsks(d);
+  if (d.refresh) d.refresh.delivered = true;
   // Taking something off, or weighing it differently, is no reason to call the agent: it hears of it along with the next thing it is asked.
   const removedItems = removedLabels(d);
   const news = JSON.stringify(removedItems) !== d.removedTold;
@@ -806,7 +819,7 @@ export function deliverQueued(d: PendingDecision): QuestionResult | null {
   d.weightsTold = JSON.stringify(weights);
   d.rounds++;
   touch(d);
-  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, focuses, switches, choices, views: pendingViews(d), sections: pendingSections(d), tabBlocks: pendingTabBlocks(d), pick, ...(news ? { removedItems } : {}), ...optionNews(d), ...(weightNews ? { weights } : {}), reminder: false };
+  return { status: 'question', questions, dives, suggestions, newOptions, newItems, newCriteria, focuses, switches, choices, views: pendingViews(d), sections: pendingSections(d), tabBlocks: pendingTabBlocks(d), refreshes, pick, ...(news ? { removedItems } : {}), ...optionNews(d), ...(weightNews ? { weights } : {}), reminder: false };
 }
 
 /** Questions the agent received but has not answered yet (cancelled ones excluded). */
@@ -842,8 +855,8 @@ export interface WaitTiming {
 const REWAIT_MS = Number(process.env.REASONBOARD_REWAIT_MS) || 15_000;
 const BUSY_MS = Number(process.env.REASONBOARD_BUSY_MS) || 60_000;
 
-/** How long the agent may be at it: a section of an entire view is a lot to write, and so is a change to the project. */
-const busyMs = (d: PendingDecision) => (isPartial(d) || pendingChoices(d).length || isApplyingPartial(d) ? 4 * BUSY_MS : BUSY_MS);
+/** How long the agent may be at it: a section of an entire view is a lot to write, and so are the mockups again, or a change to the project. */
+const busyMs = (d: PendingDecision) => (isPartial(d) || pendingChoices(d).length || isApplyingPartial(d) || d.refresh?.delivered ? 4 * BUSY_MS : BUSY_MS);
 
 const callTimers = new WeakMap<PendingDecision, NodeJS.Timeout>();
 
@@ -973,7 +986,7 @@ export function applyAgentReply(
   weighed: ContinueDecision['weighedOptions'] = [],
   blockItems: ContinueDecision['blockItems'] = [],
   editBlocks: ContinueDecision['editBlocks'] = [],
-  { editElements = [], viewSections = [], focusViews = [], tabDecisions = [], partialDecisions = [], nextSections }: Partial<Pick<ContinueDecision, 'editElements' | 'viewSections' | 'focusViews' | 'tabDecisions' | 'partialDecisions' | 'nextSections'>> = {}
+  { editElements = [], viewSections = [], focusViews = [], tabDecisions = [], partialDecisions = [], nextSections, updatedMockups }: Partial<Pick<ContinueDecision, 'editElements' | 'viewSections' | 'focusViews' | 'tabDecisions' | 'partialDecisions' | 'nextSections' | 'updatedMockups'>> = {}
 ): { ok: true; warnings: string[]; opened: string[] } | { ok: false; error: string } {
   const warnings: string[] = [];
   const suggestionsIn: { r: SuggestionRequest; questions: string[] }[] = [];
@@ -1226,8 +1239,8 @@ export function applyAgentReply(
   const tabsOfNew = (e: Edit) => !!e.perOption && !!added.length && Object.keys(e.perOption).every((tab) => added.includes(tab));
   for (const e of d.outcome ? [] : editBlocks) {
     // An option added in this call gets its tabs in the blocks that are there: no question asked for that. In the blocks of
-    // a tab, any option that has none.
-    if (!e.threadId && !tabsOfNew(e) && !fillsTab(d, e)) return { ok: false, error: `editBlocks "${e.block}": send the threadId of the question that asked for it. Only the tabs of an option added in this same call need none` };
+    // a tab, any option that has none. And the mockups are brought up to date with the code because of the code.
+    if (!e.threadId && !tabsOfNew(e) && !fillsTab(d, e) && !(d.refresh && e.kind === 'preview')) return { ok: false, error: `editBlocks "${e.block}": send the threadId of the question that asked for it. Only the tabs of an option added in this same call need none` };
     const problem = e.threadId ? unanswered(e.threadId, `editBlocks "${e.block}"`) : null;
     if (problem) return { ok: false, error: problem };
     if (problem === false) continue;
@@ -1243,6 +1256,29 @@ export function applyAgentReply(
       renumbered: [...(w?.renumbered ?? []), ...renumbered],
     });
   };
+  // A change asked for on a Component focus page is a draft of that page: the main options get it when it is saved there.
+  const drafts = new Map<string, Drafts>();
+  const askedOnFocus = (threadId: string) => {
+    const t = d.threads.find((x) => x.id === threadId);
+    const asked = t?.messages.filter((m) => m.from === 'developer' && !m.withdrawn) ?? []; // also if it was answered already
+    const id = (asked.filter((m) => m.delivered).at(-1) ?? asked.at(-1))?.focus;
+    return focusIn.find((x) => x.id === id) ?? d.focuses.find((x) => x.id === id);
+  };
+  const draftOne = (f: Focus, threadId: string, tab: string, by: { css?: string; html?: string }, inside?: Locator): string | undefined => {
+    const own = { ...f, draft: { ...f.draft, ...drafts.get(f.id) } };
+    const next = changeDraft(d, own, tab, by, threadId, inside);
+    if ('error' in next) return next.error;
+    const r = prepareDraft(d, f, { [tab]: next }); // as it will be saved
+    if ('error' in r) return r.error;
+    drafts.set(f.id, { ...drafts.get(f.id), [tab]: next });
+    return undefined;
+  };
+  for (const [name, list] of [['editBlocks', editBlocks], ['viewSections', viewSections]] as const)
+    for (const e of d.outcome ? [] : list) {
+      const f = e.threadId ? askedOnFocus(e.threadId) : undefined;
+      if (f?.at && addressOf(f.at) === e.block)
+        return { ok: false, error: `${name} "${e.block}": they asked on a Component focus page, where a change is a draft until they save it, and this would change the main mockups at once. Change the component with editElements and "focusId":"${f.id}". What is not in that component can only change from the main page: say so in the answer` };
+    }
   const tabsNow = (address: string) => {
     const now = tabsAt(d, address);
     const w = wanted.get(address);
@@ -1275,6 +1311,11 @@ export function applyAgentReply(
       for (const [tab, by] of own) {
         if (isRemoved(d, tab)) continue; // taken off the page meanwhile
         const loc = componentAt(d, f, tab);
+        if (askedOnFocus(e.threadId)) {
+          const no = draftOne(f, e.threadId, tab, by);
+          if (no) return { ok: false, error: `${what}${tab ? `, in "${tab}"` : ''}: ${no}` };
+          continue;
+        }
         const wrong = 'error' in loc ? loc.error : changeOne(addressOf(f.at!), e.threadId, loc, by);
         if (wrong) return { ok: false, error: `${what}${tab ? `, in "${tab}"` : ''}: ${wrong}` };
         if (!('error' in loc)) found.push({ focusId: f.id, loc });
@@ -1285,7 +1326,9 @@ export function applyAgentReply(
     const r = referenceOf(d, e.threadId, e.ref!);
     const address = r && pointedBlock(d, r);
     if (!r?.element || !address || !tabsNow(address)) return { ok: false, error: `${what}: that reference is not an element of a mockup${r ? '; change the block with editBlocks' : ''}` };
-    const wrong = changeOne(address, e.threadId, r.element, e);
+    const on = askedOnFocus(e.threadId);
+    const inIt = !!on?.at && addressOf(on.at) === address && placeInside(d, on, r.element) !== undefined;
+    const wrong = inIt ? draftOne(on, e.threadId, r.element.tab, e, r.element) : changeOne(address, e.threadId, r.element, e);
     if (wrong) return { ok: false, error: `${what}: ${wrong}` };
   }
   for (const e of d.outcome ? [] : viewSections) {
@@ -1310,6 +1353,10 @@ export function applyAgentReply(
     }
     edits.push(r);
   }
+
+  const ended = updatedMockups && !d.outcome ? endRefresh(d, updatedMockups.requestId, updatedMockups.note) : undefined;
+  if (ended && 'error' in ended) return { ok: false, error: ended.error };
+  if (ended?.warning) warnings.push(ended.warning);
 
   // Pointing at a block and getting another one next to it is the likely mistake: asked about once, then it is the agent's call.
   const addsBlocks = !!revise?.addOverview?.length || (!!revise?.overview && !added.length) || dives.some((dd) => dd.add || (whole(dd) && d.dives.some((x) => x.optionId === dd.optionId && x.data)));
@@ -1372,18 +1419,37 @@ export function applyAgentReply(
   // Not a revision either: the page draws only these blocks again.
   for (const f of focusIn) {
     const i = d.focuses.findIndex((x) => x.id === f.id);
-    if (i < 0) d.focuses.push(f);
-    else d.focuses[i] = { ...f, at: d.focuses[i]!.at };
+    const was = d.focuses[i];
+    const own = drafts.get(f.id) ?? {};
+    // the new line under a mockup goes with its draft
+    const tabs = Object.fromEntries(
+      Object.entries(f.tabs).map(([tab, x]) => {
+        const old = was?.tabs[tab]?.note;
+        if (!own[tab] || x.note === old) return [tab, x];
+        own[tab] = { ...own[tab]!, note: x.note };
+        const { note: _, ...rest } = x;
+        return [tab, { ...rest, ...(old === undefined ? {} : { note: old }) }];
+      })
+    );
+    if (was) d.focuses[i] = { ...f, tabs, at: was.at };
+    else d.focuses.push({ ...f, tabs });
   }
+  d.focuses = d.focuses.map((f) => (drafts.has(f.id) ? { ...f, draft: { ...f.draft, ...drafts.get(f.id) } } : f));
   later.forEach((f) => f()); // before anything moves: it goes by where each element was
   for (const { focusId, commit } of tabsIn) d.focuses = d.focuses.map((f) => (f.id === focusId ? commit(f) : f));
   // Its new markup may not look like the one it was found by: from here on it is followed by its place.
   for (const { focusId, loc } of found) d.focuses = d.focuses.map((f) => (f.id === focusId ? { ...f, tabs: { ...f.tabs, [loc.tab]: { ...f.tabs[loc.tab], loc } } } : f));
+  const before = new Map(d.focuses.flatMap((f): [string, Record<string, Mockup>][] => (mockupsAt(d, f.at) ? [[f.id, mockupsAt(d, f.at)!]] : [])));
   for (const x of edits) {
     x.commit();
     relocate(d, x, wanted.get(x.address)!.renumbered);
     if (x.threadId || added.length) d.edits.push({ at: x.at, ...(x.at ? {} : { builtin: x.address }), label: x.label, threadId: x.threadId, time: now });
   }
+  if (d.refresh && edits.some((x) => x.at?.kind === 'preview')) {
+    d.refresh.drew = true;
+    findFocusesAgain(d, before);
+  }
+  ended?.commit();
   // Not a revision: only the comparison changes, and the page draws only that again.
   for (const { r, criterion, reason } of criteriaIn) {
     if (!criterion) {
@@ -1404,6 +1470,70 @@ export function applyAgentReply(
   }
   touch(d);
   return { ok: true, warnings, opened };
+}
+
+/** "Update mockups": the developer changed the code. The agent hears of it only if a file that the mockups come from is another one now, or if `force`. */
+export async function updateMockups(d: PendingDecision, force: boolean): Promise<'asked' | 'unchanged'> {
+  const r = await askRefresh(d, { force });
+  if (r === 'asked') {
+    touch(d);
+    wake(d);
+  }
+  return r;
+}
+
+/** The drafts of some main options, checked as what they will be in the main mockups. */
+function prepareDraft(d: PendingDecision, f: Focus, drafts: Drafts): { edit: PreparedEdit; renumbered: Renumbered[]; at: Locator[] } | { error: string } {
+  const address = f.at && addressOf(f.at);
+  let tabs = address ? tabsAt(d, address) : undefined;
+  if (!address || !tabs) return { error: 'the preview it was about is no longer on the page' };
+  const renumbered: Renumbered[] = [];
+  const at: Locator[] = [];
+  for (const [tab, x] of Object.entries(drafts)) {
+    const loc = componentAt(d, f, tab);
+    if ('error' in loc) return loc;
+    const r = changeElement(tabs, loc, { html: x.html, css: x.css || undefined }, x.rules);
+    if ('error' in r) return r;
+    tabs = r.tabs;
+    renumbered.push(r.renumbered);
+    at.push(loc);
+  }
+  const ids = d.request.options.map((o) => o.id);
+  const threadId = Object.values(drafts).at(-1)?.threadId;
+  const edit = prepareEdit(d, { block: address, kind: 'preview', threadId, ...('' in tabs ? { data: tabs[''] } : { perOption: tabs }) }, d.request, () => false, () => ids);
+  return 'error' in edit ? { error: edit.error.replace(/^editBlocks/, 'editElements') } : { edit, renumbered, at };
+}
+
+type DraftResult = { ok: true } | { error: string; status: number };
+/** What they changed on a Component focus page becomes part of the main options they chose. In the others it is dropped: nothing is left waiting. */
+export function saveDraft(d: PendingDecision, focusId: string, scope: 'all' | string[]): DraftResult {
+  const f = d.focuses.find((x) => x.id === focusId);
+  if (!f) return { error: 'unknown component', status: 400 };
+  const tabs = draftTabs(d, f).filter((tab) => scope === 'all' || scope.includes(tab));
+  if (!tabs.length) return { error: 'nothing to save', status: 409 };
+  const own: Drafts = Object.fromEntries(tabs.map((tab): [string, Draft] => [tab, f.draft![tab]!]));
+  const r = prepareDraft(d, f, own);
+  if ('error' in r) return { error: 'this mockup changed', status: 409 };
+  const address = addressOf(f.at!);
+  tabs.forEach((tab, i) => changedLater(d, address, r.at[i]!, { html: own[tab]!.html, css: own[tab]!.css || undefined }));
+  const dropped = draftTabs(d, f).filter((tab) => !tabs.includes(tab));
+  const placed = Object.fromEntries(tabs.map((tab, i) => [tab, { ...f.tabs[tab], loc: r.at[i]!, ...(own[tab]!.note === undefined ? {} : { note: own[tab]!.note }) }]));
+  d.focuses = d.focuses.map((x) => (x === f ? { ...x, draft: {}, tabs: { ...x.tabs, ...placed } } : x));
+  r.edit.commit();
+  relocate(d, r.edit, r.renumbered);
+  d.edits.push({ at: r.edit.at, label: r.edit.label, threadId: r.edit.threadId, time: Date.now() });
+  d.draftsSaved.push(`- "${f.title}" (${f.id})${tabs.includes('') ? '' : `, in: ${tabs.join(', ')}`}${dropped.length ? `; dropped in: ${dropped.join(', ')}` : ''}`);
+  touch(d);
+  return { ok: true };
+}
+export function discardDraft(d: PendingDecision, focusId: string): DraftResult {
+  const f = d.focuses.find((x) => x.id === focusId);
+  if (!f) return { error: 'unknown component', status: 400 };
+  if (!Object.keys(f.draft ?? {}).length) return { error: 'nothing to discard', status: 409 };
+  d.focuses = d.focuses.map((x) => (x === f ? { ...x, draft: {} } : x));
+  d.draftsSaved.push(`- "${f.title}" (${f.id}): discarded, so its page shows the main options as they are`);
+  touch(d);
+  return { ok: true };
 }
 
 const optionsOnTab = (d: PendingDecision, id: string) => d.focuses.flatMap((f) => f.decisions).find((t) => t.id === id)?.options ?? [];
@@ -1504,6 +1634,7 @@ export function snapshot(d: PendingDecision) {
     })),
     focuses: d.focuses.map((f) => focusView(d, f)),
     partialDecisions: partialViews(d),
+    mockupUpdate: refreshView(d),
     tabChoices: tabChoices(d),
   };
 }
@@ -1526,9 +1657,9 @@ function pageRequest(d: PendingDecision, r: DecisionRequest) {
   };
 }
 
-/** The mockups of a block for the page, with what the developer saved for them. */
+/** The mockups of a block for the page, with what the developer saved for them. That may make one like today's, or no longer. */
 const shownMockups = (d: PendingDecision, address: string, b: { data?: unknown; perOption?: Record<string, unknown> }) =>
-  Object.fromEntries(Object.entries(mockupsOf(b)).map(([tab, m]) => [tab, pageMockup(drawn(d, address, tab, m).m)]));
+  Object.fromEntries(Object.entries(markSame(Object.fromEntries(Object.entries(mockupsOf(b)).map(([tab, m]) => [tab, drawn(d, address, tab, m).m])))).map(([tab, m]) => [tab, pageMockup(m)]));
 
 /** The "today" paths of the files a deep dive (or a part of one) shows: what it edits, moves or removes. */
 export function todayPaths(data: { sections: { blocks: { kind: string; data: unknown }[] }[] } | undefined): string[] {

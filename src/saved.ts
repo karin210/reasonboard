@@ -20,7 +20,9 @@ export interface Saved {
 }
 
 export const covers = (scope: Scope, tab: string) => tab !== 'today' && (scope === 'all' || scope.includes(tab));
-export const changeIn = (o: TabOption, tab: string): Change => o.perOption?.[tab] ?? { css: o.css, html: o.html };
+/** What an option of a tab does to the component of a main option. `asToday`: that one looks like today's, so what is said for today's holds. */
+export const changeIn = (o: TabOption, tab: string, asToday = false): Change =>
+  o.perOption?.[tab] ?? (asToday && o.css === undefined && o.html === undefined ? o.perOption?.today : undefined) ?? { css: o.css, html: o.html };
 
 /** The main options where the component is, so that a change can go there ("" in a mockup without tabs). */
 export const scopeOf = (d: PendingDecision, f: Focus): string[] =>
@@ -82,7 +84,7 @@ export function drawn(d: PendingDecision, address: string, tab: string, m: Mocku
   for (const { f, t, s } of savedFor(d, address, tab, except)) {
     const at = componentAt(d, f, tab);
     if ('error' in at) continue;
-    const { css, html } = changeIn(s.option, tab);
+    const { css, html } = changeIn(s.option, tab, m.same);
     const later = s.later[tab];
     const loc = after(out, at);
     if (loc) change(loc, { css, ...(later?.html ? {} : { html }) }, s.styles, t.id);

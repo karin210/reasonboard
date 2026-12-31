@@ -134,11 +134,34 @@ export function counterpart(from: Drawn, loc: Locator, to: Drawn, tab: string): 
   const as = (t?: Tag) => t && { tab, part: loc.part, n: t.n, open: unmarked(t.open) };
   const hit = findTag(now, loc);
   if (hit) return as(hit);
-  const name = /^<([^\s/>]+)/.exec(loc.open)![1]!.toLowerCase();
-  const cls = classOf(loc.open).split(/\s+/)[0];
-  const id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(loc.open)?.[1];
-  const alike = tagsOf(now).filter((t) => t.name === name && ((id && new RegExp(`\\sid\\s*=\\s*["']?${id.replace(/[^\w-]/g, '\\$&')}["'\\s>]`, 'i').test(t.open)) || (cls && classOf(t.open).split(/\s+/)[0] === cls)));
+  const alike = tagsOf(now).filter(looksLike(loc.open));
   return alike.length === 1 ? as(alike[0]) : undefined;
+}
+
+/** The same tag, with the same id or the same first class. */
+function looksLike(open: string): (t: Tag) => boolean {
+  const name = /^<([^\s/>]+)/.exec(open)![1]!.toLowerCase();
+  const cls = classOf(open).split(/\s+/)[0];
+  const id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(open)?.[1];
+  const sameId = id && new RegExp(`\\sid\\s*=\\s*["']?${id.replace(/[^\w-]/g, '\\$&')}["'\\s>]`, 'i');
+  return (t) => t.name === name && ((!!sameId && sameId.test(t.open)) || (!!cls && classOf(t.open).split(/\s+/)[0] === cls));
+}
+
+/**
+ * The same element after its piece of markup was written again. Where the same ones are there, it is the one in the same
+ * place among them; else the only one like it. `names`: opening tags it may have now, if it was changed on purpose.
+ */
+export function findAgain(was: string, now: string, loc: Locator, names: string[] = []): Locator | undefined {
+  if (was === now) return loc;
+  const old = findTag(was, loc);
+  if (!old) return undefined;
+  const sameOne = (is: (t: Tag) => boolean) => {
+    const [before, after] = [was, now].map((html) => tagsOf(html).filter(is));
+    return before!.length === after!.length ? after![before!.findIndex((t) => t.n === old.n)] : after!.length === 1 ? after![0] : undefined;
+  };
+  const renamed = tagsOf(now).filter((t) => names.includes(unmarked(t.open)));
+  const hit = sameOne((t) => unmarked(t.open) === loc.open) ?? (renamed.length === 1 ? renamed[0] : undefined) ?? sameOne(looksLike(loc.open));
+  return hit && { ...loc, n: hit.n, open: unmarked(hit.open) };
 }
 
 /** A short name for an element: what it says, else its class or its tag. */

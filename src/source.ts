@@ -1,7 +1,7 @@
 import path from 'node:path';
 import * as z from 'zod/v4';
 import { formatIssues, RelPath } from './common.js';
-import { cssNear, listProjectFiles, mediaPath, readProjectFile } from './files.js';
+import { cssNear, fingerprints, listProjectFiles, mediaPath, readProjectFile } from './files.js';
 
 // The code of a mockup, copied from the project instead of written out by the agent: faster, and exact. Wherever a
 // `preview` takes html or css, it also takes a piece {"file","lines","put"}, or a list of pieces and text. They are
@@ -9,6 +9,9 @@ import { cssNear, listProjectFiles, mediaPath, readProjectFile } from './files.j
 //
 // It is a copy, not a build: nothing of the project runs. What only its framework could work out (an expression, a
 // component, a loop) is left to the agent, in `put`; if some of it is missing, the error names all of it at once.
+//
+// The files that were read are remembered with a fingerprint (`files`), and so are the ones the agent names in `sources`,
+// for what it wrote out itself: with them the page can tell later whether the code of a mockup changed (src/refresh.ts).
 
 const Piece = z.strictObject({
   file: RelPath,
@@ -17,6 +20,7 @@ const Piece = z.strictObject({
 });
 type Piece = z.infer<typeof Piece>;
 const MAX_PIECES = 40;
+const MAX_NAMED = 20; // files in `sources`
 
 interface Reader {
   root: string;
@@ -25,17 +29,21 @@ interface Reader {
   notes: Set<string>;
 }
 
-/** `input` (anything the agent sent that may hold previews) with every piece replaced by its text. */
-export async function withSources<T>(input: T, root: string): Promise<{ value: T; errors: string[]; notes: string[] }> {
+/** `input` (anything the agent sent that may hold previews) with every piece replaced by its text. `files`: the ones it came from, with their fingerprints. */
+export async function withSources<T>(input: T, root: string): Promise<{ value: T; errors: string[]; notes: string[]; files: Record<string, string> }> {
   const files = new Map<string, ReturnType<typeof readProjectFile>>();
   const r: Reader = {
     root,
     errors: [],
     notes: new Set(),
-    file: (rel) => files.get(rel) ?? files.set(rel, readProjectFile(root, rel)).get(rel)!,
+    file(path_) {
+      const rel = path.posix.normalize(path_);
+      return files.get(rel) ?? files.set(rel, readProjectFile(root, rel)).get(rel)!;
+    },
   };
   const value = (await visit(input, r)) as T;
-  return { value, errors: [...new Set(r.errors)], notes: [...r.notes] };
+  const read = Object.entries(await fingerprints(files)).filter(([, print]) => print);
+  return { value, errors: [...new Set(r.errors)], notes: [...r.notes], files: Object.fromEntries(read) };
 }
 
 export const sourceProblem = (errors: string[]) => `Code copied into a preview: ${errors.slice(0, 8).join('\n')}${errors.length > 8 ? '\n…' : ''}\n`;
@@ -55,7 +63,8 @@ async function visit(x: unknown, r: Reader): Promise<unknown> {
 
 /** One tab of a preview: its CSS, and the markup and CSS of each state or section. */
 async function part(p: Record<string, unknown>, tab: string, r: Reader): Promise<Record<string, unknown>> {
-  const out = { ...p };
+  const { sources, ...out } = p;
+  if (sources !== undefined) await named(sources, tab, r);
   for (const key of ['css', 'change']) if (isPieces(p[key])) out[key] = await join(p[key], `${tab}${key}`, r, copyCss);
   for (const key of ['states', 'sections'])
     if (Array.isArray(p[key]))
@@ -75,6 +84,13 @@ async function part(p: Record<string, unknown>, tab: string, r: Reader): Promise
         })
       );
   return out;
+}
+
+/** The files behind what the agent wrote out itself. They draw nothing, so one that can't be read is no error. */
+async function named(sources: unknown, tab: string, r: Reader): Promise<void> {
+  const list = (Array.isArray(sources) ? sources : [sources]).slice(0, MAX_NAMED).map((x) => RelPath.safeParse(x).data);
+  const lost = await Promise.all(list.map(async (rel) => (rel && (await r.file(rel)).ok ? undefined : (rel ?? 'one that is not a path in the project'))));
+  if (lost.some(Boolean)) r.notes.add(`${tab}sources: ${lost.filter(Boolean).join(', ')} can't be read, so the page won't notice when it changes`);
 }
 
 async function join(x: object, where: string, r: Reader, copy: (p: Piece, where: string, r: Reader) => Promise<string>): Promise<string> {

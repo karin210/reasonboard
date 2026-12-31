@@ -5,9 +5,9 @@ import { addressOf, mockupsAt } from './edits.js';
 import { componentAt, type Focus } from './focus.js';
 import { sameText, type Sections } from './items.js';
 import { drawnAt, sourceOf, unmarked, type Locator } from './markup.js';
-import { activeOptions } from './options.js';
+import { activeOptions, isRemoved } from './options.js';
 import { pageMockup, type Mockup } from './preview.js';
-import { after, changeIn, drawn, drawOn, isPartOf, onPage, scopeOf, withSaved, type Drawn, type Saved, type Scope } from './saved.js';
+import { after, changeIn, drawn, drawOn, isPartOf, onPage, scopeOf, withSaved, type Saved, type Scope } from './saved.js';
 import type { TabEntry } from './schema.js';
 import type { PendingDecision } from './store.js';
 
@@ -38,7 +38,9 @@ export interface TabDecision {
   sections?: Sections; // blocks that assess it, from the same catalog as the other pages; their tabs are its own options
   more?: string[]; // the titles of the sections to come; none said and none sent: it still owes them
   choice?: TabChoice; // the last one to apply now
-  saved?: Saved[]; // part of the main options, applied or not
+  saved?: Saved[]; // part of the main options
+  inProject?: TabChoice; // the last one that was applied: it is in the code, so in every mockup once they are up to date (src/refresh.ts)
+  frozen?: Record<string, { m: Mockup; loc: Locator }>; // by main option, the component before the first one was applied: its options are still compared on it
   added?: { name: string; base: string; what: string }[]; // of a main option, only what a choice applied here needed
 }
 export interface TabChoice {
@@ -52,6 +54,7 @@ export interface TabChoice {
   option?: TabOption; // the option as it was then
   styles?: string;
   applied?: { files: string[]; note?: string };
+  doneAt?: number; // when it was
   blocked?: string; // what the project is missing for it, that a main option brings
   least?: string; // what adding only what it needs would be; none: that would be nearly the whole option
   only?: string; // they said yes to that
@@ -100,19 +103,32 @@ const isCarriedOut = ({ applied, blocked }: TabChoice) => !!applied || blocked !
 // ---------- drawing ----------
 
 /** The main options that have the component, so that a change can be seen on it. */
-export function basesOf(d: PendingDecision, f: Focus): string[] {
+export function basesOf(d: PendingDecision, f: Focus, t?: TabDecision): string[] {
+  if (t?.frozen) return Object.keys(t.frozen).filter((tab) => !isRemoved(d, tab));
   const m = mockupsAt(d, f.at) ?? {};
   return Object.keys(m).filter((tab) => !m[tab]!.same && !('error' in componentAt(d, f, tab)));
 }
 
-/** The component of a main option as the page has it, without what was saved from this same decision: what its options are compared on. */
-function baseMockup(d: PendingDecision, f: Focus, id: string, base: string): (Drawn & { loc: Locator }) | undefined {
+/**
+ * The component of a main option as the page has it, without what was saved from this same decision: what its options are
+ * compared on. Once one of them is in the code, that is how it was before.
+ */
+function baseMockup(d: PendingDecision, f: Focus, id: string, base: string): { m: Mockup; loc: Locator } | undefined {
+  const { frozen } = f.decisions.find((t) => t.id === id) ?? {};
+  if (frozen) return frozen[base];
   const at = componentAt(d, f, base);
   if ('error' in at) return undefined;
   const x = drawn(d, addressOf(f.at!), base, mockupsAt(d, f.at)![base]!, id);
   const loc = after(x, at);
-  return loc && onPage(x, at) ? { ...x, loc } : undefined;
+  return loc && onPage(x, at) ? { m: x.m, loc } : undefined;
 }
+const freeze = (d: PendingDecision, f: Focus, t: TabDecision): NonNullable<TabDecision['frozen']> =>
+  Object.fromEntries(
+    basesOf(d, f, t).flatMap((base) => {
+      const x = baseMockup(d, f, t.id, base);
+      return x ? [[base, x]] : [];
+    })
+  );
 
 /** One option of a tab's decision on the component of a main option, or that component as it is ("now"). */
 function drawOption(d: PendingDecision, id: string, base: string, optionId: string): { m: Mockup; loc: Locator } | undefined {
@@ -136,15 +152,21 @@ export function tabElement(d: PendingDecision, id: string, base: string, optionI
 
 /** What an option does to the component, to tell two versions of it apart. */
 const look = (o?: TabOption, styles?: string) => JSON.stringify([o?.css, o?.html, o?.perOption, styles]);
-/** Is what they saved in the project already? */
-const isApplied = (t: TabDecision, s: Saved) => !!t.choice?.applied && t.choice.optionId === s.option.id && look(t.choice.option, t.choice.styles) === look(s.option, s.styles);
+/** What they saved after the last one that was applied. That one is in the code: what was saved before it gave way. */
+export const savedSince = (t: TabDecision): Saved[] => (t.saved ?? []).filter((s) => s.at > (t.inProject?.doneAt ?? 0));
+/** The mockups are up to date with the code: what was applied shows there, and what it replaced is drawn no more. */
+export const dropReplaced = (d: PendingDecision): void => {
+  d.focuses = d.focuses.map((f) => ({ ...f, decisions: f.decisions.map((t) => (t.inProject && t.saved ? { ...t, saved: savedSince(t) } : t)) }));
+};
+/** A time to save at, after anything that was applied. */
+const nowFor = (t: TabDecision) => Math.max(Date.now(), (t.inProject?.doneAt ?? 0) + 1);
 
 const hash = (x: unknown) => createHash('sha1').update(JSON.stringify(x)).digest('hex').slice(0, 8);
 
 /** What the page of the component gets: what it is about, and what else it was about before. */
 export function tabView(d: PendingDecision, f: Focus) {
   const t = aboutNow(f);
-  const bases = t ? basesOf(d, f).filter((base) => baseMockup(d, f, t.id, base)) : [];
+  const bases = t ? basesOf(d, f, t).filter((base) => baseMockup(d, f, t.id, base)) : [];
   const ask = waitingFor(f);
   return {
     asks: f.asks.filter((x) => !x.done || x.answer).map(({ subject, threadId, at, answer }) => ({ subject, threadId, at, answer: answer ?? null })),
@@ -169,7 +191,8 @@ export function tabView(d: PendingDecision, f: Focus) {
             })
           ),
           scope: scopeOf(d, f).filter(Boolean), // the main options a change can be part of
-          saved: (t.saved ?? []).map((s) => ({ optionId: s.option.id, name: s.option.name, in: s.in, applied: isApplied(t, s), changed: look(t.options.find((o) => o.id === s.option.id), t.styles) !== look(s.option, s.styles) })),
+          inProject: t.inProject && look(t.options.find((o) => o.id === t.inProject!.optionId), t.styles) === look(t.inProject.option, t.inProject.styles) ? t.inProject.optionId : null,
+          saved: savedSince(t).map((s) => ({ optionId: s.option.id, name: s.option.name, in: s.in, changed: look(t.options.find((o) => o.id === s.option.id), t.styles) !== look(s.option, s.styles) })),
           choice: t.choice ? { ...choiceView(t.choice), baseName: baseName(d, t.choice.base), main: mainOf(d, f, t.choice.base), changed: hasChanged(d, t) } : null,
         }
       : null,
@@ -216,13 +239,11 @@ export const tabChoices = (d: PendingDecision) =>
     f.decisions.flatMap((t) => {
       const of = { focusId: f.id, id: t.id, component: f.title, title: t.title };
       const names = (scope: Scope) => (scope === 'all' ? scope : activeOptions(d).flatMap((o) => (scope.includes(o.id) ? [o.name] : [])));
-      const saved = t.saved ?? [];
-      const applied = saved.find((s) => isApplied(t, s));
+      const chosen = [...(t.inProject && !t.choice?.applied ? [t.inProject] : []), ...(t.choice ? [t.choice] : [])];
       return [
-        ...(t.choice ? [{ ...of, ...choiceView(t.choice), baseName: baseName(d, t.choice.base), in: names(t.choice.applied ? (applied?.in ?? []) : t.choice.in) }] : []),
-        ...saved
-          .filter((s) => s !== applied)
-          .map((s) => ({ ...of, optionId: s.option.id, name: s.option.name, base: null, baseName: null, status: 'saved', files: [], note: null, reason: null, least: null, in: names(s.in) })),
+        // one that is applied is in the code, which every option starts from
+        ...chosen.map((c) => ({ ...of, ...choiceView(c), baseName: baseName(d, c.base), in: names(c.applied ? 'all' : c.in) })),
+        ...savedSince(t).map((s) => ({ ...of, optionId: s.option.id, name: s.option.name, base: null, baseName: null, status: 'saved', files: [], note: null, reason: null, least: null, in: names(s.in) })),
       ];
     })
   );
@@ -256,14 +277,14 @@ export function changeTab(d: PendingDecision, focusId: string, a: TabAction): { 
   const t = f.decisions.find((x) => x.id === a.id);
   if (!t) return { error: 'unknown tab decision', status: 400 };
   if (a.action === 'drop') {
-    if (!t.saved?.some((s) => s.option.id === a.optionId)) return { error: 'nothing saved to remove', status: 409 };
-    t.saved = t.saved.filter((s) => s.option.id !== a.optionId);
+    if (!savedSince(t).some((s) => s.option.id === a.optionId)) return { error: 'nothing saved to remove', status: 409 };
+    t.saved = t.saved!.filter((s) => s.option.id !== a.optionId);
     return { wakes: false };
   }
   if (a.action === 'least') {
     const c = t.choice;
     if (c?.blocked === undefined || !c.least) return { error: 'nothing to answer', status: 409 };
-    if (!basesOf(d, f).includes(c.base)) return { error: 'this mockup changed', status: 409 };
+    if (!basesOf(d, f, t).includes(c.base)) return { error: 'this mockup changed', status: 409 };
     t.choice = { optionId: c.optionId, name: c.name, base: c.base, in: c.in, at: Date.now(), delivered: false, only: c.least };
     return { wakes: true };
   }
@@ -274,11 +295,11 @@ export function changeTab(d: PendingDecision, focusId: string, a: TabAction): { 
   if (t.choice?.delivered && !isCarriedOut(t.choice)) return { error: 'the agent is still applying your last choice', status: 409 };
   if (a.action === 'save') {
     if (!known.length || !a.in.length) return { error: 'choose at least one main option', status: 400 };
-    t.saved = withSaved(t.saved, { option: structuredClone(o), ...(t.styles ? { styles: t.styles } : {}), in: a.in, at: Date.now(), later: {} });
+    t.saved = withSaved(t.saved, { option: structuredClone(o), ...(t.styles ? { styles: t.styles } : {}), in: a.in, at: nowFor(t), later: {} });
     if (!t.choice?.applied) delete t.choice; // instead of applying one that waits its turn, or that could not be done alone
     return { wakes: false };
   }
-  if (!basesOf(d, f).includes(a.base)) return { error: 'this mockup changed', status: 409 };
+  if (!basesOf(d, f, t).includes(a.base)) return { error: 'this mockup changed', status: 409 };
   t.choice = { optionId: o.id, name: o.name, base: a.base, in: a.in, at: Date.now(), delivered: false };
   return { wakes: true };
 }
@@ -294,7 +315,7 @@ export function applyWhole(d: PendingDecision, { focusId, id }: { focusId: strin
   const option = t?.options.find((o) => o.id === c?.optionId);
   if (!f || !t || !option || c?.blocked === undefined || mainOf(d, f, c.base)?.id !== optionId) return { error: 'nothing to answer', status: 409 };
   const scope = c.in === 'all' || !scopeOf(d, f).includes(optionId) ? 'all' : [...new Set([...c.in, optionId])];
-  t.saved = withSaved(t.saved, { option: structuredClone(option), ...(t.styles ? { styles: t.styles } : {}), in: scope, at: Date.now(), later: {} });
+  t.saved = withSaved(t.saved, { option: structuredClone(option), ...(t.styles ? { styles: t.styles } : {}), in: scope, at: nowFor(t), later: {} });
   delete t.choice;
   return { ok: true };
 }
@@ -358,6 +379,9 @@ function addBlocks(was: Sections, sent: Overview, ids: string[], what: string): 
   return { sections, resent };
 }
 
+/** What the developer chose in the decision of a tab: it stays, whatever the agent sends about it. */
+const chosenIn = ({ choice, saved, added, inProject, frozen }: TabDecision) => ({ ...(choice ? { choice } : {}), ...(saved ? { saved } : {}), ...(added ? { added } : {}), ...(inProject ? { inProject } : {}), ...(frozen ? { frozen } : {}) });
+
 /** What the agent sends about a tab, checked against it. `commit` gives the tab as it will be. */
 export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared {
   const what = `tabDecisions "${f.id}"`;
@@ -377,11 +401,12 @@ export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared 
   if (applied || blocked !== undefined) {
     const t = f.decisions.find((x) => x.choice?.delivered && !isCarriedOut(x.choice));
     if (!t) return { error: `${what}: there is no choice to carry out there` };
-    const { option, styles, in: scope, name, base, only } = t.choice!;
+    const { name, base, only } = t.choice!;
     if (least !== undefined && only !== undefined) return { error: `${what}: they already said yes to adding only what it needs ("${only}"): do it and send "applied"` };
-    // in the project now, so it is part of the main options they picked too
-    const saved = applied && option ? withSaved(t.saved, { option, ...(styles ? { styles } : {}), in: scope, at: Date.now(), later: {} }) : t.saved;
-    return { commit: (x) => ({ ...x, decisions: x.decisions.map((y) => (y.id === t.id ? { ...y, saved, ...(applied && only ? { added: [...(y.added ?? []), { name, base, what: only }] } : {}), choice: { ...y.choice!, ...(applied ? { applied } : { blocked, ...(least ? { least } : {}) }) } } : y)) }) };
+    const choice: TabChoice = { ...t.choice!, ...(applied ? { applied, doneAt: Date.now() } : { blocked, ...(least ? { least } : {}) }) };
+    // in the project now, so in every main option: the mockups get it from the code (src/refresh.ts)
+    const landed = applied ? { inProject: choice, frozen: freeze(d, f, t), ...(only ? { added: [...(t.added ?? []), { name, base, what: only }] } : {}) } : {};
+    return { commit: (x) => ({ ...x, decisions: x.decisions.map((y) => (y.id === t.id ? { ...y, choice, ...landed } : y)) }) };
   }
 
   if (d.outcome) return { commit: (x) => x, warning: 'The decision is already closed, so the tab was not changed.' };
@@ -434,22 +459,29 @@ export function prepareTab(d: PendingDecision, f: Focus, e: TabEntry): Prepared 
     ...((own.seenIn ?? was?.base) !== undefined ? { base: own.seenIn ?? was!.base } : {}),
     ...(sections ? { sections } : {}),
     ...(more ? { more } : {}),
-    ...(was?.choice ? { choice: was.choice } : {}),
-    ...(was?.saved ? { saved: was.saved } : {}),
-    ...(was?.added ? { added: was.added } : {}),
+    ...(was ? chosenIn(was) : {}),
   };
   // An option that comes later has nothing in the blocks that are there.
   const fresh = was ? ids.filter((id) => !was.options.some((o) => o.id === id)) : [];
   const without = fresh.length ? (sections ?? []).flatMap((s, i) => s.blocks.flatMap((b, j) => (b.perOption && fresh.some((id) => !(id in b.perOption!)) ? [`${addressOf({ page: { kind: 'tab', id: next.id }, section: i, block: j })} (${b.kind})`] : []))) : [];
-  const warning = without.length ? `${fresh.map((id) => `"${id}"`).join(', ')} is new in ${f.id}, and these blocks have no tab for it: ${without.join(', ')}. Send it with editBlocks, perOption with only that tab, without threadId` : undefined;
+  // An option that draws nothing on some of the main options: the page would show it there as if it changed nothing.
+  const silent = next.options.flatMap((o) => {
+    if (o.css !== undefined || o.html !== undefined) return [];
+    const none = basesOf(d, f, was).filter((base) => !o.perOption?.[base]);
+    return none.length ? [`"${o.id}" on ${none.map((x) => `"${x}"`).join(', ')}`] : [];
+  });
+  const warnings = [
+    silent.length ? `In ${f.id}, these options change nothing where they say nothing: ${silent.join('; ')}. The component looks there as it does without them: send css or html for all, or perOption for those` : '',
+    without.length ? `${fresh.map((id) => `"${id}"`).join(', ')} is new in ${f.id}, and these blocks have no tab for it: ${without.join(', ')}. Send it with editBlocks, perOption with only that tab, without threadId` : '',
+  ].filter(Boolean);
   return {
     next,
     resent: blocks.resent,
-    ...(warning ? { warning } : {}),
+    ...(warnings.length ? { warning: warnings.join('. ') } : {}),
     commit: (x) => ({
       ...x,
       about: onlyBlocks && was ? x.about : next.id,
-      decisions: was ? x.decisions.map((y) => (y.id === next.id ? { ...next, choice: y.choice, saved: y.saved, added: y.added } : y)) : [...x.decisions, next],
+      decisions: was ? x.decisions.map((y) => (y.id === next.id ? { ...next, ...chosenIn(y) } : y)) : [...x.decisions, next],
       // also when they said yes in words instead of with the button
       asks: onlyBlocks && was ? x.asks : x.asks.map((y) => (y.done ? y : { ...y, answer: 'yes' as const, delivered: true, done: true })),
     }),
@@ -463,7 +495,7 @@ const inText = (d: PendingDecision, scope: Scope) =>
 /** What is part of the main options now, for the agent. */
 export const savedText = (d: PendingDecision, clip: (text: string) => string): string =>
   d.focuses
-    .flatMap((f) => f.decisions.flatMap((t) => (t.saved ?? []).map((s) => `- "${f.title}" (${f.id}), "${t.title}": ${s.option.name}, in ${inText(d, s.in)}${isApplied(t, s) ? ', applied in the project too' : ', not applied'}. ${clip(changeText(s.option))}`)))
+    .flatMap((f) => f.decisions.flatMap((t) => savedSince(t).map((s) => `- "${f.title}" (${f.id}), "${t.title}": ${s.option.name}, in ${inText(d, s.in)}, not applied. ${clip(changeText(s.option))}`)))
     .join('\n');
 
 /**
@@ -475,22 +507,24 @@ export function chosenOnTabs(d: PendingDecision, optionId?: string, clip = (text
   for (const f of d.focuses)
     for (const t of f.decisions) {
       const what = `- "${f.title}" (${f.id}), "${t.title}": `;
-      const c = t.choice;
+      const [c, done] = [t.choice, t.inProject];
       for (const x of t.added ?? []) out.added.push(`${what}for ${x.name}, from option "${mainOf(d, f, x.base)?.name ?? baseName(d, x.base) ?? x.base}": ${x.what}`);
-      const as = c && c.base !== '' ? (baseName(d, c.base) ? `, as in option "${baseName(d, c.base)}" (${c.base})` : ', on the component as the project has it') : '';
-      const files = c?.applied ? `You applied it${c.applied.files.length ? `, in ${c.applied.files.join(', ')}` : ''}.` : '';
-      if (c?.applied) out.applied.push(`${what}${c.name}${as}. ${files}`);
-      const inIt = optionId === undefined ? undefined : t.saved?.filter((s) => isPartOf(d, f, s.in, optionId)).at(-1);
-      if (inIt) out.part.push(`${what}${inIt.option.name}. ${isApplied(t, inIt) ? files : 'Not applied yet.'} ${clip(changeText(inIt.option))}`);
-      if (c?.applied && !(inIt && isApplied(t, inIt))) out.other.push(`${what}${c.name}${as}. ${files}`);
+      const as = ({ base }: TabChoice) => (base !== '' ? (baseName(d, base) ? `, as in option "${baseName(d, base)}" (${base})` : ', on the component as the project has it') : '');
+      const inIt = optionId === undefined ? undefined : savedSince(t).filter((s) => isPartOf(d, f, s.in, optionId)).at(-1);
+      if (inIt) out.part.push(`${what}${inIt.option.name}. Not applied yet. ${clip(changeText(inIt.option))}`);
+      if (done) {
+        const line = `${what}${done.name}${as(done)}. You applied it${done.applied!.files.length ? `, in ${done.applied!.files.join(', ')}` : ''}.`;
+        out.applied.push(line);
+        (inIt ? out.other : out.part).push(line); // in the code, and so in the option, unless they saved another one there after it
+      }
       if (!c || c.applied) continue;
       // to apply on its own, and the main decision came first
       const why = c.delivered && c.blocked === undefined ? 'You had it and have not said that it is done.' : `Not applied${c.blocked ? `, because: ${c.blocked}` : ''}.`;
       const o = c.option ?? t.options.find((x) => x.id === c.optionId);
-      (optionId !== undefined && isPartOf(d, f, c.in, optionId) ? out.part : out.other).push(`${what}${c.name}${as}. ${why}${o ? ` ${clip(changeText(o))}` : ''}`);
+      (optionId !== undefined && isPartOf(d, f, c.in, optionId) ? out.part : out.other).push(`${what}${c.name}${as(c)}. ${why}${o ? ` ${clip(changeText(o))}` : ''}`);
     }
   return out;
 }
 
 /** The main options a tab's decision can be seen in, by name, for the agent. */
-export const seenIn = (d: PendingDecision, f: Focus) => basesOf(d, f).map((b) => (b === '' ? 'the mockup' : b === 'today' ? '"today"' : `"${activeOptions(d).find((o) => o.id === b)?.name ?? b}" (${b})`));
+export const seenIn = (d: PendingDecision, f: Focus) => basesOf(d, f, aboutNow(f)).map((b) => (b === '' ? 'the mockup' : b === 'today' ? '"today"' : `"${activeOptions(d).find((o) => o.id === b)?.name ?? b}" (${b})`));

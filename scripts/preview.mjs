@@ -54,6 +54,7 @@ setInterval(() => {}, 1 << 30);
 
 let { outcome, decision } = await runDecision(ready.request, {
   projectRoot: ready.root,
+  sources: ready.sources,
   signal: ac.signal,
   sliceMs: rest.size || later.length ? 0 : undefined, // as the server does: the rest goes before any waiting
   onReady: ({ url }) => console.log(`\nDecision view: ${url}\n(Ctrl+C to quit)\n`),
@@ -110,6 +111,7 @@ for (;;) {
   for (const x of outcome.choices) console.log(`[carry out, ${x.focusId}] ${x.choice.name}, as in ${x.choice.base || 'the mockup'}${x.choice.only ? `, only what it needs: ${x.choice.only}` : ''}`);
   if (outcome.sections.length) console.log(`[page] still to send: ${outcome.sections.join(', ')}`);
   for (const x of outcome.views) console.log(`[view ${x.block}] still to send: ${x.more.join(', ')}`);
+  for (const x of outcome.refreshes) console.log(`[mockups ${x.requestId}] ${x.again ? 'still to update' : x.done.length ? `after ${x.done.join('; ')}` : 'they pressed "Update mockups"'}: ${x.full ? 'everything' : x.files.join(', ') || 'no file known'}`);
   if (outcome.weights) console.log(`[weights] ${outcome.weights.join('; ') || "(back to the agent's)"}`);
   if (outcome.pick.length) console.log(`[recommend another] they removed ${outcome.pick[0]}`);
   if (outcome.removedOptions) console.log(`[options off the page] ${outcome.removedOptions.join(', ') || '(none any more)'}`);
@@ -286,8 +288,16 @@ for (;;) {
   const nextSections = outcome.sections.length ? { sections: [later.shift()] } : undefined;
   const viewSections = outcome.views.map(({ block }) => rest.get(block)?.shift()).filter(Boolean);
   if (viewSections.length || nextSections) await new Promise((r) => setTimeout(r, nextSections ? 3500 : 1500));
+  // The code changed: "today" again, copied from the files if the payload does, and with what was applied on tabs, which the
+  // simulated agent never wrote in the project. A choice still to carry out goes first.
+  const updating = outcome.choices.length ? undefined : outcome.refreshes[0];
+  if (updating) {
+    await new Promise((r) => setTimeout(r, 3000));
+    editBlocks.push(...simulatedUpdate(decision, payload));
+  }
+  const updatedMockups = updating && { requestId: updating.requestId, note: updating.done.length ? 'With what you applied (simulated).' : undefined };
   const suggestedQuestions = (outcome.suggestions ?? []).map((x) => simulatedSuggestions(x));
-  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks, editElements, focusViews, tabDecisions, partialDecisions }), viewSections, nextSections }, { signal: ac.signal });
+  const r = await continueDecision({ decisionId: decision.id, ...translate({ answers, revise, deepDives, suggestedQuestions, weighedOptions, blockItems, editBlocks, editElements, focusViews, tabDecisions, partialDecisions }), viewSections, nextSections, updatedMockups }, { signal: ac.signal });
   if (!r.ok) {
     console.error('continue failed:', r.error);
     process.exit(1);
@@ -480,6 +490,19 @@ function simulatedFonts() {
 }
 
 // Two questions about what was picked. A real agent writes them for the element and this decision.
+/** "today" of each mockup on the main page, as the payload has it, with a rule for each choice that was applied. */
+function simulatedUpdate(d, { overview = [] }) {
+  const applied = d.focuses.flatMap((f) =>
+    f.decisions.flatMap(({ inProject: x }) => {
+      const css = x?.option?.perOption?.[x.base]?.css ?? x?.option?.css;
+      const [, tag, cls] = /^<([\w-]+)(?:[^>]*?\sclass="([^"]*)")?/.exec(f.from.open) ?? [];
+      return css ? [`${tag}${cls ? `.${cls.trim().split(/\s+/).join('.')}` : ''}{${css.replaceAll(';', '!important;')}!important}`] : [];
+    })
+  );
+  return overview.flatMap((sec, i) =>
+    sec.blocks.flatMap(({ kind, perOption }, j) => (kind === 'preview' && perOption?.today ? [{ block: `decision/${i}.${j}`, kind, perOption: { today: { ...perOption.today, css: [perOption.today.css, ...applied].flat() } } }] : []))
+  );
+}
 function simulatedSuggestions({ requestId, context }) {
   const where = context.match(/^\[([^\]]+)\]/)?.[1].split(' › ') ?? [];
   const quoted = context.match(/“([^”]*)”\s*$/)?.[1];

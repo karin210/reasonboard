@@ -18,6 +18,7 @@ import {
   pendingSuggestions,
   pendingViews,
   todayPaths,
+  touch,
   unansweredQuestions,
   waitForNext,
   type Outcome,
@@ -26,6 +27,7 @@ import {
   type WaitResult,
 } from './store.js';
 import { pendingChoices, pendingSwitches, pendingTabBlocks } from './tab-decision.js';
+import { askRefresh, refreshAsks, remember } from './refresh.js';
 import { getOrigin, hasLocale, maybeIdleShutdown, SIMULATED_WARNING } from './http.js';
 import { listProjectFiles, resolveProjectRoot } from './files.js';
 import { formatIssues } from './common.js';
@@ -125,12 +127,12 @@ async function waitForDeveloper(d: PendingDecision, opts: WaitOptions): Promise<
  * What request_decision was sent, ready to open: the project it is about, the code its mockups take from there, and
  * every check. Nothing is opened if any of it fails.
  */
-export async function prepareRequest(input: DecisionInput): Promise<{ ok: true; request: DecisionRequest; root: string; notes: string[] } | { ok: false; error: string }> {
+export async function prepareRequest(input: DecisionInput): Promise<{ ok: true; request: DecisionRequest; root: string; notes: string[]; sources: Record<string, string> } | { ok: false; error: string }> {
   // The project the agent researched: deep dives read, and editor links open, that folder's files.
   const project = await resolveProjectRoot(input.projectRoot);
   if (!project.ok) return { ok: false, error: `projectRoot: ${project.error}. Nothing was opened: pass the absolute path of the project you researched.` };
   const again = 'Nothing was opened; fix it and call request_decision again.';
-  const { value, errors, notes } = await withSources(input, project.root);
+  const { value, errors, notes, files: sources } = await withSources(input, project.root);
   if (errors.length) return { ok: false, error: `${sourceProblem(errors)}${again}` };
   const parsed = DecisionRequest.safeParse(value);
   if (!parsed.success) return { ok: false, error: `${formatIssues(parsed.error.issues).slice(0, 12).join('\n')}\n${again}` };
@@ -138,7 +140,7 @@ export async function prepareRequest(input: DecisionInput): Promise<{ ok: true; 
   if (files.length) return { ok: false, error: `${mediaProblem(files)} ${again}` };
   const warning = warningProblem(parsed.data.overview, parsed.data.language);
   if (warning) return { ok: false, error: `${warning} ${again}` };
-  return { ok: true, request: parsed.data, root: project.root, notes };
+  return { ok: true, request: parsed.data, root: project.root, notes, sources };
 }
 
 /** The page warns about simulated components: in a language it has no text for, the agent writes that warning. */
@@ -150,9 +152,10 @@ const warningProblem = (sent: unknown, language?: string) =>
 /** request_decision: register the decision, open the browser, wait for the developer. */
 export async function runDecision(
   request: DecisionRequest,
-  opts: WaitOptions & { onReady?: (info: { id: string; token: string; url: string }) => void; projectRoot?: string } = {}
+  opts: WaitOptions & { onReady?: (info: { id: string; token: string; url: string }) => void; projectRoot?: string; sources?: Record<string, string> } = {}
 ): Promise<{ outcome: WaitResult; decision: PendingDecision }> {
   const decision = createPending(request, undefined, opts.projectRoot);
+  remember(decision, opts.sources ?? {});
   void findEditors(bumpAll, decision.projectRoot); // the page shows its editor picker when this is known
   const url = `${await getOrigin()}/d/${decision.id}?t=${decision.token}`;
   decision.url = url;
@@ -185,11 +188,11 @@ async function missingFromProject(d: PendingDecision, delivered: NonNullable<Par
 
 /**
  * What the agent received and has not delivered yet, as a reminder: it goes before any more waiting. A page or a view
- * that is still being written doesn't hold up the developer: what they asked meanwhile comes along.
+ * that is still being written, or drawn again, doesn't hold up the developer: what they asked meanwhile comes along.
  */
 function stillOpen(d: PendingDecision): QuestionResult | null {
   const open = { questions: unansweredQuestions(d), dives: pendingDives(d), suggestions: pendingSuggestions(d), newOptions: pendingOptions(d), newItems: pendingItems(d), newCriteria: pendingCriteria(d), focuses: pendingFocuses(d), switches: pendingSwitches(d), choices: pendingChoices(d), pick: pendingPick(d) };
-  const rest = { views: pendingViews(d), sections: pendingSections(d), tabBlocks: pendingTabBlocks(d) };
+  const rest = { views: pendingViews(d), sections: pendingSections(d), tabBlocks: pendingTabBlocks(d), refreshes: refreshAsks(d) };
   const some = (lists: object) => Object.values(lists).some((list) => list.length);
   if (!some(open)) return some(rest) ? (deliverQueued(d) ?? { status: 'question', ...open, ...rest, ...optionNews(d), reminder: true }) : null;
   return { status: 'question', ...open, ...rest, ...optionNews(d), reminder: true };
@@ -214,13 +217,19 @@ export async function continueDecision(
   const weighed = input.weighedOptions ?? [];
   const blockItems = input.blockItems ?? [];
   const editBlocks = input.editBlocks ?? [];
-  const { editElements = [], viewSections = [], focusViews = [], tabDecisions = [], partialDecisions = [], nextSections } = input;
+  const { editElements = [], viewSections = [], focusViews = [], tabDecisions = [], partialDecisions = [], nextSections, updatedMockups } = input;
   const mockups = [deepDives, editBlocks, input.revise, editElements, viewSections, tabDecisions, nextSections];
   const files = await mediaErrors(mockups, d.projectRoot);
   const wrong = files.length ? mediaProblem(files) : warningProblem(mockups, d.request.language);
   if (wrong) return { ok: false, error: `${wrong} Nothing was applied; fix it and call continue_decision again.` };
-  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems, editBlocks, { editElements, viewSections, focusViews, tabDecisions, partialDecisions, nextSections });
+  const applied = applyAgentReply(d, answers, input.revise, deepDives, suggested, weighed, blockItems, editBlocks, { editElements, viewSections, focusViews, tabDecisions, partialDecisions, nextSections, updatedMockups });
   if (!applied.ok) return { ok: false, error: `${applied.error}. Nothing was applied; fix it and call continue_decision again.` };
+  remember(d, copied.files);
+  const landed = changedInProject(d, input);
+  if (landed && !d.outcome) {
+    await askRefresh(d, landed); // the mockups show the code, and it is another one now
+    touch(d);
+  }
   for (const id of applied.opened) if (d.url) tryOpenBrowser(d.url.replace('?', `/focus/${id}?`)); // the developer asked to see it on its own
   // Checked alongside the wait (it lists the project's files), so the wait starts at once; its
   // warnings come with this call's result.
@@ -235,7 +244,7 @@ export async function continueDecision(
 
   // Everything the agent received must be delivered before it waits again.
   const open = stillOpen(d);
-  if (open?.reminder && !input.revise?.recommendation && !nextSections && !viewSections.length && !focusViews.length && !tabDecisions.length && answers.length === 0 && deepDives.length === 0 && suggested.length === 0 && weighed.length === 0 && blockItems.length === 0) {
+  if (open?.reminder && !input.revise?.recommendation && !nextSections && !updatedMockups && !viewSections.length && !editBlocks.length && !focusViews.length && !tabDecisions.length && answers.length === 0 && deepDives.length === 0 && suggested.length === 0 && weighed.length === 0 && blockItems.length === 0) {
     const missing = [
       ...open.questions.map((q) => `question ${q.threadId}`),
       ...open.dives.map((x) => `deep dive for "${x.optionId}"`),
@@ -249,6 +258,7 @@ export async function continueDecision(
       ...open.pick.map(() => 'another recommendation'),
       ...(open.sections.length ? [`sections of the page (${open.sections.join(', ')})`] : []),
       ...open.tabBlocks.map((x) => `the blocks for the tab ${x.focusId}, about "${x.title}"`),
+      ...open.refreshes.map((x) => `the mockups to bring up to date with the code (${x.requestId}): updatedMockups once they are`),
       ...open.views.map((x) => `sections of the view ${x.block} (${x.more.join(', ')})`),
     ];
     return {
@@ -265,6 +275,21 @@ export async function continueDecision(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** What this reply says was done in the project while the decision is open: on a Component focus page, or as a partial decision. */
+function changedInProject(d: PendingDecision, { tabDecisions = [], partialDecisions = [] }: ContinueDecision): { done: string[]; files: string[] } | undefined {
+  const tabs = tabDecisions.flatMap(({ focusId, applied }) => {
+    const f = applied && d.focuses.find((x) => x.id === focusId);
+    const t = f && f.decisions.filter((x) => x.inProject).sort((a, b) => b.inProject!.doneAt! - a.inProject!.doneAt!)[0];
+    return t ? [{ what: `"${t.inProject!.name}" for "${f.title}" (${focusId})`, files: applied!.files }] : [];
+  });
+  const parts = partialDecisions.flatMap(({ id, part, applied, undone }) => {
+    const p = d.partials.find((x) => (id ? x.id === id : x.part === part));
+    return p && (applied || undone) ? [{ what: `${undone ? 'took out ' : ''}"${p.part}"`, files: p.applied?.files ?? [] }] : [];
+  });
+  const all = [...tabs, ...parts];
+  return all.length ? { done: all.map((x) => x.what), files: all.flatMap((x) => x.files) } : undefined;
 }
 
 type Result = { ok: true; outcome: WaitResult; decision: PendingDecision; warnings: string[] } | { ok: false; error: string };

@@ -2,6 +2,7 @@
 import { $, h, s, api, pageUrl, focusUrl, decisionId, markdown, LEVEL, badge, fit, prosCons, diagram, showBanner, showConnection, showAway, queuedHint, WAITING_TIP, setWorkspace, enhanceRefs, wireEditorPicker, watchPresence } from './shared.js';
 import { tr, serverText } from './i18n.js';
 import { previewBlock } from './preview.js';
+import { updateRefresh } from './refresh.js';
 import { renderMatrix } from './matrix.js';
 import { blockEl, comingSections, drawBlock, flashEdited, focusedForm, itemsPending, redrawEdited, setupItems, tabbedBlock, updateItems } from './items.js';
 import { createPanel } from './panel.js';
@@ -151,6 +152,7 @@ function applySnapshot(data) {
     enableExport($('main'));
   }
   updateItems(data, typing);
+  updateRefresh(data);
   renderPartials(data.partialDecisions ?? []);
   renderTabChoices(data.tabChoices ?? []);
   flashEdited(data);

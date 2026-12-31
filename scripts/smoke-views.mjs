@@ -2,14 +2,16 @@
 // changed alone, and the Component focus page. Plays the developer (raw HTTP, like the page) and the agent.
 // Usage: node scripts/smoke-views.mjs
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 process.env.REASONBOARD_NO_OPEN = '1';
 delete process.env.REASONBOARD_TIMEOUT_MS;
 const { prepareRequest, runDecision, continueDecision, waitDecision } = await import('../dist/handoff.js');
 const { getOrigin, stopServer } = await import('../dist/http.js');
-const { ContinueDecision, DecisionRequest } = await import('../dist/schema.js');
+const { ContinueDecision, DecisionInput, DecisionRequest } = await import('../dist/schema.js');
 const { getById } = await import('../dist/store.js');
 const { tagsOf, nameOf } = await import('../dist/markup.js');
 
@@ -246,12 +248,13 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   check('the agent opens one: found in every option, tied to the question', viaAgent.ok && f2.id === 'f2' && f2.threadId === card.threadId && f2.ready && Object.values(f2.tabs).every((x) => x.status === 'there') && f2.block === VIEW, viaAgent.error ?? JSON.stringify(f2));
   check('without a question -> error', (await agent(info, { focusViews: [{ title: 'x' }] })).error?.includes('give focusId'));
 
-  // a change asked for on its page shows in the view, and the page follows it
+  // a change asked for on its page and saved shows in the view, and the page follows it
   const from = { tab: 'night', state: f2.tabs.night.state, n: f2.tabs.night.n, tag: 'li', cls: 'card' };
   const m = await http(info, 'POST', '/messages', { text: 'Darker', focus: 'f2', page: { kind: 'decision' }, references: [{ key: '77', context: 'c', target: target(from) }] });
   const heard = await waitDecision(info.id, quick);
   check('a message from its page says so', heard.outcome.questions[0].focus === 'f2');
   const dark = await agent(info, { answers: [{ threadId: m.json.threadId, answer: 'Done.' }], editElements: [{ threadId: m.json.threadId, ref: '77', html: '<li class="card is-dark"><b>x</b></li>' }] });
+  await http(info, 'POST', '/tab', { focusId: 'f2', do: { action: 'save-draft', in: 'all' } });
   const f3 = (await snap(info)).focuses[1];
   const at = [...(await doc(info, 'night')).matchAll(/<li data-rb-n="(\d+)"[^>]*is-dark/g)].map((x) => Number(x[1]));
   check('changed there: the view has it, and it is still the one shown', dark.ok && f3.tabs.night.status === 'there' && f3.tabs.night.n === at[0], dark.error ?? `${JSON.stringify(f3.tabs.night)} ${at}`);
@@ -290,16 +293,45 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   await says('an image the project does not have -> error', { focusId: 'f1', perOption: { warm: { html: '<li class="card"><img src="nope/none.png"></li>' } } }, 'none.png');
   check('one that fails changes nothing', JSON.stringify(await docs()) === JSON.stringify(was));
 
-  const done = await reply(t, { focusId: 'f1', perOption: { warm: html('Warm words'), night: html('Night words', 'tile') } }, { focusViews: [{ focusId: 'f1', perOption: { night: { note: 'Shorter' } } }] });
+  // what is asked for there is a draft of that page, until it is saved or discarded
+  const act = (body, focusId = 'f1') => http(info, 'POST', '/tab', { focusId, do: body });
+  const save = (focusId = 'f1', scope = 'all') => act({ action: 'save-draft', in: scope }, focusId);
+  const there = async (tab, id = 'f1') => ((await fetch(`${origin}/d/${info.id}/preview?${new URLSearchParams({ t: info.token, at: `${id}@draft`, tab, state: 0 })}`)).text());
+  check('nothing to save or discard yet -> 409', (await save()).status === 409 && (await act({ action: 'discard-draft' })).status === 409);
+  const block = await agent(info, { answers: [{ threadId: t, answer: 'x' }], viewSections: [{ threadId: t, block: VIEW, perOption: { warm: { change: 'body{color:red}' } } }] });
+  check('the main mockups cannot change from there -> error, with what to do', !block.ok && block.error.includes('draft') && block.error.includes('"focusId":"f1"'), block.error);
+  const tried = await reply(t, { focusId: 'f1', perOption: { warm: html('Tried'), night: html('Tried too') } }, { focusViews: [{ focusId: 'f1', perOption: { night: { note: 'A try' } } }] });
+  let page = (await snap(info)).focuses[0];
+  check('a change there is a draft: only its page has it', tried.ok && JSON.stringify(await docs()) === JSON.stringify(was) && Object.keys(page.drafts).join() === 'warm,night' && page.tabs.night.note === 'A try' && (await there('warm')).includes('Tried') && !(await snap(info)).edits.length, tried.error ?? JSON.stringify(page));
+  const inner = /<b data-rb-n="(\d+)"[^>]*>Tried</.exec(await there('warm'))[1];
+  const r2 = await http(info, 'POST', '/messages', { text: 'Reference: #9\nRed', focus: 'f1', page: { kind: 'decision' }, references: [{ key: '9', context: 'c', target: target({ tab: 'warm', state: 0, n: Number(inner), tag: 'b', cls: '' }) }] });
+  await waitDecision(info.id, quick);
+  const red = await reply(r2.json.threadId, { ref: '9', css: 'color:crimson' });
+  check('pointing at something inside a draft changes only that, in the draft', red.ok && /<b data-rb-n="\d+" data-rb="f1-1">Tried/.test(await there('warm')) && (await there('warm')).includes('[data-rb="f1-1"]{color:crimson}') && !(await docs()).warm.includes('crimson'), red.error ?? (await there('warm')));
+  await save('f1', ['warm']);
+  page = (await snap(info)).focuses[0];
+  let mid = await docs();
+  check('saved in the option they picked, and dropped in the other', mid.warm.includes('Tried') && mid.warm.includes('crimson') && mid.night === was.night && !Object.keys(page.drafts).length && page.tabs.night.note !== 'A try', JSON.stringify(Object.keys(page.drafts)));
+  await reply(await askThere('Again'), { focusId: 'f1', perOption: { night: html('Tried again') } });
+  const back = (await snap(info)).focuses[0];
+  check('the next change is a draft again', Object.keys(back.drafts).join() === 'night' && (await there('night')).includes('Tried again'));
+  await act({ action: 'discard-draft' });
+  page = (await snap(info)).focuses[0];
+  check('discarded: as the main option has it', !Object.keys(page.drafts).length && page.tabs.night.note !== 'A try' && (await docs()).night === was.night);
+
+  const t2 = await askThere('Other words');
+  const done = await reply(t2, { focusId: 'f1', perOption: { warm: html('Warm words'), night: html('Night words', 'tile') } }, { focusViews: [{ focusId: 'f1', perOption: { night: { note: 'Shorter' } } }] });
+  await save();
   let now = await docs();
   const only = (tab, text) => cards(now[tab]).length === cards(was[tab]).length && cards(now[tab]).every((x, i) => (i === 1 ? x.includes(text) : x === cards(was[tab])[i]));
   check('each option gets its own, and only that component changes', done.ok && only('warm', 'Warm words') && only('night', 'Night words') && now.today === was.today, done.error ?? cards(now.night).join());
   let s = await snap(info);
   const shown = (tab) => now[tab].includes(`<li data-rb-n="${s.focuses[0].tabs[tab].n}"`) && cards(now[tab].slice(now[tab].indexOf(`<li data-rb-n="${s.focuses[0].tabs[tab].n}"`)))[0];
   check('its page still shows it, even with another class, and with its new note', shown('warm').includes('Warm words') && shown('night').includes('Night words') && s.focuses[0].tabs.night.note === 'Shorter', JSON.stringify(s.focuses[0].tabs));
-  check('one note in the thread', s.edits.length === 1 && s.edits[0].threadId === t);
+  check('one note in the thread', s.edits.length === 2 && s.edits[1].threadId === t2);
 
   const again = await reply(await askThere('Other colors'), { focusId: 'f1', perOption: { warm: { css: 'color:teal' }, night: { css: 'color:gold' } } });
+  await save();
   now = await docs();
   s = await snap(info);
   check('and again, with css', again.ok && /data-rb="e\d+"[^>]*><b>Warm words/.test(shown('warm').replace(/ data-rb-n="\d+"/g, '')) && now.warm.includes('{color:teal}') && now.night.includes('{color:gold}') && !now.warm.includes('{color:gold}'), again.error ?? shown('warm'));
@@ -314,10 +346,12 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   check('where it has not been found yet -> error, with what to do', !lost.ok && lost.error.includes('focusViews'), lost.error);
   const wrap = { find: '<div class="wrap">' };
   const both = await reply(early, change, { focusViews: [{ focusId: id, perOption: { today: wrap, night: wrap } }] });
+  await save(id);
   now = await docs();
   check('found and changed in one call', both.ok && now.warm.includes('Taste it') && now.night.includes('Wake up') && !now.today.includes('Wake up'), both.error);
   const without = await askThere('Take it out of one', id);
   await reply(without, { focusId: id, perOption: { night: { html: '' } } });
+  await save(id);
   const after = (await snap(info)).focuses[1].tabs;
   check('taken out of one option: its page says so, and it cannot change there', after.night.status === 'missing' && after.warm.status === 'there' && (await reply(await askThere('x', id), { focusId: id, perOption: { night: words('x') } })).error?.includes('does not have'), JSON.stringify(after));
 }
@@ -458,8 +492,10 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   check('not part of the main options until it is applied', !(await doc(info, 'warm')).includes('data-rb="f1.1"'));
   const applied = await say(null, { applied: { files: ['app/card.tsx'] } });
   const list = (await snap(info)).tabChoices;
-  check('applied: the files, on the tab and on the main page', applied.ok && applied.outcome.status === 'waiting' && (await f()).about.choice.status === 'applied' && list.length === 1 && list[0].files.join() === 'app/card.tsx' && list[0].baseName === example.options[0].name && list[0].name === 'Georgia' && list[0].in === 'all', JSON.stringify(list));
-  check('applied for all: every main option has it, in place of what was saved, and today does not', (await doc(info, 'warm')).includes('data-rb="f1.1"') && !(await doc(info, 'night')).includes('Mono at night') && (await doc(info, 'today')) === JSON.parse(was)[0]);
+  check('applied: the files, on the tab and on the main page', applied.ok && applied.outcome.refreshes?.length === 1 && (await f()).about.choice.status === 'applied' && list.length === 1 && list[0].files.join() === 'app/card.tsx' && list[0].baseName === example.options[0].name && list[0].name === 'Georgia' && list[0].in === 'all', JSON.stringify(list));
+  check('the mockups are not changed by that: they come from the code, and the agent is asked for them', !(await doc(info, 'warm')).includes('data-rb="f1.1"') && (await doc(info, 'today')) === JSON.parse(was)[0] && (await doc(info, 'night')).includes('Mono at night'));
+  await agent(info, { editBlocks: [{ block: VIEW, kind: 'preview', perOption: { today: { ...tabs.today, css: `${tabs.today.css}.card{font-family:Georgia}` } } }], updatedMockups: { requestId: 'u1' } });
+  check('up to date: every main option has it, in place of what was saved', (await doc(info, 'warm')).includes('.card{font-family:Georgia}') && !(await doc(info, 'night')).includes('Mono at night'));
   check('as it was applied: nothing to choose again', (await f()).about.choice.changed === false);
   await say(await askThere('Smaller'), { options: [{ id: 'georgia', css: 'font-family:Georgia,serif;font-size:1em' }] });
   check('changed after it was applied: the page says so, to choose it again', (await f()).about.choice.changed === true && (await f()).about.choice.status === 'applied');
@@ -524,6 +560,8 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   const q = await http(info, 'POST', '/messages', { text: 'Make it green', focus: 'f1', page: { kind: 'decision' }, screen: [] });
   await waitDecision(info.id, quick);
   await agent(info, { answers: [{ threadId: q.json.threadId, answer: 'x' }], editElements: [{ threadId: q.json.threadId, focusId: 'f1', perOption: { warm: { css: 'color:green' }, night: { html: '<li class="card"><b>Night again</b></li>' } } }] });
+  check('until it is saved, the main options stay as they were', (await doc(info, 'warm')) === both);
+  await tab({ action: 'save-draft', in: 'all' });
   const green = await doc(info, 'warm');
   check('changed by the agent after that: the last one wins', green.lastIndexOf('color:green') > green.lastIndexOf('color:red') && (await doc(info, 'night')).includes('Night again') && !(await doc(info, 'night')).includes('>Short</b>'));
 
@@ -541,6 +579,135 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   await tab({ action: 'drop', id: 'f1.1', optionId: 'short' });
   check('taken out: gone from the main options', !(await doc(info, 'warm')).includes('data-rb="f1') && !(await doc(info, 'third')).includes('color:red') && (await snap(info)).tabChoices.length === 0 && (await tab({ action: 'drop', id: 'f1.1', optionId: 'short' })).status === 409);
   await http(info, 'POST', '/submit', { optionId: 'warm' });
+}
+
+// 4e2. The mockups follow the code: after something is applied, and when the developer asks because they changed it
+{
+  const root = mkdtempSync(join(tmpdir(), 'reasonboard-code-'));
+  const put = (rel, text) => writeFileSync(join(root, rel), text);
+  const css = '.site{display:flex}.lang{color:#111}';
+  const html = (button, extra = '') => `<header class="site">\n<b class="brand">Tueste</b>${extra}\n${button}\n</header>\n`;
+  const english = '<button class="lang">English</button>';
+  put('header.css', css);
+  put('header.html', html(english));
+  put('theme.ts', 'export const ink = "#111"');
+  const today = { width: 'full', css: [{ file: 'header.css' }, '.brand{color:#111}'], sources: ['theme.ts', 'nope.ts'], states: [{ name: 'Default', html: { file: 'header.html' } }] };
+  const own = { change: '.site{gap:9px}', states: [{ name: 'Default', html: html(english, '<i>new</i>') }] };
+  const options = ['current', 'dark', 'own'].map((id) => ({ ...example.options[0], id, name: id, scores: [] }));
+  const payload = { projectRoot: root, title: 'Choose the header', context: 'x', options, recommendation: { optionId: 'dark', rationale: 'x' }, overview: [{ title: 'The header', blocks: [{ kind: 'preview', perOption: { today, current: {}, dark: { change: '.site{background:#111}' }, own } }] }] };
+  const start = async () => {
+    const ready = await prepareRequest(DecisionInput.parse(payload));
+    if (!ready.ok) throw new Error(ready.error);
+    let info;
+    await runDecision(ready.request, { ...quick, sliceMs: 0, projectRoot: ready.root, sources: ready.sources, onReady: (x) => (info = x) });
+    return { info, ready };
+  };
+  const { info, ready } = await start();
+  check('the files of the mockups are known, also the ones only named', Object.keys(ready.sources ?? {}).sort().join() === 'header.css,header.html,theme.ts' && ready.notes.some((n) => n.includes('nope.ts')), JSON.stringify([ready.sources, ready.notes]));
+  const update = (body = {}) => http(info, 'POST', '/mockups', body);
+  const state = async () => (await snap(info)).mockupUpdate;
+  const got = async () => (await waitDecision(info.id, quick)).outcome;
+  const block0 = (perOption) => [{ block: VIEW, kind: 'preview', perOption }];
+  const same = async () => Object.entries(await block(info)).filter(([, m]) => m.same).map(([k]) => k).join();
+
+  check('nothing changed: the page says so, and the agent hears nothing', (await update()).json.status === 'unchanged' && (await state()).status === null && (await got()).status === 'waiting');
+  check('malformed -> 400', (await update({ force: 'x' })).status === 400 && (await update({ x: 1 })).status === 400);
+  check('without the token -> 404', (await http({ ...info, token: 'x' }, 'POST', '/mockups', {})).status === 404);
+  put('header.html', html(english).replace(/\n/g, '\r\n'));
+  check('other line endings are no change', (await update()).json.status === 'unchanged');
+  put('header.html', html(english));
+  await update({ force: true });
+  const all = (await got()).refreshes;
+  check('"check everything anyway": all of it, with no file to blame', all.length === 1 && all[0].full && !all[0].files.length && all[0].requestId === 'u1' && (await state()).status === 'working', JSON.stringify(all));
+  check('it cannot be left there', (await agent(info, {})).error?.includes('mockups to bring up to date') && (await got()).refreshes[0].again === true);
+  check('an update that nobody asked for -> error', (await agent(info, { updatedMockups: { requestId: 'u7' } })).error?.includes('unknown requestId'));
+  await agent(info, { updatedMockups: { requestId: 'u1' } });
+  check('nothing to draw again: said, and over', (await state()).status === null && (await state()).last.drew === false);
+  check('a preview without a question, and without an update -> error', (await agent(info, { editBlocks: block0({ today }) })).error?.includes('threadId'));
+
+  // they changed the code: only what changed, and the options follow
+  put('theme.ts', 'export const ink = "#222"');
+  put('header.html', html(english, '<em>New</em>'));
+  check('changed: the agent is asked', (await update()).json.status === 'asked' && (await state()).status === 'queued');
+  const changed = (await got()).refreshes[0];
+  check('with the files that did, and only those', !changed.full && changed.files.sort().join() === 'header.html,theme.ts', JSON.stringify(changed));
+  check('pressed again meanwhile: nothing new for the agent', (await update()).json.status === 'asked' && (await state()).status === 'working');
+  const was = await block(info);
+  put('header.css', css.replace('#111', '#333')); // while the agent is at it
+  await update();
+  const more = await agent(info, { editBlocks: block0({ today }), updatedMockups: { requestId: 'u2' } });
+  check('changed again meanwhile: that one is not over, and it goes on with the rest', more.warnings?.some((w) => w.includes('u3')) && more.outcome.refreshes[0].requestId === 'u3' && more.outcome.refreshes[0].files.includes('header.css') && (await state()).status === 'working', JSON.stringify([more.warnings, more.outcome]));
+  const now = await block(info);
+  check('today is the code, and the options that only change it follow', now.today.rev !== was.today.rev && now.dark.rev !== was.dark.rev && (await doc(info, 'dark')).includes('New') && (await doc(info, 'dark')).includes('#333'));
+  check('the one with its own copy stays until the agent changes it', !(await doc(info, 'own')).includes('New'));
+  await agent(info, { editBlocks: block0({ own: { change: '.site{gap:9px}' } }), updatedMockups: { requestId: 'u3', note: 'A word more' } });
+  check('over: what it says of it, and nothing has changed since', (await state()).last.note === 'A word more' && (await state()).last.drew && (await update()).json.status === 'unchanged');
+  check('the option that is as today is one with it', (await same()) === 'current');
+
+  // the case it was made for: a change applied from a Component focus page
+  const button = target(await element(info, 'dark', 'lang'));
+  const { type, ...place } = button;
+  await http(info, 'POST', '/focus', { target: place });
+  await waitDecision(info.id, quick);
+  await agent(info, { focusViews: [{ focusId: 'f1', perOption: {} }] });
+  const tab = (body) => http(info, 'POST', '/tab', { focusId: 'f1', do: body });
+  const f = async () => (await snap(info)).focuses[0];
+  const at = async (base, id) => (await fetch(`${origin}/d/${info.id}/preview?${new URLSearchParams({ t: info.token, at: `f1.1@${base}`, tab: id, state: 0 })}`)).text();
+  const r = await http(info, 'POST', '/messages', { text: 'compare toggles', focus: 'f1', page: { kind: 'decision' }, screen: [] });
+  await waitDecision(info.id, quick);
+  const toggle = '<div class="toggle"><b>EN</b><i>ES</i></div>';
+  const sent = await agent(info, {
+    answers: [{ threadId: r.json.threadId, answer: 'x' }],
+    tabDecisions: [{ focusId: 'f1', threadId: r.json.threadId, title: 'Choose the switch', more: [], options: [{ id: 'toggle', name: 'Toggle', summary: 'x', perOption: { dark: { html: toggle }, own: { html: toggle }, today: { html: toggle } } }, { id: 'flag', name: 'Flag', summary: 'x', perOption: { dark: { css: 'color:gold' } } }] }],
+  });
+  check('an option that says nothing for some of them: the agent is told', sent.warnings?.some((w) => w.includes('"flag" on') && w.includes('"own"') && !w.includes('"toggle"')), JSON.stringify(sent.warnings));
+
+  // saved: the same change in all may not split the one that looks like today
+  await tab({ action: 'save', id: 'f1.1', optionId: 'toggle', in: 'all' });
+  check('saved in all: the option that looks like today has it too, as today would', (await doc(info, 'current')).includes('class="toggle"') && (await same()) === '');
+  await tab({ action: 'drop', id: 'f1.1', optionId: 'toggle' });
+  await tab({ action: 'save', id: 'f1.1', optionId: 'flag', in: 'all' });
+  check('one that changes nothing there: still one with today', (await same()) === 'current' && (await doc(info, 'dark')).includes('color:gold'));
+
+  await tab({ action: 'choose', id: 'f1.1', optionId: 'toggle', base: 'dark', in: 'all' });
+  await waitDecision(info.id, quick);
+  const before = await at('dark', 'now');
+  put('header.html', html('<div class="toggle"><b>EN</b><i>ES</i></div>', '<em>New</em>'));
+  const applied = await agent(info, { tabDecisions: [{ focusId: 'f1', applied: { files: ['./header.html', 'switch.ts'] } }] });
+  const asks = applied.outcome.refreshes?.[0];
+  check('applied: the agent is asked at once for the mockups, with what it did and where', applied.outcome.status === 'question' && asks?.done[0].includes('"Toggle"') && asks.files.join() === 'header.html,switch.ts' && !asks.full, JSON.stringify(applied.error ?? applied.outcome.refreshes));
+  check('until they are there, they stay as they were', (await doc(info, 'dark')).includes('color:gold') && (await doc(info, 'today')).includes('English') && (await state()).status === 'working');
+  const chosen = (await snap(info)).tabChoices;
+  check('it is in the project, so in every option, and what was saved before gave way', chosen.length === 1 && chosen[0].status === 'applied' && chosen[0].in === 'all' && !(await f()).about.saved.length && (await f()).about.inProject === 'toggle', JSON.stringify(chosen));
+  check('and it is not to be taken out as something saved', (await tab({ action: 'drop', id: 'f1.1', optionId: 'toggle' })).status === 409 && (await tab({ action: 'drop', id: 'f1.1', optionId: 'flag' })).status === 409);
+  const done = await agent(info, { editBlocks: block0({ today }), updatedMockups: { requestId: asks.requestId } });
+  check('drawn from the code: today, and every option once', done.outcome?.status === 'waiting' && (await Promise.all(['today', 'current', 'dark', 'own'].map((x) => doc(info, x)))).every((x) => x.split('class="toggle"').length === 2 && !x.includes('English') && !x.includes('color:gold')), done.error);
+  check('no two that look the same', (await same()) === 'current');
+  const page = await f();
+  check('the tab still compares with how it was before', (await at('dark', 'now')) === before && before.includes('English') && (await at('dark', 'flag')).includes('English') && page.about.choice.status === 'applied' && !page.about.choice.changed);
+  check('the component is found under its new tag, without asking', page.ready && ['today', 'dark', 'own'].every((x) => page.tabs[x].status === 'there') && page.tabs.dark.n === Number(/<div data-rb-n="(\d+)" class="toggle"/.exec(await doc(info, 'dark'))[1]), JSON.stringify(page.tabs));
+
+  // saved after that, over the code as it is now, and lost when the code takes the component out
+  await tab({ action: 'save', id: 'f1.1', optionId: 'flag', in: ['dark'] });
+  check('saved later: over the new one', (await doc(info, 'dark')).includes('color:gold') && (await snap(info)).tabChoices.map((x) => x.status).join() === 'applied,saved');
+  put('header.html', html(''));
+  await update();
+  const gone = (await got()).refreshes[0];
+  const out = await agent(info, { editBlocks: block0({ today }), updatedMockups: { requestId: gone.requestId } });
+  check('not found any more: the agent is asked where it is', out.outcome.focuses?.[0]?.unmatched.includes('dark') && !(await state()).unplaced.length, out.error ?? JSON.stringify(out.outcome));
+  await agent(info, { focusViews: [{ focusId: 'f1', perOption: Object.fromEntries(['today', 'current', 'dark', 'own'].map((x) => [x, { missing: true }])) }] });
+  const lost = (await state()).unplaced;
+  check('it is nowhere: the page says what they saved and does not show', lost.length === 1 && lost[0].name === 'Flag' && lost[0].options.join() === 'dark', JSON.stringify(lost));
+  await http(info, 'POST', '/submit', { optionId: 'dark' });
+  check('decided: nothing to update', (await update()).status === 409);
+
+  // the same elements in a list: the one that was, by its place among them
+  const { findAgain } = await import('../dist/markup.js');
+  const li = '<li class="card"><b>x</b></li>';
+  const loc = { tab: 'a', part: 'p', n: 3, open: '<li class="card">' };
+  check('found again among others like it, by its place', findAgain(`<ul>${li}${li}${li}</ul>`, `<ul><li class="card"><b>x</b><i>n</i></li>${li}${li}</ul>`, loc)?.n === 4);
+  check('one more, or one less: not guessed', findAgain(`<ul>${li}${li}${li}</ul>`, `<ul>${li}${li}</ul>`, loc) === undefined);
+  rmSync(root, { recursive: true, force: true });
 }
 
 // 4f. The blocks that assess what a tab is about now: chosen for it, after its options, and like those of any other page
@@ -691,12 +858,14 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   await tool('continue_decision', { decisionId, focusViews: [{ focusId: 'f1', perOption: {} }] });
   await post('/messages', { text: 'How would it look bigger?', focus: 'f1', page: { kind: 'decision' }, screen: [{ at: VIEW, phone: true, dark: true }] });
   const there = await tool('wait_decision', { decisionId });
-  check('asked on its tab: its markup in every option, how to change it in several, and how they were looking at it', there.includes('ASKED ON THE COMPONENT FOCUS PAGE') && there.includes('Shop from $14</button></component>') && ['today', 'warm', 'night'].every((x) => new RegExp(`(in="[^"]*|is not in: .*)\\b${x}\\b`).test(there)) && there.includes('"focusId":"f1","perOption"') && there.includes('(f1), seen in: phone width, dark theme') && there.includes(`in its block (${VIEW})`), there);
+  check('asked on its tab: its markup in every option, how to change it in several, and how they were looking at it', there.includes('ASKED ON THE COMPONENT FOCUS PAGE') && there.includes('Shop from $14</button></component>') && ['today', 'warm', 'night'].every((x) => new RegExp(`(in="[^"]*|is not in: .*)\\b${x}\\b`).test(there)) && there.includes('"focusId":"f1","perOption"') && there.includes('(f1), seen in: phone width, dark theme') && there.includes('DRAFT that only this page shows'), there);
   const bigger = await tool('continue_decision', { decisionId, answers: [{ threadId: 't2', answer: 'Bigger.' }], editElements: [{ threadId: 't2', focusId: 'f1', perOption: { warm: { css: 'font-size:2em;.dark &{color:gold}@media(max-width:600px){font-size:3em}' } } }] });
+  await post('/tab', { focusId: 'f1', do: { action: 'save-draft', in: 'all' } });
   const styled = await (await fetch(`${base}/d/${decisionId}/preview?${new URLSearchParams({ t: token, at: VIEW, tab: 'warm', state: 0 })}`)).text();
   check('its css can be for the dark theme and the phone alone', styled.includes('{font-size:2em;.dark &{color:gold}@media(max-width:600px){font-size:3em}}'), bigger);
   await post('/messages', { text: 'Make this shorter', page: { kind: 'decision' }, screen: [{ at: 'options' }, { at: VIEW, phone: true }, { at: 'decision/9.0' }] });
   const seen = await tool('wait_decision', { decisionId });
+  check('the agent is told what was saved, once', seen.includes('DRAFTS OF COMPONENT FOCUS') && seen.includes('(f1), in: warm'), seen);
   check('asked on the page without pointing: what was on screen, without what is not there', seen.includes('asked on: the main page of the view · on screen: the option cards; decision/0.0 preview "The home page" (phone width)\n'), seen);
   // the decision of its tab
   await tool('continue_decision', { decisionId, answers: [{ threadId: 't3', answer: 'x' }] });
@@ -724,7 +893,10 @@ const buttons = (html) => [...html.matchAll(/<button [^>]*class="btn add"[^>]*>/
   await post('/tab', { focusId: 'f1', do: { action: 'least', id: 'f1.1' } });
   const only = await tool('wait_decision', { decisionId });
   check('it is asked what the least would be, and told when they want just that', carry.includes('"least"') && !carry.includes('Marked ONLY') && only.includes('ONLY WHAT IT NEEDS: "Adds the hero box only."') && only.includes('Marked ONLY WHAT IT NEEDS'), only);
-  await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', applied: { files: ['app/hero.tsx'] } }] });
+  const redraw = await tool('continue_decision', { decisionId, tabDecisions: [{ focusId: 'f1', applied: { files: ['app/hero.tsx'] } }] });
+  check('applied: the mockups again, from the code, with what holds its own copy', redraw.includes('MOCKUPS TO BRING UP TO DATE') && redraw.includes('[requestId: u1]') && redraw.includes('You changed the project: "mono-one"') && redraw.includes('app/hero.tsx') && redraw.includes('"warm" has its own copy of "Hero"') && redraw.includes('<current block="decision/0.0" tab="warm">') && redraw.includes('updatedMockups {"requestId":"u1"'), redraw);
+  check('told once in full', (await tool('wait_decision', { decisionId })).includes('MOCKUPS STILL TO BRING UP TO DATE') && !(await tool('wait_decision', { decisionId })).includes('<current block'));
+  await tool('continue_decision', { decisionId, updatedMockups: { requestId: 'u1' } });
   await post('/tab', { focusId: 'f1', do: { action: 'save', id: 'f1.1', optionId: 'serif-one', in: ['night'] } });
   await post('/messages', { text: 'Why?', page: { kind: 'decision' } });
   const told = await tool('wait_decision', { decisionId });

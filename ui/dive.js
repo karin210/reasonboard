@@ -8,6 +8,7 @@ import { $, h, api, backLink, LEVEL, badge, fit, prosCons, weightDots, scoreChip
 import { tr, serverText } from './i18n.js';
 import { blockEl, drawBlock, flashEdited, focusedForm, redrawEdited, setupItems, updateItems } from './items.js';
 import { previewBlock } from './preview.js';
+import { updateRefresh } from './refresh.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
 import { enableExport } from './export.js';
@@ -129,6 +130,7 @@ function apply(data) {
     renderPreparing(dive, data);
   }
   updateItems(data, typing);
+  updateRefresh(data);
   flashEdited(data);
   renderStatus(dive, data);
   if (data.status !== 'pending') closed(data.status);

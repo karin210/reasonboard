@@ -8,6 +8,7 @@
 import { h, pageUrl } from './shared.js';
 import { hasOwnText, tr } from './i18n.js';
 import { isolate, paintedBox } from './isolate.js';
+import { refreshControl } from './refresh.js';
 import { wheelFactor, zoomButtons, ZOOM_STEP } from './zoom.js';
 
 const DESKTOP = 1440; // the width of the window the mockup believes it is in: its media queries go by it (its height: src/preview.ts)
@@ -63,7 +64,8 @@ export function previewBlock(b, at, options = [], cut = null) {
   const news = h('p', { class: 'pv-news', role: 'status', hidden: true });
   const fakes = h('div', { class: 'callout tone-warning pv-simulated', role: 'status', dir: 'auto', hidden: true });
   const grid = h('div', { class: 'pv-grid' });
-  root.append(tools, news, fakes, grid, h('p', { class: 'hint pv-note' }, tr('preview.note')));
+  const refresh = refreshControl({ button: !cut });
+  root.append(tools, refresh.line, refresh.warning, news, fakes, grid, h('p', { class: 'hint pv-note' }, tr('preview.note')));
 
   let mockups = [];
   let width = 0;
@@ -94,6 +96,7 @@ export function previewBlock(b, at, options = [], cut = null) {
         shown.length > 1 ? group(tr('preview.layout'), [['row', tr('preview.row')], ['stack', tr('preview.stack')]], 'layout', layoutNow) : null,
         zoom.el,
         shown.length > 1 ? h('div', { class: 'pv-group' }, syncButton) : null,
+        refresh.button,
       ].filter(Boolean)
     );
   }

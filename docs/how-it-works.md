@@ -132,6 +132,8 @@ While a decision is open, the agent is in one of three states:
 | `src/source.ts` | A mockup's code copied from the project's files, and turned into plain HTML and CSS |
 | `src/preview.ts` | Component and view previews: what a mockup may contain, a view's sections in parts, an option's change on top of today's, the project's images in it, its document and its security policy |
 | `src/markup.ts` | Reads a mockup's HTML: finding the element the developer points at, changing it alone, and finding its counterpart in another option |
+| `src/draft.ts` | What is changed on a Component focus page and not saved yet |
+| `src/refresh.ts` | Bringing the mockups up to date with the code: which files they come from, what changed in them, and what the agent is asked to draw again |
 | `src/focus.ts` | Component focus, one component of the mockups on its own: where it is in each option |
 | `src/tab-decision.ts` | What that page is about when it is no longer the main decision: its options, and applying or saving one |
 | `src/partial.ts` | Partial decisions: one part of an option built before the main choice, with the developer's yes when it isn't clear |
@@ -152,6 +154,7 @@ While a decision is open, the agent is in one of three states:
 | `ui/panel.js` | The discussion panel, the same on every page; keeps your place across pages and tabs |
 | `ui/picker.js` | The panel's context picker: point at the page like the browser inspector, and a line saying where and what lands in the message. It goes inside the mockups too |
 | `ui/items.js` | Metrics and risks: what the developer adds and removes, put together with the agent's data |
+| `ui/refresh.js` | **Update mockups**, and the line that says how it is going |
 | `ui/preview.js` | Component and view previews: each mockup in a sandboxed frame, with the buttons, zoom and scroll they share |
 | `ui/isolate.js` | One element of a mockup on its own: hides what is around it, keeps what is behind it, and measures all it draws |
 | `ui/matrix.js` | The comparison: the table, the weights and the totals |

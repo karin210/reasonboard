@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
-import { DecisionSubmission, DeveloperMessage, BlockItemAction, CriteriaAction, DiveRequest, FocusRequest, OptionAction, QuestionSuggestionRequest, TabRequest, WithdrawMessage } from './schema.js';
+import { DecisionSubmission, DeveloperMessage, BlockItemAction, CriteriaAction, DiveRequest, FocusRequest, MockupsRequest, OptionAction, QuestionSuggestionRequest, TabRequest, WithdrawMessage } from './schema.js';
 import { isSymbolName, listProjectFiles, readProjectFile, resolveSymbols } from './files.js';
 import { blockContent } from './edits.js';
 import { drawn as asShown } from './saved.js';
@@ -27,10 +27,14 @@ import {
   settle,
   snapshot,
   touch,
+  updateMockups,
   wake,
   withdrawMessage,
   type PendingDecision,
+  discardDraft,
+  saveDraft,
 } from './store.js';
+import { asDrafted } from './draft.js';
 import { applyWhole, changeTab, tabMockup } from './tab-decision.js';
 
 // Local-only HTTP server, started lazily on the first decision and shut down again once no
@@ -102,7 +106,7 @@ const PREVIEW_ROUTE = new RegExp(`^/d/${ID}/preview$`);
 const API_ROUTE = new RegExp(`^/api/decisions/${ID}$`);
 const TREE_ROUTE = new RegExp(`^/api/decisions/${ID}/tree$`);
 const FILE_ROUTE = new RegExp(`^/api/decisions/${ID}/file$`);
-const ACTION_ROUTE = new RegExp(`^/api/decisions/${ID}/(submit|stop|messages|withdraw|dives|focus|tab|options|block-items|criteria|question-suggestions|editor|resolve)$`);
+const ACTION_ROUTE = new RegExp(`^/api/decisions/${ID}/(submit|stop|messages|withdraw|dives|focus|tab|options|block-items|criteria|mockups|question-suggestions|editor|resolve)$`);
 const PRESENCE = /^([A-Za-z0-9_-]{8,40}):([01])$/;
 
 // The view lives in ui/ (package root, next to dist/). Only these exact names are served: no path
@@ -123,6 +127,7 @@ const ASSETS: Record<string, string> = {
   'matrix.js': 'text/javascript; charset=utf-8',
   'panel.js': 'text/javascript; charset=utf-8',
   'preview.js': 'text/javascript; charset=utf-8',
+  'refresh.js': 'text/javascript; charset=utf-8',
   'tab-decision.js': 'text/javascript; charset=utf-8',
   'picker.js': 'text/javascript; charset=utf-8',
   'shared.js': 'text/javascript; charset=utf-8',
@@ -207,8 +212,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const q = url.searchParams;
     const d = getAuthorized(preview[1]!, q.get('t'));
     const [, own, base] = /^(f\d{1,2}\.\d)@(.{0,41})$/.exec(q.get('at') ?? '') ?? []; // an option of a tab's own decision
-    const block = d && !own ? blockContent(d, q.get('at') ?? '', q.get('tab') ?? '') : undefined;
-    const drawn = d && own ? tabMockup(d, own, base!, q.get('tab') ?? '') : block?.kind === 'preview' ? asShown(d!, q.get('at')!, q.get('tab') ?? '', block.data as Mockup).m : undefined;
+    const draft = d?.focuses.find((f) => `${f.id}@draft` === q.get('at')); // a main option with what was changed there
+    const block = d && !own && !draft ? blockContent(d, q.get('at') ?? '', q.get('tab') ?? '') : undefined;
+    const drawn = d && own ? tabMockup(d, own, base!, q.get('tab') ?? '') : draft ? asDrafted(d!, draft, q.get('tab') ?? '')?.m : block?.kind === 'preview' ? asShown(d!, q.get('at')!, q.get('tab') ?? '', block.data as Mockup).m : undefined;
     const mockup = drawn && (await withMedia(drawn, Number(q.get('state')), d!.projectRoot));
     const html = mockup && previewDocument(mockup, 0, d!.request.language);
     if (html === undefined) return notFound(res);
@@ -267,7 +273,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   return notFound(res);
 }
 
-type Action = 'submit' | 'stop' | 'messages' | 'withdraw' | 'dives' | 'focus' | 'tab' | 'options' | 'block-items' | 'criteria' | 'question-suggestions' | 'editor' | 'resolve';
+type Action = 'submit' | 'stop' | 'messages' | 'withdraw' | 'dives' | 'focus' | 'tab' | 'options' | 'block-items' | 'criteria' | 'mockups' | 'question-suggestions' | 'editor' | 'resolve';
 
 // What the page needs to build "open in editor" links: the decision's own project.
 const workspace = (d: PendingDecision) => ({ root: d.projectRoot.replace(/\\/g, '/'), linkRoot: linkRoot(d.projectRoot), editor: currentEditor().id, editors: editorChoices() });
@@ -338,7 +344,12 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, d: Pendin
   if (kind === 'tab') {
     const t = TabRequest.safeParse(body.value);
     if (!t.success) return sendJson(res, 400, { error: 'invalid tab request' });
-    const r = changeTab(d, t.data.focusId, t.data.do);
+    const { focusId, do: what } = t.data;
+    if (what.action === 'save-draft' || what.action === 'discard-draft') {
+      const r = what.action === 'save-draft' ? saveDraft(d, focusId, what.in) : discardDraft(d, focusId);
+      return 'error' in r ? sendJson(res, r.status, { error: r.error }) : sendJson(res, 200, { ok: true, agentListening });
+    }
+    const r = changeTab(d, focusId, what);
     if ('error' in r) return sendJson(res, r.status, { error: r.error });
     touch(d);
     if (r.wakes) wake(d);
@@ -371,6 +382,13 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, d: Pendin
     const r = changeCriteria(d, a.data);
     if ('error' in r) return sendJson(res, r.status, { error: r.error });
     return sendJson(res, 200, { ok: true, ...r, agentListening });
+  }
+
+  // "Update mockups": the files they were copied from are compared now, and the agent draws again what changed.
+  if (kind === 'mockups') {
+    const m = MockupsRequest.safeParse(body.value);
+    if (!m.success) return sendJson(res, 400, { error: 'invalid mockups request' });
+    return sendJson(res, 200, { ok: true, status: await updateMockups(d, m.data.force), agentListening });
   }
 
   // The context picker: the developer pointed at something; the agent suggests questions about it.

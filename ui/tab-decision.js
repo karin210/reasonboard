@@ -2,6 +2,7 @@
 // Its options drawn on that component, as one of the main options has it; their pros and cons; the blocks that the agent
 // chose to assess them; the comparison; and, in the bar, what to do with one: apply it in the project now, or save it as part of the main options. The main decision stays
 // open, on its own page.
+// While it is about the main options, the bar is for what was changed in them here: save it in one of them or in all, or discard it.
 // SECURITY: all of it was written by an LLM: text nodes only, never HTML.
 import { h, api, pageUrl, decisionId, prosCons, scoreChip, queuedHint, enhanceRefs } from './shared.js';
 import { tr, serverText } from './i18n.js';
@@ -13,6 +14,10 @@ const dots = () => h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h
 export const nameAs = (name, base) => (base ? tr('tab.as', { name, option: base }) : name);
 /** Which main options have it: "in all main options". `names`: "all", or a list of them. */
 export const inOptions = (names) => (names === 'all' ? tr('tab.in.all') : names.length ? tr('tab.in.some', { options: names.join(', ') }) : tr('tab.in.none'));
+
+/** The list of main options to save something in, and its button beside it. */
+const scopeSelect = (onPick) => h('select', { class: 'scope-select', 'aria-label': tr('tab.scope'), onchange: (e) => onPick(e.target.value) });
+const scopeGroup = (select, button) => h('div', { class: 'bar-group' }, h('span', { class: 'bar-label', 'aria-hidden': 'true' }, tr('tab.scope')), h('div', { class: 'bar-pair' }, select, button));
 
 /**
  * @param {object} o
@@ -29,7 +34,7 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
   let base = null; // the main option it is seen in; kept while it can be
   let aboutId = null;
   const picked = {}; // decision of the tab -> the option chosen in the bar
-  const scopes = {}; // decision of the tab -> the main options it goes in: 'all' or a list of ids
+  const scopes = {}; // decision of the tab -> the main option to save it in, or 'all'
   let busy = false;
   let closed = false;
   const blockTabs = new Map(); // block -> the tab it shows
@@ -51,21 +56,44 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
 
   // ---------- in the bar ----------
   const choice = h('select', { id: 'tab-choice', class: 'choice-select', onchange: () => pick(choice.value || null) });
-  const scope = h('fieldset', { class: 'tab-scope', hidden: true });
-  const save = h('button', { type: 'button', class: 'btn btn-plain tab-save', onclick: () => act({ action: 'save', ...chosen() }) });
-  const submit = h('button', { type: 'button', class: 'btn btn-primary tab-submit', onclick: () => act({ action: 'choose', ...chosen(), base }) });
+  const scope = scopeSelect((to) => {
+    scopes[about.id] = to;
+    drawBar();
+  });
+  const save = h('button', { type: 'button', class: 'btn btn-plain tab-save', onclick: () => act({ action: 'save', id: about.id, optionId: picked[about.id], in: saveIn() }) });
+  const submit = h('button', { type: 'button', class: 'btn btn-primary tab-submit', onclick: () => act({ action: 'choose', id: about.id, optionId: picked[about.id], in: savedNow(picked[about.id])?.in ?? 'all', base }) });
   const help = h('span');
   const needs = h('div', { class: 'tab-needs', role: 'alert', hidden: true }); // what they chose needs a main option: right above the button they pressed
   const controls = h(
     'div',
     { class: 'bar-inner tab-bar' },
     h('p', { class: 'bar-help' }, h('strong', { class: 'bar-help-step' }, tr('tab.bar.step')), ' ', help),
-    h('div', { class: 'bar-choice' }, h('label', { class: 'bar-label', for: 'tab-choice' }, tr('tab.bar.choice')), h('div', { class: 'choice-dock' }, choice)),
-    scope,
-    h('div', { class: 'bar-actions' }, save, submit),
+    // each button beside the list it goes by
+    h('div', { class: 'bar-groups' }, h('div', { class: 'bar-group bar-choice' }, h('label', { class: 'bar-label', for: 'tab-choice' }, tr('tab.bar.choice')), h('div', { class: 'bar-pair' }, h('div', { class: 'choice-dock' }, choice), submit)), scopeGroup(scope, save)),
     error
   );
   const bar = h('div', { class: 'tab-dock' }, needs, controls);
+
+  // ---------- what was changed here in the main options ----------
+  let draftTo = 'all'; // the main option it is saved in, or all that changed
+  const draftScope = scopeSelect((to) => (draftTo = to));
+  const draftHelp = h('span');
+  const draftError = h('p', { class: 'bar-error', role: 'alert', hidden: true });
+  const discard = h('button', { type: 'button', class: 'btn btn-plain draft-discard', onclick: () => act({ action: 'discard-draft' }) }, tr('draft.discard'));
+  const keep = h('button', { type: 'button', class: 'btn btn-primary draft-save', onclick: () => act({ action: 'save-draft', in: draftTo === 'all' ? 'all' : [draftTo] }) }, tr('tab.save'));
+  const draftBar = h(
+    'div',
+    { class: 'tab-dock' },
+    h('div', { class: 'bar-inner tab-bar' }, h('p', { class: 'bar-help' }, h('strong', { class: 'bar-help-step' }, tr('tab.bar.step')), ' ', draftHelp), h('div', { class: 'bar-groups draft-groups' }, scopeGroup(draftScope, keep), discard), draftError)
+  );
+  function drawDraft() {
+    const ids = Object.keys(focus.drafts);
+    if (!ids.includes(draftTo)) draftTo = 'all'; // also once it is saved: the next change starts again
+    if (!ids.length) return;
+    draftHelp.textContent = tr(ids.length > 1 ? 'draft.help' : 'draft.help.one');
+    discard.disabled = keep.disabled = busy || closed;
+    drawScope('draft', draftScope, ids, draftTo, busy || closed);
+  }
 
   const optionName = (id) => data.request.options.find((o) => o.id === id)?.name ?? null;
   const baseName = (id) => (id === 'today' ? tr('today') : optionName(id));
@@ -75,8 +103,9 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
   /** Something the developer does here: the agent hears of it if it has something to do. */
   async function act(body) {
     if (busy || closed) return;
+    const wrong = body.action.endsWith('-draft') ? draftError : error;
     busy = true;
-    error.hidden = true;
+    wrong.hidden = true;
     drawBar();
     try {
       const r = await api('/tab', { method: 'POST', body: JSON.stringify({ focusId, do: body }) });
@@ -85,9 +114,9 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
       if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
       await refresh();
     } catch (e) {
-      error.textContent = tr('tab.error', { error: serverText(e.message ?? e) });
-      error.hidden = false;
-      if (!about) showNews(h('p', { class: 'bar-error' }, error.textContent), 'error');
+      wrong.textContent = tr('tab.error', { error: serverText(e.message ?? e) });
+      wrong.hidden = false;
+      if (!about && wrong === error) showNews(h('p', { class: 'bar-error' }, error.textContent), 'error');
     } finally {
       busy = false;
       drawBar();
@@ -106,24 +135,21 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
     error.hidden = !wrong;
     drawBar();
   }
-  const chosen = () => ({ id: about.id, optionId: picked[about.id], in: scopes[about.id] });
+  /** Where it goes: the main option in the list as well as the ones that have it already, or all of them. */
+  function saveIn() {
+    const to = scopes[about.id];
+    const now = savedNow(picked[about.id])?.in;
+    return to === 'all' ? to : [...new Set([...(Array.isArray(now) ? now : []), to])];
+  }
   const savedNow = (optionId) => about.saved.find((s) => s.optionId === optionId);
   function pick(optionId) {
     picked[about.id] = optionId;
-    const now = savedNow(optionId);
-    if (now) scopes[about.id] = now.in; // where it is already, to change that
+    scopes[about.id] = placeOf(savedNow(optionId)?.in);
     for (const x of follows) if (x.keys.includes(optionId)) x.draw(optionId);
     drawBar();
   }
-  /** Check or uncheck a main option, or all of them (no id). */
-  function toggle(id, on) {
-    const all = about.scope;
-    const was = scopes[about.id] === 'all' ? all : scopes[about.id];
-    const next = id ? all.filter((x) => (x === id ? on : was.includes(x))) : on ? all : [];
-    scopes[about.id] = next.length === all.length ? 'all' : next;
-    drawBar();
-  }
-  const same = (a, b) => (a === 'all' || b === 'all' ? a === b : a.length === b.length && a.every((x) => b.includes(x)));
+  /** What the list shows for where something is saved. */
+  const placeOf = (saved) => (Array.isArray(saved) ? (saved.at(-1) ?? 'all') : 'all');
 
   function redraw(part, key, draw) {
     const now = JSON.stringify(key);
@@ -150,13 +176,13 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
       if (content) void enhanceRefs(news); // its files, as links to the editor
     });
   }
-  /** What is part of the main options from here, with a way to take it out. */
+  /** What is part of the main options from here, with a way to take it out. What is applied is in the code: that changes by asking the agent. */
   const savedLines = () =>
     about.saved.map((s) =>
       h(
         'p',
         { class: 'tab-saved' },
-        h('span', {}, h('strong', {}, tr(s.applied ? 'tab.part.applied' : 'tab.part.saved', { choice: s.name })), ' ', about.scope.length ? inOptions(s.in === 'all' ? s.in : s.in.map(optionName).filter(Boolean)) : ''),
+        h('span', {}, h('strong', {}, tr('tab.part.saved', { choice: s.name })), ' ', about.scope.length ? inOptions(s.in === 'all' ? s.in : s.in.map(optionName).filter(Boolean)) : ''),
         s.changed ? h('span', { class: 'hint' }, tr('tab.saved.changed')) : null,
         h('button', { type: 'button', class: 'linkbtn tab-drop', 'aria-label': tr('tab.drop.name', { choice: s.name }), onclick: () => act({ action: 'drop', id: about.id, optionId: s.optionId }) }, tr('tab.drop'))
       )
@@ -169,7 +195,7 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
     const c = about?.choice?.status === 'blocked' ? null : about?.choice; // that one is asked about in the bar
     if (!c && !about?.saved.length) return showNews(null, null);
     const everywhere = about.saved.some((s) => s.in === 'all');
-    const open = h('p', { class: 'hint' }, tr('tab.open'), ...(everywhere ? [] : [' ', tr('tab.wins')]));
+    const open = h('p', { class: 'hint' }, tr('tab.open'), ...(everywhere || !about.saved.length ? [] : [' ', tr('tab.wins')])); // what is applied is in every option
     const saved = about.saved.length ? [...savedLines(), open] : [];
     const names = data.request.options.map((o) => o.name);
     if (!c) return showNews(saved, [about.saved, names], 'ok');
@@ -352,25 +378,16 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
     });
   }
 
-  function drawScope() {
-    const now = scopes[about.id];
-    const off = busy || closed || isWorking();
-    redraw('scope', [about.id, about.scope, now, data.request.options.map((o) => o.name), off], () => {
-      scope.hidden = about.scope.length < 2;
-      const box = (id, text, on) => {
-        const el = h('input', { type: 'checkbox', value: id ?? '', disabled: off, onchange: (e) => toggle(id, e.target.checked) });
-        el.checked = on;
-        el.indeterminate = !id && !on && now.length > 0;
-        return h('label', {}, el, text);
-      };
-      const focused = document.activeElement?.closest('.tab-scope') && document.activeElement.value;
-      scope.replaceChildren(h('legend', { class: 'bar-label' }, tr('tab.scope')), h('div', { class: 'tab-scope-list' }, box(null, tr('tab.scope.all'), now === 'all'), ...about.scope.map((id) => box(id, optionName(id), now === 'all' || now.includes(id)))));
-      if (typeof focused === 'string') [...scope.querySelectorAll('input')].find((x) => x.value === focused)?.focus();
-    });
+  /** The main options to choose from, and all of them. With only one there is nothing to choose. */
+  function drawScope(part, select, ids, now, off) {
+    redraw(part, ids.map(optionName), () => select.replaceChildren(h('option', { value: 'all' }, tr('tab.scope.all')), ...ids.map((id) => h('option', { value: id }, optionName(id)))));
+    select.value = now;
+    select.disabled = off;
+    select.closest('.bar-group').classList.toggle('is-alone', ids.length < 2);
   }
 
   function drawBar() {
-    if (!about) return;
+    if (!about) return drawDraft();
     redraw('choices', [about.id, about.options.map((o) => o.name)], () =>
       choice.replaceChildren(h('option', { value: '' }, tr('bar.select')), ...about.options.map((o, i) => h('option', { value: o.id }, `${i + 1}. ${o.name}`)))
     );
@@ -379,24 +396,33 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
     const name = about.options.find((o) => o.id === id)?.name;
     const done = id && about.choice?.optionId === id && about.choice.base === base && !about.choice.changed && ['applied', 'queued', 'blocked'].includes(status());
     const now = id && savedNow(id);
-    const isSaved = !!now && !now.changed && same(now.in, scopes[about.id]);
+    const isSaved = !!now && !now.changed && (scopes[about.id] === 'all' ? now.in === 'all' : now.in !== 'all' && now.in.includes(scopes[about.id]));
     const as = name && nameAs(name, base === 'today' ? null : baseName(base));
     const asked = drawNeeds();
-    help.replaceChildren(...(name ? [...(asked ? [] : [h('strong', {}, tr('tab.submit')), ' ', tr('tab.bar.apply', { choice: as }), ' ']), h('strong', {}, tr('tab.save')), ' ', tr(about.scope.length > 1 ? 'tab.bar.save' : 'tab.bar.save.one')] : [tr('tab.bar.help')]));
+    const inProject = !!id && about.inProject === id; // every option has it already: there is nowhere to save it
+    const says = [];
+    if (!name) says.push(tr('tab.bar.help'));
+    else if (inProject && done) says.push(tr('tab.bar.done', { choice: name }));
+    else {
+      if (!asked) says.push(h('strong', {}, tr('tab.submit')), ' ', tr('tab.bar.apply', { choice: as }), ' ');
+      if (!inProject) says.push(h('strong', {}, tr('tab.save')), ' ', tr(about.scope.length > 1 ? 'tab.bar.save' : 'tab.bar.save.one'));
+    }
+    help.replaceChildren(...says);
     submit.textContent = isWorking() ? tr('tab.submit.working') : tr('tab.submit');
     save.textContent = isSaved ? tr('tab.save.done') : tr('tab.save');
     const off = busy || closed || isWorking();
     choice.disabled = off;
     submit.disabled = off || !id || !!done;
-    save.disabled = off || !id || isSaved || !scopes[about.id].length;
-    drawScope();
+    save.disabled = off || !id || isSaved;
+    drawScope('scope', scope, about.scope, scopes[about.id], off);
+    save.closest('.bar-group').hidden = inProject;
     drawCards();
   }
 
   function draw() {
     drawTabs();
     drawNews();
-    if (!about) return;
+    if (!about) return drawDraft();
     drawBases();
     drawMockups();
     redraw('blocks', [about.id, about.sections, about.coming, about.options.map((o) => o.name)], drawBlocks);
@@ -409,6 +435,7 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
     news,
     body,
     bar,
+    draftBar,
     act,
     /** The main option it is seen in, for the agent: what "this" is when they write. */
     get base() {
@@ -422,8 +449,8 @@ export function createTabDecision({ focusId, refresh, onClosed, decide }) {
         if (aboutId !== about.id) base = about.choice?.base ?? about.base;
         if (!about.bases[base]) base = about.base;
         if (!(about.id in picked)) picked[about.id] = about.choice?.optionId ?? about.saved.at(-1)?.optionId ?? null;
-        scopes[about.id] ??= savedNow(picked[about.id])?.in ?? about.choice?.in ?? 'all';
-        if (scopes[about.id] !== 'all') scopes[about.id] = scopes[about.id].filter((x) => about.scope.includes(x)); // an option was removed
+        scopes[about.id] ??= placeOf(savedNow(picked[about.id])?.in);
+        if (!about.scope.includes(scopes[about.id])) scopes[about.id] = 'all'; // that option was removed
       }
       aboutId = about?.id ?? null;
       if (!about) {

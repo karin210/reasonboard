@@ -1,6 +1,6 @@
 // reasonBoard Component focus page: /d/<decisionId>/focus/<focusId>
 // An element the developer picked inside a mockup, compared on its own across the options. It draws the same mockups as
-// the page it came from, each cut to that element (ui/preview.js), so a change asked for here shows there too. The
+// the page it came from, each cut to that element (ui/preview.js), and a change asked for here is a draft that only this page shows, until it is saved from the bar (src/draft.ts). The
 // server finds the element in the options that share its markup; the agent finds it in the rest (src/focus.ts).
 // SECURITY: all data was written by an LLM: text nodes only, never HTML, never style attributes.
 import { $, h, api, backLink, showBanner, showConnection, showAway, WAITING_TIP, setWorkspace, enhanceRefs, watchPresence } from './shared.js';
@@ -8,6 +8,7 @@ import { tr } from './i18n.js';
 import { enableExport } from './export.js';
 import { blockEl, flashEdited, focusedForm, setupItems, updateItems } from './items.js';
 import { previewBlock, updatePreview } from './preview.js';
+import { updateRefresh } from './refresh.js';
 import { createPanel } from './panel.js';
 import { createDecisionBar } from './decision-bar.js';
 import { createTabDecision } from './tab-decision.js';
@@ -88,12 +89,17 @@ function apply(data) {
   if (block?.kind === 'preview') draw(block, focus, req.options);
   else if (!$('content').firstChild) showBanner('warn', tr('focus.gone'), tr('focus.gone.detail'));
   updateItems(data, typing);
+  updateRefresh(data);
   flashEdited(data);
   renderStatus(focus, data);
   if (data.status !== 'pending') closed(data.status);
 }
 
-function draw(block, focus, options) {
+/** The mockups with what was changed here and not saved. */
+const withDrafts = (block, { drafts }) => (block.perOption ? { ...block, perOption: { ...block.perOption, ...drafts } } : { ...block, data: drafts[''] ?? block.data });
+
+function draw(saved, focus, options) {
+  const block = withDrafts(saved, focus);
   $('back').replaceChildren(backLink(pageOf(focus).optionId));
   $('back').hidden = false;
   if (focus.about) {
@@ -103,8 +109,8 @@ function draw(block, focus, options) {
     enableExport(own.body);
     return void enhanceRefs($('main'));
   }
-  bar.replace(null);
   own.update(state.snap, focus);
+  bar.replace(Object.keys(focus.drafts).length ? own.draftBar : null);
   const old = $('content').firstChild;
   if (old !== own.body && old?.dataset.at === focus.block && updatePreview(old, block, focus.tabs)) return;
   const body = previewBlock(block, focus.block, options, focus.tabs);
