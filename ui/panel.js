@@ -1,8 +1,9 @@
 // reasonBoard discussion panel, shared by the main page and the deep-dive pages.
 // The conversation lives on the server (one set of threads per decision), so every page shows the
 // same topics and messages. What is local to the browser (panel open, active topic, what you have
-// read, unsent drafts) is kept per decision in localStorage, so it follows you from page to page and
-// tab to tab; a message sent in one tab makes the other tabs refresh at once (BroadcastChannel).
+// read) is kept per decision in localStorage, so it follows you from page to page and tab to tab; a
+// message sent in one tab makes the other tabs refresh at once (BroadcastChannel). What you are
+// writing, and the references in it, stay in their tab (sessionStorage, so a reload keeps them).
 // SECURITY: every string from the server was written by an LLM or typed by the developer.
 // Text nodes only (markdown() builds elements, never HTML).
 import { $, h, api, decisionId, markdown, enhanceRefs, focusUrl, pageUrl, queuedHint, helpLink, withHelp } from './shared.js';
@@ -12,6 +13,8 @@ import { startPicking, stopPicking, isPicking, locate, highlight, targetOf, unhi
 import { showBlock } from './items.js';
 
 const STORE_KEY = `reasonboard:panel:${decisionId}`;
+const DRAFTS_PREFIX = `reasonboard:drafts:${decisionId}:`;
+const DRAFTS_KEY = DRAFTS_PREFIX + location.pathname; // per page too: a tab opened from another starts with a copy of its sessionStorage
 const WIDTH_KEY = 'reasonboard:panel-width'; // the same for every decision
 
 /**
@@ -26,7 +29,7 @@ const WIDTH_KEY = 'reasonboard:panel-width'; // the same for every decision
  */
 export function createPanel({ bar, refresh, onClosed, examples, focus = null }) {
   const data = { threads: [], revisions: [], edits: [], focuses: [], partials: [], removedOptions: [], req: null, questionsAsked: 0, maxQuestions: 12, maxTopics: 8, agentAway: false, agentSilent: false, agentWaiting: false, questionSuggestions: [] };
-  const ui = { open: false, active: null, sending: false, closed: false, seen: {}, drafts: {}, suggest: null, ...load() };
+  const ui = { open: false, active: null, sending: false, closed: false, seen: {}, drafts: loadDrafts(), suggest: null, ...load() };
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel(`reasonboard-${decisionId}`) : null;
   // The context picker's references in the message being written (see "references" below). Declared
   // before mount(), which loads the draft.
@@ -59,20 +62,36 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
   }
   mount();
 
-  // ---------- local state, shared by the decision's tabs ----------
+  // ---------- local state: shared by the decision's tabs, except the drafts ----------
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
-      return { open: !!s.open, active: s.active ?? null, seen: s.seen ?? {}, drafts: s.drafts ?? {} };
+      return { open: !!s.open, active: s.active ?? null, seen: s.seen ?? {} };
     } catch {
       return {};
     }
   }
   function save() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ open: ui.open, active: ui.active, seen: ui.seen, drafts: ui.closed ? {} : ui.drafts }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ open: ui.open, active: ui.active, seen: ui.seen }));
     } catch {
       /* storage full or disabled: the panel still works in this tab */
+    }
+  }
+  function loadDrafts() {
+    try {
+      // just opened from another page of the decision: drop the copy of what was being written there
+      if (history.length === 1) for (const k of Object.keys(sessionStorage)) if (k.startsWith(DRAFTS_PREFIX) && k !== DRAFTS_KEY) sessionStorage.removeItem(k);
+      return JSON.parse(sessionStorage.getItem(DRAFTS_KEY) ?? '{}');
+    } catch {
+      return {};
+    }
+  }
+  function saveDrafts() {
+    try {
+      sessionStorage.setItem(DRAFTS_KEY, JSON.stringify(ui.closed ? {} : ui.drafts));
+    } catch {
+      /* storage full or disabled: the drafts last until the page is reloaded */
     }
   }
   function saveDraft() {
@@ -80,13 +99,13 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     const d = { topic: $('topic').value, msg: $('msg').value, refs: Object.fromEntries(usedRefs($('msg').value).map(({ key, ...r }) => [key, r])) };
     if (d.topic || d.msg) ui.drafts[ui.active] = d;
     else delete ui.drafts[ui.active];
-    save();
+    saveDrafts();
   }
   function loadDraft() {
     const d = ui.drafts[ui.active] ?? { topic: '', msg: '' };
     $('topic').value = d.topic;
     $('msg').value = d.msg;
-    refs = Object.fromEntries(Object.entries(d.refs ?? {}).map(([key, r]) => [key, typeof r === 'string' ? { context: r } : r])); // a draft of an earlier version
+    refs = Object.fromEntries(Object.entries(d.refs ?? {}));
   }
 
   // ---------- references: what the context picker pointed at ----------
@@ -293,16 +312,10 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     syncBarHeight();
     wireResize();
 
-    // Another tab read an answer, typed a draft or sent it: follow it. The composer here is updated
-    // only if it still holds the shared draft (nothing typed here since), so local typing is never lost.
+    // Another tab read an answer: follow it. What is being written here stays as it is.
     window.addEventListener('storage', (e) => {
       if (e.key !== STORE_KEY) return;
-      const s = load();
-      const shared = ui.drafts[ui.active] ?? { topic: '', msg: '' };
-      const untouched = $('topic').value === shared.topic && $('msg').value === shared.msg;
-      ui.seen = { ...ui.seen, ...s.seen };
-      ui.drafts = s.drafts ?? {};
-      if (untouched) loadDraft();
+      ui.seen = { ...ui.seen, ...load().seen };
       render();
     });
     // Another tab sent or cancelled a message: refresh now instead of at the next poll.
@@ -567,11 +580,23 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     focusComposer();
   }
 
+  // The typed text stays in its topic; the attached references come along, as the suggestions about them
+  // do: they are for the next message, wherever it is sent.
   function switchTopic(key) {
     if (key === ui.active) return;
+    const msg = $('msg');
+    const carried = usedRefs(msg.value);
+    const head = carried.map((r) => `Reference: #${r.key}\n`).join('');
+    const fits = head.length + (ui.drafts[key]?.msg.length ?? 0) <= msg.maxLength;
+    if (head && fits) msg.value = msg.value.replace(/^Reference: #(\d{1,6})[^\S\n]*(?:\n|$)/gm, (line, k) => (refs[k] ? '' : line));
     saveDraft();
     ui.active = key;
     loadDraft();
+    if (head && fits) {
+      msg.value = head + msg.value;
+      for (const { key: k, ...r } of carried) refs[k] = r;
+      saveDraft();
+    }
     $('composer-error').hidden = true;
     save();
     render({ scrollToEnd: true });
@@ -911,6 +936,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
       ui.suggest = null; // sent: the suggestions were about this message
       ui.active = j.threadId;
       save();
+      saveDrafts();
       announce();
       await refresh();
       render({ scrollToEnd: true });
@@ -985,7 +1011,7 @@ export function createPanel({ bar, refresh, onClosed, examples, focus = null }) 
     /** The decision closed: the discussion stays readable, but read-only. */
     close() {
       ui.closed = true;
-      save(); // drops the drafts
+      saveDrafts(); // drops them
       render();
       renderComposer();
     },

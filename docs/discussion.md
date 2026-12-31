@@ -13,9 +13,10 @@ What belongs to your browser also follows you from page to page and tab to tab (
 `localStorage`):
 
 - whether the panel is open, and which topic you were on;
-- which answers you've read, so the unread badge clears everywhere once you've seen an answer;
-- unsent drafts, per topic. A draft shows up live in the other tabs, and once it's sent it clears everywhere.
-  Text you're typing in one tab is never overwritten by another tab.
+- which answers you've read, so the unread badge clears everywhere once you've seen an answer.
+
+What you're writing, and the references attached to it, stay in the tab where you write them, with one draft per topic.
+Reloading the page keeps them (`sessionStorage`).
 
 **Resize the panel** by dragging its left edge (the page and the decision bar make room for it), or focus
 the edge and use <kbd>←</kbd> <kbd>→</kbd> (<kbd>Shift</kbd> for bigger steps, <kbd>Home</kbd> / <kbd>End</kbd> for
@@ -90,6 +91,8 @@ headers, a diagram node's name. The text is cut at 300 characters.
 
 - **Several picks** stack at the top of the message, in order, above what you typed. Keys count up per
   decision, so they never clash.
+- **A reference is for your next message,** typed or suggested. If you switch topics first, it comes along (what you typed stays
+  in its topic), and it's gone from the message box once you send.
 - **Delete a `Reference: #N` line** and that reference isn't sent.
 - **When you send,** the message goes as `{ text, references: [{ key, context, target }], page }` (at most 10
   references; `page` is where you wrote it, see [Asking for new UI](#asking-for-new-ui)). The agent

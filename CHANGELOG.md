@@ -42,6 +42,8 @@
   If you choose another main option later, the agent adapts what it had added.
 - **Partial decisions:** apply one part of an option without choosing it. Write "meanwhile, move the quick start right after the hero" and the agent does only that in your project, with the main decision still open.
   If it isn't clear whether you mean the project, two buttons ask: **Apply it in the project** or **Only show it here**. The main page lists what is applied and the files that changed, and the option you choose later builds on it, or adapts it.
+- **Each tab has its own message:** what you type in the discussion, and what you attach with the context picker, no longer shows up in the decision's other tabs.
+- **A reference goes with your next message:** switch topics after attaching it and it comes along, so a suggested question is always sent with its reference and none is left behind.
 - **No need to point at everything:** each message tells the agent which tab you sent it from and what was on screen (the blocks, their tab, the phone width, the dark theme), so it knows what "this" is
   and changes it on the page when that is what you want.
 - **No more Record decision switch:** the agent documents every decision you submit. If you don't want a record for one, tell the agent in its chat before you submit.

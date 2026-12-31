@@ -180,12 +180,12 @@ same `runDecision`, then a simulated agent.
 
 | Read | What happens |
 |---|---|
-| [`ui/panel.js:27`](../ui/panel.js#L27) | `createPanel`: the same panel on every page. It builds its own markup (`mount`, L185) |
-| [`ui/panel.js:392`](../ui/panel.js#L392), [`:415`](../ui/panel.js#L415) | `togglePicker` → `addReference` (L505) and `askForSuggestions`: the button next to **Send** points at the page; a short key goes to the top of the message (`Reference: #3`) while the picked line is kept beside it (`refs`, sent with the message: `usedRefs`, L96), and the pick goes to the agent (`POST /question-suggestions`), whose two questions show as chips under a heading right above the form (`renderSuggest`, L467) and go into the message (`addToMessage`, L526) |
+| [`ui/panel.js:30`](../ui/panel.js#L30) | `createPanel`: the same panel on every page. It builds its own markup (`mount`, L207) |
+| [`ui/panel.js:405`](../ui/panel.js#L405), [`:428`](../ui/panel.js#L428) | `togglePicker` → `addReference` (L518) and `askForSuggestions`: the button next to **Send** points at the page; a short key goes to the top of the message (`Reference: #3`) while the picked line is kept beside it (`refs`, sent with the message: `usedRefs`, L115), and the pick goes to the agent (`POST /question-suggestions`), whose two questions show as chips under a heading right above the form (`renderSuggest`, L480) and go into the message (`addToMessage`, L539) |
 | [`src/store.ts:529`](../src/store.ts#L529) | `addSuggestionRequest`: only the latest pick matters (an older unanswered one is superseded), delivered to the waiting agent like a question. The result asks for the suggestions first, without research ([`src/index.ts:634`](../src/index.ts#L634)); they come back as `suggestedQuestions` in `continue_decision` |
 | [`ui/picker.js:59`](../ui/picker.js#L59) | `startPicking`: the inspector's element picker. Capture-phase listeners keep clicks from the page, except over the panel and the decision bar (`exclude`); the keys walk the tree (`onKey`, L64); the four highlight boxes (`boxes`, L170) |
 | [`ui/picker.js:314`](../ui/picker.js#L314), [`:405`](../ui/picker.js#L405) | `describe` → `context`: where it is in the page's own words (section, block, tab, row and column, node), then its text |
-| [`ui/panel.js:881`](../ui/panel.js#L881) | `sendMessage`: `POST /messages` with `{ text, topic? }` or `{ threadId, text }`, plus `references` for the `Reference: #N` lines still in the text |
+| [`ui/panel.js:906`](../ui/panel.js#L906) | `sendMessage`: `POST /messages` with `{ text, topic? }` or `{ threadId, text }`, plus `references` for the `Reference: #N` lines still in the text |
 | [`src/http.ts:271`](../src/http.ts#L271) | `handleAction`: Origin check (L271), JSON only, size limit, then the action. `messages` is at L307 |
 | [`src/store.ts:380`](../src/store.ts#L380) | `addDeveloperMessage`: limits (12 questions, 8 topics), a new thread `t1` with an auto-named topic (`autoTopic`, L348) |
 | [`src/store.ts:759`](../src/store.ts#L759) | `deliverQueued`: marks the message delivered and builds the `QuestionResult`. Since the agent is waiting, its `waiter` is called right away |
@@ -209,7 +209,7 @@ arrive about 2.5 s later.
 | [`src/schema.ts:442`](../src/schema.ts#L442) | `ContinueDecision`: `answers`, `revise` (patches, new options, recommendation, overview), `deepDives` |
 | [`src/handoff.ts:191`](../src/handoff.ts#L191) | `continueDecision`: apply, then either remind (something still open) or wait again |
 | [`src/store.ts:967`](../src/store.ts#L967) | `applyAgentReply`: **all or nothing**. Answers to cancelled questions are dropped; option patches are merged and the whole request is re-validated; deep dives are validated block by block. A deep-dive part (`more: true`) is appended to the page already started, with the limits counted for the whole page |
-| [`ui/app.js:524`](../ui/app.js#L524), [`ui/panel.js:734`](../ui/panel.js#L734) | The page marks *New* / *Updated* options and shows a note in the thread |
+| [`ui/app.js:524`](../ui/app.js#L524), [`ui/panel.js:759`](../ui/panel.js#L759) | The page marks *New* / *Updated* options and shows a note in the thread |
 
 **The loop:** the agent keeps going in the same turn, so it calls `continue_decision` and waits again
 until the next question, a deep-dive request or the choice, calling `wait_decision` after each "still
@@ -284,7 +284,7 @@ waiting". See [Discussion](discussion.md).
 |---|---|
 | [`src/store.ts:759`](../src/store.ts#L759) | A question sent while the agent is busy stays undelivered (*Queued*) and is returned by the next `waitForNext` |
 | [`src/store.ts:813`](../src/store.ts#L813) | `unansweredQuestions`: what triggers the reminder in `continueDecision` |
-| [`ui/panel.js:927`](../ui/panel.js#L927) → [`src/store.ts:480`](../src/store.ts#L480) | Cancel: not delivered yet → removed (and the text given back); delivered → marked withdrawn, the answer dropped |
+| [`ui/panel.js:953`](../ui/panel.js#L953) → [`src/store.ts:480`](../src/store.ts#L480) | Cancel: not delivered yet → removed (and the text given back); delivered → marked withdrawn, the answer dropped |
 
 ---
 
@@ -299,7 +299,7 @@ waiting". See [Discussion](discussion.md).
 | [`ui/dive.js:25`](../ui/dive.js#L25), [`:49`](../ui/dive.js#L49) | `boot` → `requestDive`: `POST /dives` (idempotent) |
 | [`src/http.ts:316`](../src/http.ts#L316) → [`src/store.ts:515`](../src/store.ts#L515) | `addDiveRequest`: reaches the agent like a question (`deliverQueued`) |
 | [`src/index.ts:588`](../src/index.ts#L588) | `describeQuestion`: the first request of a decision carries the catalog (unless fetched recently); later ones point back to it |
-| [`src/index.ts:222`](../src/index.ts#L222), [`:607`](../src/index.ts#L679) | UI on demand: each question says the page it was asked on (`askedOn`, from the message's `page`, which the panel sends: [`ui/panel.js:899`](../ui/panel.js#L899)), and WHERE NEW UI GOES tells the agent: a block asked for on a deep dive is added there (`deepDives[].add`), on the main page to the overview (`revise.addOverview`), and a new option always on the main page. What's added is tagged New ([`ui/app.js:621`](../ui/app.js#L621), and in `renderDive`) |
+| [`src/index.ts:222`](../src/index.ts#L222), [`:607`](../src/index.ts#L679) | UI on demand: each question says the page it was asked on (`askedOn`, from the message's `page`, which the panel sends: [`ui/panel.js:924`](../ui/panel.js#L924)), and WHERE NEW UI GOES tells the agent: a block asked for on a deep dive is added there (`deepDives[].add`), on the main page to the overview (`revise.addOverview`), and a new option always on the main page. What's added is tagged New ([`ui/app.js:621`](../ui/app.js#L621), and in `renderDive`) |
 | [`src/blocks.ts:318`](../src/blocks.ts#L318), [`:352`](../src/blocks.ts#L352) | `DeepDiveInput` (the page the agent built for **this** option) and `validateDive` (errors name the section, block, kind and repeat its format) |
 | [`ui/dive.js:74`](../ui/dive.js#L74), [`:225`](../ui/dive.js#L225) | `apply` → `renderPrior` (L132): the option's pros, cons and scores from the decision, there before the agent answers and outside its block limit (`DIVE_SHOWS` in `src/blocks.ts` tells it not to repeat them) → `renderDive`: sections in the agent's order, the first one leading. A deep dive comes in parts: a later part only adds the sections after those shown, and what's new fades in (`appear`, L238) |
 
@@ -325,8 +325,8 @@ waiting". See [Discussion](discussion.md).
 
 | Read | What happens |
 |---|---|
-| [`ui/panel.js:63`](../ui/panel.js#L63)–[`:85`](../ui/panel.js#L85) | Open state, active topic, read answers and drafts (with their references), per decision in `localStorage` |
-| [`ui/panel.js:298`](../ui/panel.js#L298) (`mount`) | The `storage` event keeps tabs in step; `BroadcastChannel` makes them refresh when a message is sent |
+| [`ui/panel.js:66`](../ui/panel.js#L66)–[`:104`](../ui/panel.js#L104) | Open state, active topic and read answers, per decision in `localStorage`; drafts (with their references), per tab in `sessionStorage` |
+| [`ui/panel.js:316`](../ui/panel.js#L316) (`mount`) | The `storage` event keeps tabs in step; `BroadcastChannel` makes them refresh when a message is sent |
 | [`ui/app.js:769`](../ui/app.js#L769), [`ui/dive.js:294`](../ui/dive.js#L294) | Each page's example questions |
 
 ---
