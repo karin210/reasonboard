@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { AGENT_IDS, AGENTS, allow, read, TOOLS, where, write, type AllowResult, type Launch, type Machine } from './allow.js';
 import { chooser, type Choose } from './choose.js';
 
-/** How the agents should start this copy of reasonBoard: through npx when that is how it is running now. */
+/** How the agents should start reasonBoard: this very copy when it runs from source, through npx when it was installed. */
 export function launchCommand(entry = fileURLToPath(new URL('./index.js', import.meta.url)), platform = process.platform): Launch {
-  if (!/[\\/]_npx[\\/]/.test(entry)) return { command: 'node', args: [entry] };
-  // npx's folder is a cache: register the package, not the path. On Windows npx is a batch file.
+  if (!/[\\/]node_modules[\\/]/.test(entry)) return { command: 'node', args: [entry] };
+  // npx's cache or a project's node_modules can go away: register the package, not the path. On Windows npx is a batch file.
   const name = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).name as string;
   return platform === 'win32' ? { command: 'cmd', args: ['/c', 'npx', '-y', name] } : { command: 'npx', args: ['-y', name] };
 }

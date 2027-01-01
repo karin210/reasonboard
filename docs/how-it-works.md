@@ -122,8 +122,8 @@ While a decision is open, the agent is in one of three states:
 | `src/common.ts` | Shared schema pieces: ids, change marks, graph checks, project paths |
 | `src/allow.ts` | The coding agents reasonBoard can set up: how reasonBoard is registered in each, and the "don't ask for reasonBoard's tools" rule. `reasonboard allow` adds the rule. Also how to raise the time limit of its calls, and how to take it all out. Only runs from the command line |
 | `src/choose.ts` | The list to pick the agents from: checkboxes, or numbers where the terminal can't show them |
-| `src/setup.ts` | `reasonboard setup`: registers reasonBoard in the agents you pick, raises the time limit of its calls where there is one and, if you accept a second question, adds the rule |
-| `src/uninstall.ts` | `reasonboard uninstall`: removes the registration and the rules from every agent, after asking |
+| `src/setup.ts` | `reasonboard setup`: registers reasonBoard in the agents you pick, raises the time limit of its calls where there is one and, if you accept a second question, adds the rule. An installed copy is registered as `npx -y reasonboard`, one run from source by its path |
+| `src/uninstall.ts` | `reasonboard uninstall`: removes the registration and the rules from every agent, after asking. It leaves the npm package, and says so if it's in your project |
 | `src/store.ts` | In-memory decisions, threads, outcomes, limits, waiting logic, revisions |
 | `src/items.ts` | Metrics, risks and criteria the developer adds or removes: finding their block again when a page is resent, and checking the agent's entries |
 | `src/options.ts` | Options the developer removes: the page without them and everything about them, kept so they can be put back |

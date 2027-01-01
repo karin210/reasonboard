@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'jsonc-parser';
 import { AGENTS, allow, remove } from '../dist/allow.js';
-import { planUninstall, uninstall, uninstallCommand } from '../dist/uninstall.js';
+import { planUninstall, projectWithPackage, uninstall, uninstallCommand } from '../dist/uninstall.js';
 import { chooser, hasCheckboxes, parseNumbers } from '../dist/choose.js';
 import { launchCommand, planSetup, setup, setupCommand } from '../dist/setup.js';
 
@@ -198,7 +198,15 @@ const quiet = async (f) => {
   const other = home({ '.gemini/config/mcp_config.json': '{ broken', [AG]: '{}' });
   check('settings that can\'t be read: no promise about the limit', !planSetup({ ...o, home: other.dir }).find((p) => p.id === 'antigravity').error && other.text('.gemini/config/mcp_config.json') === '{ broken');
 }
-check('through npx: the package is registered, not the cache path', launchCommand('/home/u/.npm/_npx/ab12/node_modules/reasonboard/dist/index.js', 'linux').args.join(' ') === '-y reasonboard' && launchCommand('C:\\u\\_npx\\ab\\index.js', 'win32').command === 'cmd');
+check('through npx: the package is registered, not the cache path', launchCommand('/home/u/.npm/_npx/ab12/node_modules/reasonboard/dist/index.js', 'linux').args.join(' ') === '-y reasonboard' && launchCommand('C:\\u\\_npx\\ab\\node_modules\\reasonboard\\dist\\index.js', 'win32').command === 'cmd');
+check("installed in a project: the package too, not that project's copy", launchCommand('/home/u/shop/node_modules/reasonboard/dist/index.js', 'linux').command === 'npx' && launchCommand('C:\\u\\shop\\node_modules\\reasonboard\\dist\\index.js', 'win32').args.join(' ') === '/c npx -y reasonboard');
+check('from source: this copy', launchCommand('/home/u/reasonboard/dist/index.js', 'linux').args[0] === '/home/u/reasonboard/dist/index.js');
+{
+  const shop = join(root, 'shop');
+  const copy = (dir) => join(dir, 'node_modules', 'reasonboard', 'dist', 'uninstall.js');
+  check('uninstall knows the project that has the package, from any folder in it', projectWithPackage(copy(shop), shop) === shop && projectWithPackage(copy(shop), join(shop, 'src')) === shop);
+  check("...and not npx's cache, a global install or the source", [copy(join(root, '_npx', 'ab')), copy(join(root, 'lib')), join(shop, 'dist', 'uninstall.js')].every((f) => projectWithPackage(f, shop) === undefined));
+}
 
 {
   // the permissions question is separate and optional

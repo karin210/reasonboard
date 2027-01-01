@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **`setup` after `npm i reasonboard`:** it registers `npx -y reasonboard`, like everywhere else, instead of the copy in that project, which stopped working in every
+  project once that one was deleted. If you set it up that way, run `npx reasonboard@latest uninstall` and then `npx reasonboard@latest setup`.
+- **`uninstall` says when the package is still in your project,** and how to remove it.
+
 ## 1.0.0 (2026-12-31)
 
 - **The page opens sooner:** it shows the options and the recommendation as soon as the agent has them. The comparison, the diagram and the rest come in one by one,

@@ -54,9 +54,9 @@ src/index.ts  ── tools ──►  src/handoff.ts ──► src/http.ts ─�
 | [`package.json`](../package.json) | Three dependencies only: the MCP server SDK, zod, and `jsonc-parser` (edits settings files without losing their comments). `build` runs `tsc`; `bin` points at `dist/index.js` |
 | [`tsconfig.json`](../tsconfig.json) | Compiles `src/` to `dist/` as ES modules |
 | [`src/index.ts:968`](../src/index.ts#L968) | The same file is the command line: `setup`, `allow` and `uninstall` run and exit; with no argument, it's the server |
-| [`src/setup.ts:112`](../src/setup.ts#L112) | `setupCommand`: shows the plan (`planSetup`, L38), asks where to register ([`src/choose.ts:24`](../src/choose.ts#L24)) and, separately, to allow the tools, then `setup` (L65) does what was accepted. `launchCommand` (L10) picks how agents start reasonBoard: this copy's path, or `npx` when run from it |
+| [`src/setup.ts:112`](../src/setup.ts#L112) | `setupCommand`: shows the plan (`planSetup`, L38), asks where to register ([`src/choose.ts:24`](../src/choose.ts#L24)) and, separately, to allow the tools, then `setup` (L65) does what was accepted. `launchCommand` (L10) picks how agents start reasonBoard: this copy's path when it runs from source, or `npx` when it was installed |
 | [`src/allow.ts:278`](../src/allow.ts#L278) | `AGENTS`: for each of the eight agents, how to find it, register reasonBoard in it, write the rule, raise the time limit of its calls (`longerWait`), and take it all out. `allow` (L458) applies the rule |
-| [`src/uninstall.ts:81`](../src/uninstall.ts#L81) | `uninstallCommand`: the reverse of `setup`. `planUninstall` (L22) looks for what is there, installed agent or not |
+| [`src/uninstall.ts:84`](../src/uninstall.ts#L84) | `uninstallCommand`: the reverse of `setup`. `planUninstall` (L25) looks for what is there, installed agent or not. `projectWithPackage` (L138) finds the project that still has the npm package, to say so at the end |
 | [Configuration](configuration.md) | The same by hand, e.g. `claude mcp add … npx -y reasonboard` |
 | [`src/index.ts:978`](../src/index.ts#L978) | `serveStdio(createServer)`: the agent starts reasonBoard as a child process and talks JSON-RPC over stdin/stdout |
 | [`src/index.ts:24`](../src/index.ts#L24) | Why there's never a `console.log`: stdout **is** the protocol. Logs go to stderr |

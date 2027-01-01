@@ -7,11 +7,15 @@
 | `npm run build` | Compile `src/` to `dist/` |
 | `npm run dev` | Compile on every change (`tsc --watch`) |
 | `npm run preview -- [payload.json] [--no-open] [--layout=a\|b] [--lang=es]` | Open the decision view without an agent (see below) |
-| `npm test` | Run the seven smoke suites |
-| `npm run test:package` | Pack the npm package, install it in an empty folder and run it from there (needs the network) |
+| `npm test` | Run the nine smoke suites |
+| `npm run test:package` | Check that the package doesn't depend on itself, pack it, install it in an empty folder, and run `setup`, `uninstall` and the server from there (needs the network). Run it before publishing: `npm publish` only builds |
 | `node dist/index.js setup --dry-run` | Show what `reasonboard setup` would change on this machine, without changing it |
 | `node scripts/call.mjs <payload.json> [tool]` | Start the server, call one tool, print the result |
 | `node scripts/call.mjs --list` | Print the tools and their generated JSON Schemas |
+
+**Don't run `npm i reasonboard` in this repo.** npm allows it, and the package would then depend on a published copy of itself, which every
+user would download too. `test:package` fails if that happens: undo it with `npm uninstall reasonboard`. To try the published package, install
+it in an empty folder somewhere else. To run your own code, see [Run it from source](configuration.md#run-it-from-source).
 
 ## Preview mode
 
@@ -71,7 +75,7 @@ runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, a
 |---|---|
 | `scripts/smoke-http.mjs` | Tokens, Host check, CSP, assets, path traversal, expiry, no HTML assignment in the page code, and component previews: their policy, unsafe markup rejected, images only from the project, and options as changes of today's |
 | `scripts/smoke-i18n.mjs` | Every text the UI asks for is in `en.json` and the other way round, each translation has the same keys and placeholders, the English in the HTML matches, and a decision's language reaches the page |
-| `scripts/smoke-setup.mjs` | `reasonboard setup`, `reasonboard allow` and `reasonboard uninstall` on a throwaway home folder: picking the agents (checkboxes and numbers), each agent's registration, rule and time limit, added and removed, existing settings and comments kept, broken files left alone |
+| `scripts/smoke-setup.mjs` | `reasonboard setup`, `reasonboard allow` and `reasonboard uninstall` on a throwaway home folder: picking the agents (checkboxes and numbers), each agent's registration, rule and time limit, added and removed, existing settings and comments kept, broken files left alone. Also what is registered from source, from npx and from an installed copy, and when `uninstall` says the package is still in the project |
 | `scripts/smoke-open.mjs` | Which command opens the browser on each OS, run for real against stand-ins on macOS and Linux; the display and editor found when the client passes few variables; the editors found on each OS, and with the real WSL if this Windows computer has one; the home folder check |
 | `scripts/smoke-handoff.mjs` | Choose, stop, timeout, a cancelled call leaving the view open, the progress message, CSRF checks, first-outcome-wins, how long a call waits in each client and how it is recognised, "still waiting", a newer call taking over, presence (leaving the view, never looking at it), `close_decision` |
 | `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, partial decisions, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the main page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |

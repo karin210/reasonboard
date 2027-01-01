@@ -13,7 +13,8 @@ const check = (name, ok, detail = '') => {
   if (!ok) failed++;
 };
 const repo = fileURLToPath(new URL('..', import.meta.url));
-const { version } = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+const pkg = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+const { version } = pkg;
 const dir = mkdtempSync(join(tmpdir(), 'reasonboard-package-'));
 const home = join(dir, 'home'); // setup looks here, never at your own settings
 const app = join(dir, 'app');
@@ -28,6 +29,10 @@ const sh = (cmd, cwd, env = {}) => {
   }
 };
 
+// `npm i reasonboard` run in this repo by mistake adds it: npm allows it, and every install would bring a second copy.
+const deps = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].filter((k) => pkg[k]?.[pkg.name]);
+check("doesn't depend on itself", !deps.length, `${pkg.name} is in ${deps.join(', ')}: run "npm uninstall ${pkg.name}"`);
+
 const pack = sh(`npm pack --silent --pack-destination "${dir}"`, repo);
 const tgz = join(dir, `reasonboard-${version}.tgz`);
 check('npm pack', pack.ok, pack.out);
@@ -38,9 +43,11 @@ const env = { HOME: home, USERPROFILE: home, CODEX_HOME: join(home, '.codex') };
 const setup = sh('npx --no-install reasonboard setup codex --yes --allow', app, { ...env, npm_config_cache: join(dir, 'cache') });
 const toml = setup.ok ? readFileSync(join(home, '.codex', 'config.toml'), 'utf8') : '';
 check('the reasonboard command runs setup', toml.includes('[mcp_servers.reasonboard]') && toml.includes('approve'), setup.out);
+check("...which registers the package, not this project's copy", /"-y", "reasonboard"\]/.test(toml) && !toml.includes('node_modules'), toml);
 
 const removed = sh('npx --no-install reasonboard uninstall codex --yes', app, { ...env, npm_config_cache: join(dir, 'cache') });
 check('...and uninstall', removed.ok && !readFileSync(join(home, '.codex', 'config.toml'), 'utf8').includes('reasonboard'), removed.out);
+check('...which says that the package is still in the project', removed.out.includes('npm uninstall reasonboard'), removed.out);
 
 const server = spawn(process.execPath, [join(app, 'node_modules', 'reasonboard', 'dist', 'index.js')], { stdio: ['pipe', 'pipe', 'ignore'] });
 const reply = await new Promise((resolve) => {

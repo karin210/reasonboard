@@ -64,9 +64,27 @@ In Codex and Antigravity, `setup` also raises the time limit of reasonBoard's ca
 [How long one call waits](#how-long-one-call-waits). If they had reasonBoard already, run `setup` again to raise it. A limit of your own stays as you set it.
 
 An agent counts as installed when its command is on the PATH or its settings folder exists. reasonBoard is registered
-as `npx -y reasonboard`.
+as `npx -y reasonboard`, so you don't need to `npm i` it in your projects.
 
 **To undo it**, see [Uninstall](#uninstall).
+
+### If you ran `npm i reasonboard`
+
+It does no harm, but it only adds the package to that project: your agents don't know about reasonBoard until you run `setup`. You can
+take it out with `npm uninstall reasonboard`, and reasonBoard keeps working in your agents.
+
+`setup` registers `npx -y reasonboard` from an installed copy too, in a project or global, and not the path of that copy. Each time an agent
+starts reasonBoard, npx uses the copy installed in the project you're in, if there is one, and otherwise its own cache, downloading the
+package if it isn't there. So deleting a project, or the package, doesn't break it.
+
+**In version 1.0.0**, `setup` registered the path of the installed copy, like `node /path/to/project/node_modules/reasonboard/dist/index.js`. If
+reasonBoard stopped starting after you deleted a project or its `node_modules`, register it again. `setup` keeps an existing registration,
+so remove it first:
+
+```bash
+npx reasonboard@latest uninstall
+npx reasonboard@latest setup
+```
 
 The sections below do the same by hand.
 
@@ -85,8 +103,10 @@ What it leaves for you, and says so when it finds it:
 - **Registrations inside a project**, like a `.mcp.json`: it doesn't search your projects.
 - **A settings file that doesn't parse**, or a Codex entry written in a form it doesn't edit.
 
-If you installed the package globally, also run `npm uninstall -g reasonboard`. To remove only the rule and keep reasonBoard, delete
-it from the file in [the table below](#allow-reasonboards-tools-once).
+It doesn't remove the package itself. If you ran `npm i reasonboard` in a project, also run `npm uninstall reasonboard` there (the command
+reminds you when you run it in that project). If you installed it globally, run `npm uninstall -g reasonboard`.
+
+To remove only the rule and keep reasonBoard, delete it from the file in [the table below](#allow-reasonboards-tools-once).
 
 ## Register with Claude Code
 

@@ -1,6 +1,9 @@
 // `reasonboard uninstall`: take reasonBoard out of the coding agents on this machine, after asking. The reverse of
 // `setup`: its registration, and the rules that let the agents use its tools. Nothing else in their settings changes,
 // and the decision records in your projects stay. What it knows about each agent is in allow.ts.
+import { realpathSync } from 'node:fs';
+import { isAbsolute, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { AGENT_IDS, AGENTS, mentionsReasonBoard, read, where, write, type Machine } from './allow.js';
 import { terminal, type Ask } from './setup.js';
 
@@ -95,8 +98,10 @@ export async function uninstallCommand(args: string[], machine: Machine & { ask?
   const plan = planUninstall(o).filter((p) => p.server || p.rule || p.notes.length || p.errors.length);
   const changes = plan.some((p) => p.server || p.rule);
   const projects = "Registrations kept inside a project (a .mcp.json, say) aren't searched: remove those by hand.";
+  const installed = projectWithPackage();
+  const left = installed ? `${projects}\nThe package is still installed in ${installed}. To remove it, run there: npm uninstall reasonboard` : projects;
   if (!plan.length) {
-    console.log(`reasonBoard isn't in the user settings of ${only.length ? 'these agents' : 'any agent it can set up'}. Nothing to remove.\n${projects}`);
+    console.log(`reasonBoard isn't in the user settings of ${only.length ? 'these agents' : 'any agent it can set up'}. Nothing to remove.\n${left}`);
     return 0;
   }
 
@@ -125,8 +130,17 @@ export async function uninstallCommand(args: string[], machine: Machine & { ask?
   const results = uninstall(o).filter((p) => p.server || p.rule || p.notes.length || p.errors.length);
   console.log('');
   for (const r of results) print(r, 'registration removed', 'rule removed');
-  console.log(`Sessions that are already open keep reasonBoard until you restart them.\n${projects}`);
+  console.log(`Sessions that are already open keep reasonBoard until you restart them.\n${left}`);
   return results.some((r) => r.errors.length) ? 1 : 0;
+}
+
+/** The project whose node_modules this copy runs from, if we are in it: npx's cache and global installs are elsewhere. */
+export function projectWithPackage(entry = fileURLToPath(import.meta.url), cwd = realpathSync(process.cwd())): string | undefined {
+  const i = entry.search(/[\\/]node_modules[\\/]/);
+  if (i < 0) return undefined;
+  const project = entry.slice(0, i);
+  const inside = relative(project, cwd);
+  return /^\.\.(?:[\\/]|$)/.test(inside) || isAbsolute(inside) ? undefined : project;
 }
 
 function print(p: UninstallItem, server: string, rule: string): void {
