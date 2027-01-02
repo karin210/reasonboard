@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2027-01-02)
 
 - **`setup` after `npm i reasonboard`:** it registers `npx -y reasonboard`, like everywhere else, instead of the copy in that project, which stopped working in every
   project once that one was deleted. If you set it up that way, run `npx reasonboard@latest uninstall` and then `npx reasonboard@latest setup`.

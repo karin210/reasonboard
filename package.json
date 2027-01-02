@@ -1,6 +1,6 @@
 {
   "name": "reasonboard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "MCP server: hand project decisions to an interactive browser view and get back the choice",
   "files": [
     "dist",
