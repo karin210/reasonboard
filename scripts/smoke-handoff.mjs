@@ -175,7 +175,10 @@ const check = (name, ok, extra = '') => {
   check('request_decision returns the link to write in the chat, then says to wait', !!link && opened.includes('call wait_decision'), opened);
   check('the link opens the page, as often as needed', link && (await fetch(link[1])).status === 200 && (await fetch(link[1])).status === 200);
   const waited = await call('wait_decision', { decisionId: link?.[2] });
-  check('the next wait does not ask to write it again, but the paused line has it', waited.startsWith('Still waiting') && waited.includes(link?.[1]), waited);
+  check('a client with short calls: one wait, then the paused line, with the link, and no call to wait again', waited.startsWith('This wait is over') && waited.includes(link?.[1]) && waited.includes('Do not call wait_decision until they ask you to') && !waited.includes('Call wait_decision now'), waited);
+  const picked = await fetch(link[1].replace('/d/', '/api/decisions/').replace(/\?t=.*/, '/submit'), { method: 'POST', headers: { ...JSON_CT, 'x-reasonboard-token': new URL(link[1]).searchParams.get('t') }, body: JSON.stringify({ optionId: 'jotai' }) });
+  const back = await call('wait_decision', { decisionId: link[2] });
+  check('..."continue" gets what they chose meanwhile', picked.status === 200 && back.includes('The developer chose') && back.includes('jotai'), back);
   child.kill();
 }
 
@@ -190,15 +193,21 @@ const check = (name, ok, extra = '') => {
 
 // 8a. How long a call waits depends on the client, unless the developer set it
 {
-  const { signalMs, waitSliceMs } = await import('../dist/handoff.js');
+  const { signalMs, waitsAgain, waitSliceMs } = await import('../dist/handoff.js');
   const of = (name, version, env = {}) => waitSliceMs({ name, version }, env);
-  check('10 minutes in Claude Code and opencode', of('claude-code', '2.1.358') === 600_000 && of('opencode', '1.19.6') === 600_000);
-  const signal = (name, version) => signalMs({ name, version });
-  check('only opencode gets the signal: it ends silent calls', signal('opencode', '1.19.6') === 15_000 && [signal('opencode', '1.2.0'), signal('claude-code', '2.1.358'), signal('codex-mcp-client', '0.174.0'), signal('antigravity-client', 'v1.0.0'), signalMs()].every((ms) => ms === undefined));
+  check('55 minutes in Claude Code and opencode', of('claude-code', '2.1.358') === 3_300_000 && of('opencode', '1.19.6') === 3_300_000);
+  const deaf = (name, version) => waitSliceMs({ name, version }, {}, false);
+  check('...less in a call that takes no progress messages: under 30 min and 60 s of silence', deaf('claude-code', '2.1.358') === 1_500_000 && deaf('opencode', '1.19.6') === 45_000);
+  const signal = (name, version, env = {}) => signalMs({ name, version }, env);
+  check('opencode and Claude Code get the signal: they end silent calls', signal('opencode', '1.19.6') === 45_000 && signal('claude-code', '2.1.358') === 1_350_000 && [signal('opencode', '1.2.0'), signal('codex-mcp-client', '0.174.0'), signal('antigravity-client', 'v1.0.0'), signalMs()].every((ms) => ms === undefined));
+  check("...sooner if the developer shortened Claude Code's", signal('claude-code', '2.1.358', { CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '60000' }) === 45_000 && signal('claude-code', '2.1.358', { CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '0' }) === 1_350_000);
   check('under the limit of Codex (5 min) and Antigravity (3 min)', of('codex-mcp-client', '0.174.0') === 150_000 && of('antigravity-client', 'v1.0.0') === 150_000);
   check('short in older versions, and in a client nobody measured', [of('opencode', '1.2.0'), of('codex-mcp-client', '0.90.1'), of('someone', '9.9.9'), waitSliceMs(undefined, {})].every((ms) => ms === 45_000));
   check('the setting wins, if it is a time', of('claude-code', '2.1.0', { REASONBOARD_WAIT_SLICE_MS: '9000' }) === 9000 && of('codex-mcp-client', '0.174.0', { REASONBOARD_WAIT_SLICE_MS: '600000' }) === 600_000 && of('x', '1', { REASONBOARD_WAIT_SLICE_MS: '0' }) === 45_000 && of('x', '1', { REASONBOARD_WAIT_SLICE_MS: 'soon' }) === 45_000);
   check("under Claude Code's own limit, if the developer set one", of('claude-code', '2.1.0', { MCP_TOOL_TIMEOUT: '100000' }) === 75_000);
+  const again = (...a) => waitsAgain(of(...a));
+  check('the agent calls again by itself only after 10 minutes or more', again('claude-code', '2.1.358') && again('opencode', '1.19.6') && again('codex-mcp-client', '0.174.0', { REASONBOARD_WAIT_SLICE_MS: '600000' }));
+  check('...and not at all where a call ends sooner', ![again('codex-mcp-client', '0.174.0'), again('antigravity-client', 'v1.0.0'), again('opencode', '1.2.0'), again('someone', '9.9.9'), again('claude-code', '2.1.0', { MCP_TOOL_TIMEOUT: '100000' }), again('codex-mcp-client', '0.174.0', { REASONBOARD_WAIT_SLICE_MS: '599999' })].some(Boolean));
 }
 
 // 8b. ...and it is recognised however it says its name: once, when it connects, or in every request (protocol 2026-07-28).
@@ -227,7 +236,7 @@ for (const each of [false, true]) {
   const opened = (await call('tools/call', { name: 'request_decision', arguments: { ...payload, projectRoot: process.cwd() } })).content[0].text;
   const wait = call('tools/call', { name: 'wait_decision', arguments: { decisionId: /decisionId: (\w+)/.exec(opened)[1] } }).then((r) => r.content[0].text);
   const said = await Promise.race([wait, new Promise((r) => setTimeout(() => r('nothing in 5 s'), 5_000))]);
-  check(`the client is recognised by its name ${each ? 'in every request' : 'when it connects'}`, said.startsWith('Still waiting'), said.slice(0, 200));
+  check(`the client is recognised by its name ${each ? 'in every request' : 'when it connects'}`, said.startsWith('This wait is over'), said.slice(0, 200));
   child.kill();
 }
 
@@ -245,6 +254,26 @@ const presence = (info, tab, focused) => http('GET', `/api/decisions/${info.id}?
   const r = await again;
   check('wait_decision gets the click', r.ok && r.outcome.status === 'decided');
   check('wait_decision on an unknown id -> error', !(await waitDecision('0'.repeat(16))).ok);
+}
+// 8c. ...or the agent is paused, if its client ends a call before 10 minutes
+{
+  const s = start({ sliceMs: 120, again: false, openMs: 10_000 });
+  const info = await s.ready;
+  const { outcome, decision } = await s.run;
+  check('the wait ends with away (limit)', outcome.status === 'away' && outcome.reason === 'limit', JSON.stringify(outcome));
+  await new Promise((r) => setTimeout(r, 450)); // past REWAIT_MS: nobody is expected to call
+  const st = (await http('GET', `/api/decisions/${info.id}`, { token: info.token })).json;
+  check('the page shows the agent paused, not silent', st.status === 'pending' && st.agentAway === true && !st.agentSilent && !st.agentWaiting);
+  const click = await post(info, 'submit', { optionId: 'jotai' });
+  check('a choice made then is kept for 2 hours, not 10 minutes, until the agent is back', click.json?.agentListening === false && decision.expiresAt - Date.now() > 115 * 60_000, `${decision.expiresAt - Date.now()} ms`);
+  const r = await waitDecision(info.id);
+  check('"continue" gets it', r.ok && r.outcome.status === 'decided' && r.outcome.optionId === 'jotai');
+}
+{
+  const s = start({ sliceMs: 5_000, openMs: 10_000 });
+  await post(await s.ready, 'submit', { optionId: 'jotai' });
+  const { decision } = await s.run;
+  check('a choice the agent got at once stays for 10 minutes', decision.expiresAt - Date.now() <= 10 * 60_000);
 }
 
 // 9. Presence: leaving the view ends the wait; never looking at it too

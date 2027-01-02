@@ -19,7 +19,7 @@ import { isRemoved } from './options.js';
 import { activeOptions, getById, pendingSections, pendingViews } from './store.js';
 import { VERSION } from './common.js';
 import type { Mockup } from './preview.js';
-import { closeDecision, continueDecision, formatDuration, prepareRequest, runDecision, signalMs, waitDecision, waitSliceMs, DEFAULT_TIMEOUT_MS, type WaitOptions } from './handoff.js';
+import { closeDecision, continueDecision, formatDuration, prepareRequest, runDecision, signalMs, waitDecision, waitsAgain, waitSliceMs, DEFAULT_TIMEOUT_MS, type WaitOptions } from './handoff.js';
 
 // NOTE: stdout carries the MCP protocol. Never console.log; use console.error.
 
@@ -38,9 +38,11 @@ function waitOptions(ctx: Ctx, server: McpServer): WaitOptions {
   const progressToken = ctx.mcpReq._meta?.progressToken;
   let tick = 0;
   const client = ctx.mcpReq.envelope?.['io.modelcontextprotocol/clientInfo'] ?? server.server.getClientVersion();
+  const sliceMs = waitSliceMs(client, process.env, progressToken !== undefined);
   return {
     signal: ctx.mcpReq.signal,
-    sliceMs: waitSliceMs(client),
+    sliceMs,
+    again: waitsAgain(sliceMs),
     signalMs: signalMs(client),
     progress: async (message) => {
       if (progressToken === undefined) return;
@@ -124,7 +126,7 @@ function createServer(): McpServer {
         'talk to you here first. It opens the view and returns its link at once: write the link in the chat, then call wait_decision ' +
         'in the same turn. It takes as long as they do: that is expected. If your client moves it to the background, it is still waiting: say so in one line and end your turn, without calling it again or doing anything that depends on their choice. It returns their choice, a dismissal, QUESTIONS/deep-dive ' +
         'requests and options to weigh from the view (answer with continue_decision; the view stays open), "still waiting" (call it again), or ' +
-        '"away": they never opened the view (or left it, if so configured) and may answer in chat. Research narrowly first, in the project the decision is about (pass its absolute path as projectRoot: your working directory, or the folder the developer named): grep and read only the code the decision touches, ' +
+        '"away": stop waiting: they never opened the view (or left it, if so configured), or your client does not let a call wait longer. They may answer in chat. Research narrowly first, in the project the decision is about (pass its absolute path as projectRoot: your working directory, or the folder the developer named): grep and read only the code the decision touches, ' +
         'not whole docs or journals; at most one or two web lookups. ' +
         'OPEN THE PAGE FIRST: the developer waits in front of nothing until this call. As soon as you can stand behind the options and your recommendation, send only title, context, options (without scores or topology) and recommendation, ' +
         'plus "more": the titles of the 1-4 sections that will compare them, most important first, "Comparison" included if scoring helps. The result then asks for them, with their formats, and the page adds each as you send it: write none of it before. ' +
@@ -143,6 +145,7 @@ function createServer(): McpServer {
       const { outcome, decision } = await runDecision(ready.request, {
         ...waitOptions(ctx as unknown as Ctx, server),
         sliceMs: 0, // don't wait yet: the agent writes the link in its chat first (see `waiting` in describe)
+        again: true,
         projectRoot: ready.root,
         sources: ready.sources,
         onReady: ({ id }) => {
@@ -943,6 +946,11 @@ function describe(d: PendingDecision, outcome: WaitResult): string {
         return (
           `The developer has not looked at the decision view yet (decisionId: ${d.id}); it may not have opened. End your turn now ` +
           `with one short line giving them the link, saying they can decide there and say "continue", or tell you here: ${d.url ?? '(the link is in the first progress message)'}\n${inChat(d)}`
+        );
+      if (outcome.reason === 'limit')
+        return (
+          `This wait is over, because your client does not let a call last longer (decisionId: ${d.id}). Nothing was decided: the view stays open and keeps what the developer does there. End your turn now ` +
+          `with one short line: "${pausedLine(d)}"\n${inChat(d)}`
         );
       return (
         `The developer left the decision view without deciding (decisionId: ${d.id}), probably to answer here. End your turn now ` +

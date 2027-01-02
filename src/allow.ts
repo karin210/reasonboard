@@ -206,10 +206,13 @@ const jsonServer = (file: (w: Where) => string, ...paths: JSONPath[]) => {
   };
 };
 
-// Calls that wait 10 minutes. The limit and the setting go together: reasonBoard can't see the limit.
+// Calls that wait 55 minutes (LONG_WAIT_MS, handoff.ts). The limit and the setting go together: reasonBoard can't see the limit.
 const WAIT_ENV = 'REASONBOARD_WAIT_SLICE_MS';
-const WAIT_MS = '600000';
-const CALL_SECONDS = 900; // 15 min: room to spare
+const WAIT_MS = '3300000';
+const CALL_SECONDS = 3600; // 5 min to spare
+// What setup wrote in 1.0.0: the same pair, for 10 minutes. It is raised; anything else is the developer's own.
+const OLD_WAIT_MS = '600000';
+const OLD_CALL_SECONDS = 900;
 
 // ---------- the agents ----------
 const antigravityMcp = (w: Where) => join(w.home, '.gemini', 'config', 'mcp_config.json');
@@ -260,6 +263,10 @@ function codexLongerWait(text: string): string {
   const t = codexTable(text);
   if (!t) return text;
   const body = text.slice(t.start, t.end);
+  const oldLimit = new RegExp(`^([ \\t]*tool_timeout_sec[ \\t]*=[ \\t]*)${OLD_CALL_SECONDS}(?=[ \\t]*(?:#.*)?$)`, 'm');
+  const oldWait = `${WAIT_ENV} = "${OLD_WAIT_MS}"`;
+  if (oldLimit.test(body) && text.includes(oldWait))
+    return (text.slice(0, t.start) + body.replace(oldLimit, (_, key) => `${key}${CALL_SECONDS}`) + text.slice(t.end)).replace(oldWait, `${WAIT_ENV} = "${WAIT_MS}"`);
   if (/^[ \t]*tool_timeout_sec[ \t]*=/m.test(body) || text.includes(WAIT_ENV)) return text;
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const adds: [number, string][] = [[t.start, `${eol}tool_timeout_sec = ${CALL_SECONDS}`]];
@@ -285,7 +292,9 @@ const AGENTS: Agent[] = [
     register: (w, l) => addServer(antigravityMcp(w), ['mcpServers'], { ...l, tools: { request_decision: { eager: true } } }),
     longerWait: (t) => {
       const server = at(parseJson(t), ['mcpServers', 'reasonboard']);
-      if (!server || server.timeoutSeconds !== undefined || server.env?.[WAIT_ENV] !== undefined) return t;
+      if (!server) return t;
+      const old = server.timeoutSeconds === OLD_CALL_SECONDS && server.env?.[WAIT_ENV] === OLD_WAIT_MS;
+      if (!old && (server.timeoutSeconds !== undefined || server.env?.[WAIT_ENV] !== undefined)) return t;
       return set(set(t, ['mcpServers', 'reasonboard', 'timeoutSeconds'], CALL_SECONDS), ['mcpServers', 'reasonboard', 'env', WAIT_ENV], WAIT_MS);
     },
     ...jsonServer(antigravityMcp, ['mcpServers']),

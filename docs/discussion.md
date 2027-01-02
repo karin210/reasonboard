@@ -169,7 +169,8 @@ which also says which one was pressed (`partial`), so it can be cancelled like a
    `question`.
 3. The agent researches (reads files, checks docs), then calls `continue_decision` with its answers.
 4. The answer appears in the thread, and the agent waits again until the next question, a choice, or a stop.
-   After [10 minutes at most](configuration.md#how-long-one-call-waits), a wait returns "still waiting" and the agent calls `wait_decision` again.
+   After [55 minutes](configuration.md#how-long-one-call-waits), a wait returns "still waiting" and the agent calls `wait_decision` again. If
+   its client doesn't allow a call of even 10 minutes, the agent pauses instead, until the developer says "continue".
 
 The agent keeps going within the same turn when a tool returns, so the developer never has to type in the
 chat between rounds.
@@ -180,7 +181,7 @@ The view isn't the only place to answer. While the agent waits on the view, it k
 are: in the terminal, Slack, another tab. To talk to it in its chat, **press Esc** in the client: the wait
 stops, the decision stays open, and the agent reads what you write. Before it starts waiting, the agent
 says so in one line. (A message typed without Esc is delivered when the current wait returns, which can take
-[up to 10 minutes](configuration.md#how-long-one-call-waits). In Claude Code the wait moves to the background after 2 minutes, and
+[up to 55 minutes](configuration.md#how-long-one-call-waits). In Claude Code the wait moves to the background after 2 minutes, and
 the chat is free from then on.)
 
 Then, in the chat:
@@ -207,8 +208,10 @@ When a wait returned "still waiting" and the agent didn't call again within 15 s
 not responding · check its terminal** instead: either its client is asking for permission, or it ended its
 turn. reasonBoard can't see which, so the strip covers both. It clears as soon as the agent calls again.
 
-The agent also stops waiting (`away`) in two cases, and then ends its turn with the same paused line.
+The agent also stops waiting (`away`) in three cases, and then ends its turn with the same paused line.
 
+- **Its client ends a call before 10 minutes:** it waits once, for as long as it can, and doesn't call again by itself, because each
+  call uses tokens. See [How long one call waits](configuration.md#how-long-one-call-waits).
 - **The view never got your focus** in its first 30 seconds (it may not have opened, or opened behind
   another window). The line gives you the link.
 - **You left the view**, only if `REASONBOARD_AWAY_GRACE_MS` is set: after that long out of the view, the chat is

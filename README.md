@@ -51,6 +51,8 @@ This is a beta: the tools and settings may still change between versions.
 - Node.js 20 or later is required, whatever language your project is in.
 - The decision record (ADR) is written by your agent, not by reasonBoard: check it like any other change it makes.
 - Component and view previews are the agent's copy of your code: the final result may differ a little, and web fonts aren't loaded.
+- Cursor, Gemini CLI, Cline, Zed and other agents [end a long call early](docs/configuration.md#how-long-one-call-waits): there the agent waits 45 seconds and pauses.
+  Take your time on the page, then say **continue** in the agent's chat.
 - Over plain SSH, or without a desktop, the page doesn't open by itself: see
   [Remote machines](docs/configuration.md#macos-linux-wsl-and-remote-machines).
 - On WSL, links to project files open in [VS Code, Cursor or Zed on Windows](docs/decision-view.md#on-wsl), not in other editors yet.

@@ -60,8 +60,9 @@ With a single agent to set up, it's a yes or no question.
 
 Cursor gets a question of its own: the rule goes in a file whose list replaces the one in Cursor's settings.
 
-In Codex and Antigravity, `setup` also raises the time limit of reasonBoard's calls, and only of those: see
-[How long one call waits](#how-long-one-call-waits). If they had reasonBoard already, run `setup` again to raise it. A limit of your own stays as you set it.
+In Codex and Antigravity, `setup` also raises the time limit of reasonBoard's calls to 1 hour, and only of those, so that one wait can last 55 minutes: see
+[How long one call waits](#how-long-one-call-waits). If they had reasonBoard already, run `setup` again to raise it, also if `setup` itself raised it to 15 minutes in
+version 1.0.0. A limit of your own stays as you set it.
 
 An agent counts as installed when its command is on the PATH or its settings folder exists. reasonBoard is registered
 as `npx -y reasonboard`, so you don't need to `npm i` it in your projects.
@@ -133,13 +134,13 @@ Always the same command: `npx -y reasonboard`. After editing a file, start a new
 command = "npx"
 args = ["-y", "reasonboard"]
 startup_timeout_sec = 60
-tool_timeout_sec = 900
-env = { REASONBOARD_WAIT_SLICE_MS = "600000" }
+tool_timeout_sec = 3600
+env = { REASONBOARD_WAIT_SLICE_MS = "3300000" }
 ```
 
 Codex gives a server 10 seconds to start by default, and the first `npx` run also downloads the package:
 `startup_timeout_sec` leaves room for it. The last two lines are optional, and go together: they let
-[one call wait](#how-long-one-call-waits) 10 minutes.
+[one call wait](#how-long-one-call-waits) 55 minutes.
 
 **OpenCode**, in `~/.config/opencode/opencode.jsonc`:
 
@@ -161,8 +162,8 @@ In OpenCode 2 the servers go in `mcp.servers` instead of `mcp`, without `enabled
     "reasonboard": {
       "command": "npx",
       "args": ["-y", "reasonboard"],
-      "timeoutSeconds": 900,
-      "env": { "REASONBOARD_WAIT_SLICE_MS": "600000" },
+      "timeoutSeconds": 3600,
+      "env": { "REASONBOARD_WAIT_SLICE_MS": "3300000" },
       "tools": { "request_decision": { "eager": true } }
     }
   }
@@ -172,7 +173,8 @@ In OpenCode 2 the servers go in `mcp.servers` instead of `mcp`, without `enabled
 `"eager": true` matters: by default Antigravity shows the model only the names of a server's tools, and
 reads a tool's description from disk when it thinks of using it. With it, `request_decision`'s description
 (which says when to open a view) is in front of the model all the time, as in the other clients.
-`timeoutSeconds` and `env` are optional, and go together: they let [one call wait](#how-long-one-call-waits) 10 minutes.
+`timeoutSeconds` and `env` are optional, and go together: they let [one call wait](#how-long-one-call-waits) 55 minutes. In Antigravity
+that limit also covers starting the server.
 
 **Cursor, VS Code, Windsurf, Gemini CLI and Cline CLI** use the same shape:
 
@@ -229,7 +231,7 @@ claude mcp add --scope user reasonboard -- node /absolute/path/to/reasonboard/di
 ## Allow reasonBoard's tools once
 
 Many clients ask before each MCP tool call. With reasonBoard that is a lot of prompts: every answer or deep dive is a
-call, and in some clients the agent also calls `wait_decision` again [every few minutes](#how-long-one-call-waits) while you're in the view. The prompt
+call, and so is every [wait](#how-long-one-call-waits) for you, which starts again when you say "continue". The prompt
 appears in the client, not in the view, so the agent looks stuck until you go and approve it.
 
 Only you can allow the tools: a server can't do it for itself. `setup` offers it as an optional question. If you said no there,
@@ -309,7 +311,7 @@ command, or open the app from the terminal.
 | Variable | Default | Effect |
 |---|---|---|
 | `REASONBOARD_TIMEOUT_MS` | *(unset: no timeout)* | Give up waiting for the developer after this many milliseconds (outcome `timeout`). The clock runs across "still waiting" and "away" results and restarts after each question |
-| `REASONBOARD_WAIT_SLICE_MS` | *(by client)* | The longest one call waits before it returns "still waiting" and the agent calls `wait_decision` again. Keep it under your client's tool-call limit. See [How long one call waits](#how-long-one-call-waits) |
+| `REASONBOARD_WAIT_SLICE_MS` | *(by client)* | The longest one call waits. At 10 minutes (`600000`) or more, the agent then calls again by itself; under that, it pauses until you say "continue". Keep it under your client's tool-call limit. See [How long one call waits](#how-long-one-call-waits) |
 | `REASONBOARD_AWAY_GRACE_MS` | *(unset: off)* | End the wait (`away`) once the developer has been out of the view this long, so the agent's chat is free without Esc. Off by default: the agent keeps waiting wherever they are |
 | `REASONBOARD_OPEN_GRACE_MS` | `30000` | Before the developer has looked at the view at all: how long the first wait lasts before `away`, with the link for the agent to pass on |
 | `REASONBOARD_NO_OPEN` | *(unset)* | Don't open the browser. The URL still appears in the first progress message. Useful on headless machines and in tests |
@@ -327,36 +329,45 @@ claude mcp add --scope user reasonboard -e REASONBOARD_TIMEOUT_MS=900000 -- npx 
 
 | What | Value |
 |---|---|
-| One wait, at most | [depends on the client](#how-long-one-call-waits) (configurable) |
+| One wait, at most | 55 min, 2.5 min or 45 s, [depending on the client](#how-long-one-call-waits) (configurable) |
+| The shortest wait after which the agent calls again by itself; after a shorter one, it pauses | 10 min |
+| Progress message while the agent waits | every 22.5 min in Claude Code, every 45 s in OpenCode |
 | The developer out of the view before the agent stops waiting | never (configurable) |
 | The agent's next call is overdue after "still waiting" (the page says to check its terminal) | 15 s |
 | The agent has been working on a question this long (the page suggests the same) | 60 s |
 | Page status poll | every 2 s |
 | An open decision with no activity and no waiting agent is dropped | after 2 h |
-| A settled decision stays viewable | 10 min |
+| A settled decision stays viewable | 10 min (2 h if the agent wasn't listening, so that it still gets it) |
 | HTTP server shutdown when idle | 30 s (configurable) |
 
 ## How long one call waits
 
-While you decide, the agent waits inside a tool call. Every client ends a call that takes too long, so reasonBoard ends it first, with
-"still waiting", and the agent calls again. Each time, its model reads the whole conversation again, which uses tokens. So a wait lasts
-10 minutes where the client allows it:
+While you decide, the agent waits inside a tool call. Every client ends a call that takes too long, so reasonBoard ends it first. If the
+agent calls again, its model reads the whole conversation again, which uses tokens. So one wait lasts 55 minutes where the client
+allows it, and most decisions need no second call. Where a call can't last even 10 minutes, the agent waits once and then pauses:
 
-| Client | It ends a call after | One wait lasts | With `setup` |
-|---|---|---|---|
-| Claude Code | 30 min of silence | 10 min | |
-| OpenCode 1.19 or later | 60 s of silence | 10 min | |
-| Codex 0.174 or later | 5 min | 2.5 min | 10 min |
-| Antigravity | 3 min | 2.5 min | 10 min |
-| Others, and older versions | unknown, 60 s in some | 45 s | |
+| Client | It ends a call after | Progress message | One wait lasts | Then the agent |
+|---|---|---|---|---|
+| Claude Code | 30 min **of silence** | every 22.5 min | 55 min | calls again |
+| OpenCode 1.19 or later | 60 s **of silence** | every 45 s | 55 min | calls again |
+| Codex 0.174 or later, and Antigravity, with `setup` | 1 h in total | | 55 min | calls again |
+| Codex 0.174 or later, without it | 5 min in total | | 2.5 min | pauses |
+| Antigravity, without it | 3 min in total | | 2.5 min | pauses |
+| Others, and older versions | unknown, 60 s in some | | 45 s | pauses |
 
-- You can take as long as you need: the agent calls again each time, and the page doesn't change.
-- In OpenCode, reasonBoard sends a progress message every 15 seconds, so that the call is never silent. The model doesn't see it, so it uses no tokens.
-- For another client, raise its limit for reasonBoard, if it has one, and set `REASONBOARD_WAIT_SLICE_MS` under it.
+- **Of silence or in total:** Claude Code and OpenCode only end a call that has said nothing for that long. reasonBoard sends them a progress message before that,
+  which starts the count again, so a wait can last longer than the limit. The model doesn't see it, so it uses no tokens. In the others the limit is for the whole call.
+- You can take as long as you need. While the agent is paused the page says so, and you can keep reading, asking and deciding there: say
+  **continue** to it in its terminal and it gets all of it. Each question it answers starts a new wait.
+- If you ran `setup` with version 1.0.0, Codex and Antigravity wait 10 minutes: run `npx reasonboard@latest setup` again for 55.
+- Why not longer: Claude keeps a conversation cached for an hour at most, and reading it again costs several times more after that.
+- If you set `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` in Claude Code, the messages follow it. If you gave reasonBoard a `timeout` in OpenCode, keep it at 60 seconds or more.
+- For another client, raise its limit for reasonBoard, if it has one, and set `REASONBOARD_WAIT_SLICE_MS` a few minutes under it: from 10 minutes
+  (`600000`) on, it calls again too, instead of pausing.
 - **What you write in the agent's chat waits too.** Press Esc first, so that it reads it at once. Claude Code moves a call to the background
   after 2 minutes: from then on you can write without Esc, and your choice still reaches the agent. After each "still waiting" there is
   a new call, so those 2 minutes start again.
-- In Claude Code, a limit set with `MCP_TOOL_TIMEOUT` is respected. If you gave reasonBoard's entry a `timeout`, set
+- In Claude Code, a limit set with `MCP_TOOL_TIMEOUT` is respected: under about 13 minutes, the agent pauses. If you gave reasonBoard's entry a `timeout`, set
   `REASONBOARD_WAIT_SLICE_MS` under it: reasonBoard can't see that one.
 
 ## No timeout by default
@@ -365,9 +376,10 @@ Discussions can take a while, so a decision stays open as long as the developer 
 the agent stuck:
 
 - Each call ends before the client's [time limit](#how-long-one-call-waits), and then the agent calls again by
-  itself. Leaving the view doesn't stop it, unless `REASONBOARD_AWAY_GRACE_MS` is set.
+  itself, or pauses if that limit is under 10 minutes. Leaving the view doesn't stop it, unless `REASONBOARD_AWAY_GRACE_MS` is set.
 - **Esc** while the agent waits stops the wait, not the decision: the view keeps working. The agent handles
   what the developer writes, ending each reply with a line saying the view is paused. When they say
   "continue", it calls `wait_decision`, which picks up what happened there.
+- If you decide while the agent is paused, your choice is kept for 2 hours: say "continue" before that.
 - A view left open with no activity and no waiting agent is dropped after 2 hours. **Stop task**
   or `REASONBOARD_TIMEOUT_MS` close it sooner.

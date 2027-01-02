@@ -169,7 +169,7 @@
   "conn.preparing": "Agente conectado · preparando esta página…",
   "conn.silent": "El agente no responde · revisa su terminal",
   "conn.paused": "Agente en pausa · no está viendo esta página",
-  "conn.paused.tip": "Presionaste Esc o le escribiste al agente en su chat, así que dejó de ver esta página. Escríbele “continúa” en tu terminal para que vuelva.",
+  "conn.paused.tip": "Presionaste Esc, le escribiste al agente en su chat o se acabó el tiempo que su cliente le deja esperar, así que dejó de ver esta página. Escríbele “continúa” en tu terminal para que vuelva.",
   "conn.closed": "{state} · puedes cerrar esta pestaña",
   "ended.decided": "Decidido",
   "ended.stopped": "Detenido",

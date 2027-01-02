@@ -52,7 +52,7 @@ sequenceDiagram
     A->>A: reads code, researches
     A->>M: continue_decision(answers, optional revisions)
     M->>B: answer appears in the thread
-    Note over A,M: waits again, up to 10 min per call
+    Note over A,M: waits again, up to 55 min per call
     opt the developer needs longer
         M-->>A: result: status "waiting"
         A->>M: wait_decision
@@ -105,7 +105,7 @@ While a decision is open, the agent is in one of three states:
 - **Waiting:** inside a tool call, while you are in the view. A question you ask is delivered immediately.
 - **Working:** the tool returned a question and the agent is researching. New questions are **queued** and
   delivered on its next `continue_decision` call.
-- **Away:** you pressed Esc (or the view never opened, or you were out of it for `REASONBOARD_AWAY_GRACE_MS`, if
+- **Away:** you pressed Esc (or the agent's client [doesn't let it wait longer](configuration.md#how-long-one-call-waits), the view never opened, or you were out of it for `REASONBOARD_AWAY_GRACE_MS`, if
   set), so the wait ended and the agent's chat is free. Questions and clicks in the view wait for its next
   `wait_decision`, which it calls when you say "continue". Until then each of its replies ends with a line
   saying the view is paused. Your decision in the chat: it asks before closing the view. The page shows
@@ -171,7 +171,7 @@ While a decision is open, the agent is in one of three states:
 
 - **The tool call waits while the developer reads.** The agent gets the answer as the
   tool result, so it can keep going in the same turn with no second message. One call lasts
-  [up to 10 minutes](configuration.md#how-long-one-call-waits), if the client allows it: every new call makes the model read the conversation again. Esc frees its chat at
+  [up to 55 minutes](configuration.md#how-long-one-call-waits), if the client allows it; under 10, the agent waits once and pauses. Every new call makes the model read the conversation again. Esc frees its chat at
   once; leaving the view doesn't, unless `REASONBOARD_AWAY_GRACE_MS` is set. Only plain tool calls are used: no background tasks or
   subagents, which not every client has.
 - **The page polls every 2 seconds** instead of using WebSockets. It sends the version it already has

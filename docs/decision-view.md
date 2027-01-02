@@ -19,7 +19,8 @@ The view is in the language you write to the agent in. The page's own text (butt
   - Grey (pulsing), "Agent connected · answering…" (or "working…"): the agent is busy with something from
     the page. "Writing the rest…" means that sections of the page are still [on their way](#the-page-opens-before-all-of-it-is-there).
   - Amber, "Agent paused · not watching this page": the agent isn't waiting on the page (you pressed Esc,
-    wrote to it in its chat, or the page didn't get your focus in its first 30 seconds). A strip under the top
+    wrote to it in its chat, its client [doesn't let it wait longer](configuration.md#how-long-one-call-waits), or the page didn't get your
+    focus in its first 30 seconds). A strip under the top
     bar says so. A click here is still recorded, and questions asked here wait, until you say **continue** to
     it in your terminal. See [Answering in the chat](discussion.md#answering-in-the-chat).
   - Amber, "Agent not responding · check its terminal": the agent should have called again and didn't. Its
@@ -424,7 +425,7 @@ This is an instruction to the agent, like the rest of what reasonBoard sends it:
 
 When you confirm, the decision bar turns into the answer, right where you clicked: **Decision sent:
 *option*** and "The agent has it. It documents the decision, and asks you in its chat before changing your project". If the agent wasn't waiting on the page (after Esc,
-say), it's **Decision saved: *option*** and a line saying to say **continue** to it in your terminal. Either
+say), it's **Decision saved: *option*** and a line saying to say **continue** to it in your terminal: do it within 2 hours, or the choice is dropped. Either
 way, the last line is in bold: **You can close this tab and continue with the agent in your terminal.** The
 status pill says it too ("Decided · you can close this tab"), the label above the title changes from
 "Decision needed" to "Decided", the controls are disabled, and the discussion stays readable.

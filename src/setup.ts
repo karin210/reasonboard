@@ -24,7 +24,7 @@ export interface PlanItem {
   id: string;
   name: string;
   register: boolean;
-  longerWait: boolean; // its limit for reasonBoard's calls is raised, so that one can wait 10 minutes
+  longerWait: boolean; // its limit for reasonBoard's calls is raised, so that one can wait 55 minutes
   allow: AllowResult['status'] | 'skipped';
   file: string; // where the rule goes
   rule: string; // what it says

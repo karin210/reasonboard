@@ -75,9 +75,9 @@ runs them and `test:package` on Ubuntu, macOS and Windows with Node 20 and 22, a
 |---|---|
 | `scripts/smoke-http.mjs` | Tokens, Host check, CSP, assets, path traversal, expiry, no HTML assignment in the page code, and component previews: their policy, unsafe markup rejected, images only from the project, and options as changes of today's |
 | `scripts/smoke-i18n.mjs` | Every text the UI asks for is in `en.json` and the other way round, each translation has the same keys and placeholders, the English in the HTML matches, and a decision's language reaches the page |
-| `scripts/smoke-setup.mjs` | `reasonboard setup`, `reasonboard allow` and `reasonboard uninstall` on a throwaway home folder: picking the agents (checkboxes and numbers), each agent's registration, rule and time limit, added and removed, existing settings and comments kept, broken files left alone. Also what is registered from source, from npx and from an installed copy, and when `uninstall` says the package is still in the project |
+| `scripts/smoke-setup.mjs` | `reasonboard setup`, `reasonboard allow` and `reasonboard uninstall` on a throwaway home folder: picking the agents (checkboxes and numbers), each agent's registration, rule and time limit, added and removed, the limit that 1.0.0 wrote raised, existing settings and comments kept, broken files left alone. Also what is registered from source, from npx and from an installed copy, and when `uninstall` says the package is still in the project |
 | `scripts/smoke-open.mjs` | Which command opens the browser on each OS, run for real against stand-ins on macOS and Linux; the display and editor found when the client passes few variables; the editors found on each OS, and with the real WSL if this Windows computer has one; the home folder check |
-| `scripts/smoke-handoff.mjs` | Choose, stop, timeout, a cancelled call leaving the view open, the progress message, CSRF checks, first-outcome-wins, how long a call waits in each client and how it is recognised, "still waiting", a newer call taking over, presence (leaving the view, never looking at it), `close_decision` |
+| `scripts/smoke-handoff.mjs` | Choose, stop, timeout, a cancelled call leaving the view open, the progress message, CSRF checks, first-outcome-wins, how long a call waits in each client and how it is recognised, how often it gets a progress message, "still waiting" or a pause after the wait, a choice made during a pause, a newer call taking over, presence (leaving the view, never looking at it), `close_decision` |
 | `scripts/smoke-threads.mjs` | The discussion: queueing, reminders, partial decisions, revisions and their guardrails, limits, auto-named topics, cancelling messages, stop, deep dives (per-option pages, every block kind, files, sent in parts), the main page overview, patches, option diagrams built from changes, suggested questions, references, options the developer asks to weigh, metrics, risks and criteria they add and remove, weights, blocks changed in place from the discussion, and UI on demand (the page a question was asked on, additions to a deep dive or the overview) |
 | `scripts/smoke-options.mjs` | How many options there may be, removing one with everything about it, putting it back exactly, what the agent hears and is still asked for, and giving a new option its tabs and mockup |
 | `scripts/smoke-parts.mjs` | The main page in parts, mockups copied from the project's files (JSX, Svelte, Vue, HTML and CSS), and the size of the tools |
@@ -96,10 +96,14 @@ Each agent is one entry in `AGENTS` (`src/allow.ts`):
 | `registered` | Whether reasonBoard is already one of its servers |
 | `register` | How to add it. `addServer` covers JSON settings; use the agent's own command if it rewrites its file while running, as Claude Code does |
 | `file`, `edit` | Where the "allow reasonBoard's tools" rule goes, and the file's new text. Return the same text when the rule is there, or `{ manual }` when the developer has to do it |
-| `longerWait` | Only if it ends a call before 10 minutes and lets a server have a limit of its own: its registration with that limit raised, and `REASONBOARD_WAIT_SLICE_MS` at `600000` next to it. Return the same text if the developer set either |
+| `longerWait` | Only if it ends a call before an hour and lets a server have a limit of its own: its registration with that limit at an hour, and `REASONBOARD_WAIT_SLICE_MS` at `3300000` next to it. Return the same text if the developer set either, unless it's what `setup` wrote before |
 
-Then find out how long it lets a silent tool call last (if progress messages extend it, see `signalMs`), and add it to `waitSliceMs` (`src/handoff.ts`) by the name it
-gives itself in MCP's `clientInfo`. Measure it with a tool that is slow on purpose: what the documentation says may be old. Without an entry, a call waits 45 seconds.
+Then find out how long it lets a silent tool call last, and add it in `src/handoff.ts` by the name it gives itself in MCP's `clientInfo`. Measure it with a tool that is
+slow on purpose: what the documentation says may be old.
+
+- `waitSliceMs`: how long one call waits. 55 minutes (`LONG_WAIT_MS`) if the limit allows it; if not, some time under it. Without an entry, 45 seconds.
+- `signalMs`: only if a progress message starts the limit again. How often to send one: three quarters of the limit, which leaves room for a busy computer.
+- `waitsAgain`: nothing to add. After a wait of 10 minutes or more the agent calls again by itself; after a shorter one it pauses, until the developer says "continue".
 
 Use the formats in the agent's own documentation, and allow only reasonBoard: never turn on a global auto-approve.
 Then add a case to `scripts/smoke-setup.mjs`, and the agent to the lists in
@@ -153,6 +157,7 @@ tell whether the agent actually called reasonBoard.
 | The browser doesn't open | Headless machine, or `REASONBOARD_NO_OPEN` is set. Open the URL from the first progress message |
 | A tool that exists isn't listed | Claude Code cached the tool list. Reconnect with `/mcp` |
 | The agent stops waiting while you're away from the page | `REASONBOARD_AWAY_GRACE_MS` is set: that frees its chat for your answer. Write to it when you're back (even "continue"), or unset it |
+| The agent pauses after 45 seconds, or 2.5 minutes | Its client ends a call before 10 minutes, so it waits once. Say "continue" when you're done on the page. In Codex and Antigravity, `reasonboard setup` raises that limit: see [How long one call waits](configuration.md#how-long-one-call-waits) |
 | The view says "Agent not responding", or the client asks for permission again and again | The client asks before each reasonBoard call. [Allow the tools once](configuration.md#allow-reasonboards-tools-once) |
 | `setup` doesn't find an agent | Its command isn't on the PATH and it has no settings folder yet. Start the agent once, or name it: `setup codex` |
 | `setup` says a file is not valid JSON | Fix the file first: reasonBoard leaves it alone rather than risk your settings |

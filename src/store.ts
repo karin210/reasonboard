@@ -25,9 +25,9 @@ export { activeCriteria, activeOptions, removedOptions };
 // the developer left the view for the chat, where they may answer instead; `away` set).
 // Developer messages posted while the agent works or is away are queued and delivered on its next call.
 //
-// A wait never blocks for long: it ends after a slice ("still waiting": the agent calls again, which
-// keeps every call under a client's tool-call timeout) or as soon as the developer has been out of
-// the view for a few seconds, which frees the agent's chat in any client.
+// A wait never outlasts a client's tool-call timeout: it ends after a slice. Then the agent calls again
+// ("still waiting") if that slice was long enough, or is AWAY if the client allows too little, because
+// every call makes its model read the whole conversation again (waitsAgain, handoff.ts).
 
 const IDLE_TTL_MS = 2 * 60 * 60 * 1000; // an open decision nobody touches for 2h is dropped (never while the agent waits)
 const SETTLED_GRACE_MS = 10 * 60 * 1000; // keep a settled decision so open tabs can show its final state
@@ -48,9 +48,9 @@ export type Outcome =
   | { status: 'stopped' } // the developer stopped the whole task ("Stop task")
   | { status: 'timeout' }; // only if REASONBOARD_TIMEOUT_MS is set
 
-// Why a wait ended without the developer acting: they left the view, never looked at it, or the
-// agent's call was cancelled (Esc). The decision stays open in all three.
-export type AwayReason = 'left' | 'not-opened' | 'detached' | 'replaced';
+// Why a wait ended without the developer acting: they left the view, never looked at it, the agent's call
+// was cancelled (Esc), or its client allows no longer call (limit). The decision stays open in all of them.
+export type AwayReason = 'left' | 'not-opened' | 'detached' | 'replaced' | 'limit';
 export type Released = { status: 'waiting' } | { status: 'away'; reason: AwayReason };
 
 /** What a "Reference: #<key>" line points at. A block's place follows it when its page is sent again. */
@@ -352,7 +352,9 @@ export function isPresent(d: PendingDecision, now = Date.now()): boolean {
 export function settle(d: PendingDecision, outcome: Outcome): boolean {
   if (d.outcome) return false;
   d.outcome = outcome;
-  d.expiresAt = Date.now() + SETTLED_GRACE_MS;
+  // The agent isn't listening (it is paused, or working): it must still find this when the developer says "continue".
+  const told = !!d.waiter || ('via' in outcome && outcome.via === 'chat');
+  d.expiresAt = Date.now() + (told ? SETTLED_GRACE_MS : IDLE_TTL_MS);
   d.version++;
   d.waiter?.(outcome);
   return true;
@@ -846,7 +848,8 @@ export function unansweredQuestions(d: PendingDecision): Question[] {
 
 export interface WaitTiming {
   signal?: AbortSignal; // the agent's call was cancelled (Esc): the decision stays open
-  sliceMs: number; // the longest one call waits: then "still waiting"
+  sliceMs: number; // the longest one call waits: then "still waiting"...
+  again?: boolean; // ...or, if false, "away": the agent doesn't call again by itself
   graceMs: number; // how long the developer may be out of the view before the wait ends; 0 = never
   openMs: number; // before the developer has been in the view at all: how long to wait for them
 }
@@ -914,7 +917,7 @@ export function waitForNext(d: PendingDecision, t: WaitTiming): Promise<WaitResu
       // graceMs 0: leaving the view never ends the wait (REASONBOARD_AWAY_GRACE_MS is off by default)
       const gone = d.presentAt === undefined ? now - d.createdAt >= t.openMs : t.graceMs > 0 && now - d.presentAt >= t.graceMs;
       if (gone) return end({ status: 'away', reason: d.presentAt === undefined ? 'not-opened' : 'left' });
-      if (now - started >= t.sliceMs) end({ status: 'waiting' });
+      if (now - started >= t.sliceMs) end(t.again === false ? { status: 'away', reason: 'limit' } : { status: 'waiting' });
     };
     const end = (r: Released) => {
       release = r;

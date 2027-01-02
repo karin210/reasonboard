@@ -169,7 +169,7 @@
   "conn.preparing": {"text": "Agent connected · preparing this page…"},
   "conn.silent": {"text": "Agent not responding · check its terminal"},
   "conn.paused": {"text": "Agent paused · not watching this page"},
-  "conn.paused.tip": {"text": "You pressed Esc or wrote to the agent in its chat, so it stopped watching this page. Say “continue” to it in your terminal to bring it back."},
+  "conn.paused.tip": {"text": "You pressed Esc, wrote to the agent in its chat, or the time its client lets it wait ran out, so it stopped watching this page. Say “continue” to it in your terminal to bring it back."},
   "conn.closed": {"text": "{state} · you can close this tab", "note": "{state} is one of ended.*"},
   "ended.decided": {"text": "Decided", "note": "State of a finished decision"},
   "ended.stopped": {"text": "Stopped", "note": "State of a finished decision"},

@@ -4,6 +4,14 @@
 
 - **`setup` after `npm i reasonboard`:** it registers `npx -y reasonboard`, like everywhere else, instead of the copy in that project, which stopped working in every
   project once that one was deleted. If you set it up that way, run `npx reasonboard@latest uninstall` and then `npx reasonboard@latest setup`.
+- **Far fewer tokens while you decide:** the agent is woken every 55 minutes in Claude Code and OpenCode, instead of every 10. In Codex and Antigravity too, if you run
+  `reasonboard setup` again, which raises their time limit for reasonBoard's calls only. To write to the agent in its chat meanwhile, press Esc first.
+- **No more calls every few seconds:** where a client ends a call before 10 minutes (Cursor, Gemini CLI, Cline, Zed and others, older versions, and Codex and Antigravity
+  without `setup`'s longer limit), the agent waits once and then pauses, instead of reading the whole conversation again every 45 seconds or 2.5 minutes. The page says so,
+  and what you do there waits until you say **continue** to it in its terminal.
+- **Progress messages only when they are needed:** they keep a long wait open in Claude Code too, which ends a call after 30 minutes of silence. One goes out every 22.5 minutes there and
+  every 45 seconds in OpenCode, instead of every 15 seconds. They use no tokens. If you gave reasonBoard a `timeout` in OpenCode, keep it at 60 seconds or more.
+- **A choice made while the agent is paused is kept for 2 hours** instead of 10 minutes, so a late **continue** still finds it.
 - **`uninstall` says when the package is still in your project,** and how to remove it.
 
 ## 1.0.0 (2026-12-31)

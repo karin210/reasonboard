@@ -40,31 +40,42 @@ import { findEditors } from './editor.js';
 // decision settles as "timeout" after the agent has waited that long with no question in between.
 export const DEFAULT_TIMEOUT_MS: number | undefined = Number(process.env.REASONBOARD_TIMEOUT_MS) || undefined;
 // Every client ends a tool call that lasts too long, and the agent would get an error instead of the choice. So a wait
-// ends first, with "still waiting", and the agent calls wait_decision again. Each time, its model reads the whole
-// conversation again, so a wait lasts 10 minutes where the client allows it. Not much longer: Claude Code also ends a
-// call after 30 minutes of silence.
+// ends first. Calling again makes its model read the whole conversation again, so a wait lasts 55 minutes where the
+// client allows it: no longer, because Claude keeps a conversation cached for an hour at most, and reading it again
+// costs several times more after that. Where a call can't last even 10 minutes (AGAIN_MS), the agent isn't asked to call
+// again ("still waiting"): the wait ends for good ("away"), until the developer says "continue".
 export const WAIT_SLICE_MS = 45_000; // a client nobody has measured: some allow 60 s
-const LONG_WAIT_MS = 10 * 60_000;
+export const LONG_WAIT_MS = 55 * 60_000; // setup raises some clients' limits to fit it (allow.ts)
+const SILENT_WAIT_MS = 25 * 60_000;
+const AGAIN_MS = 10 * 60_000;
 const MEDIUM_WAIT_MS = 150_000;
-const SIGNAL_MS = 15_000;
 
 type Client = { name: string; version: string }; // MCP's clientInfo
 const atLeast = (client: Client, major: number, minor: number) => {
   const [a = 0, b = 0] = client.version.split('.').map((n) => parseInt(n, 10) || 0);
   return a > major || (a === major && b >= minor);
 };
-/** opencode ends a call after 60 s of silence, so there a wait sends a progress message every 15 s. The model never sees it. */
-export const signalMs = (client?: Client) => (client?.name === 'opencode' && atLeast(client, 1, 19) ? SIGNAL_MS : undefined);
+/**
+ * Claude Code ends a call after 30 min of silence (or what the developer set), and opencode after 60 s. So there a wait
+ * sends a progress message at three quarters of that, which starts the count again. The model never sees it.
+ */
+export function signalMs(client?: Client, env: NodeJS.ProcessEnv = process.env): number | undefined {
+  if (client?.name === 'claude-code') return (Number(env.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT) || 30 * 60_000) * 0.75;
+  return client?.name === 'opencode' && atLeast(client, 1, 19) ? 45_000 : undefined;
+}
 
-/** How long one call may wait in this client. REASONBOARD_WAIT_SLICE_MS decides if it is set. */
-export function waitSliceMs(client?: Client, env: NodeJS.ProcessEnv = process.env): number {
+/** After a wait this long with no answer, does the agent call again by itself? Never sooner than every 10 minutes. */
+export const waitsAgain = (sliceMs: number) => sliceMs >= AGAIN_MS;
+
+/** How long one call may wait in this client. REASONBOARD_WAIT_SLICE_MS decides if it is set. `heard`: this call takes progress messages. */
+export function waitSliceMs(client?: Client, env: NodeJS.ProcessEnv = process.env, heard = true): number {
   const set = Number(env.REASONBOARD_WAIT_SLICE_MS);
   if (set > 0) return set;
   switch (client?.name) {
-    case 'claude-code': // some 28 h, unless the developer set a limit of their own
-      return Math.min(LONG_WAIT_MS, (Number(env.MCP_TOOL_TIMEOUT) || Infinity) * 0.75);
+    case 'claude-code': // some 28 h, unless the developer set a limit of their own; 30 min in silence
+      return Math.min(heard ? LONG_WAIT_MS : SILENT_WAIT_MS, (Number(env.MCP_TOOL_TIMEOUT) || Infinity) * 0.75);
     case 'opencode': // 12 h, with the signal
-      return signalMs(client) ? LONG_WAIT_MS : WAIT_SLICE_MS;
+      return signalMs(client) && heard ? LONG_WAIT_MS : WAIT_SLICE_MS;
     case 'codex-mcp-client': // 5 min; older versions, 60 s. `reasonboard setup` raises it (allow.ts)
       return atLeast(client, 0, 174) ? MEDIUM_WAIT_MS : WAIT_SLICE_MS;
     case 'antigravity-client': // 3 min. Raised by setup too
@@ -89,6 +100,7 @@ export interface WaitOptions {
   signal?: AbortSignal; // aborts when the client cancels the call (Esc): the decision stays open
   timeoutMs?: number;
   sliceMs?: number;
+  again?: boolean; // false: once sliceMs is over the agent stops waiting ("away"), instead of calling again
   signalMs?: number; // how often to say that the call is alive; unset: never
   graceMs?: number;
   openMs?: number;
@@ -114,6 +126,7 @@ async function waitForDeveloper(d: PendingDecision, opts: WaitOptions): Promise<
   const r = await waitForNext(d, {
     signal: opts.signal,
     sliceMs: opts.sliceMs ?? waitSliceMs(),
+    again: opts.again,
     graceMs: opts.graceMs ?? AWAY_GRACE_MS,
     openMs: opts.openMs ?? OPEN_GRACE_MS,
   }).finally(() => clearInterval(alive));
